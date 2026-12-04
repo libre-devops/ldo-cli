@@ -143,21 +143,9 @@ an entry in the [changelog](../CHANGELOG.md). A test holds every command to it.
 have a colour, and brackets take the banner's rainbow by how deeply they nest, so a pair
 shares one. Piped into `jq` or a file, it is plain JSON. `NO_COLOR` turns the colour off.
 
-`ldo json` does the same for JSON from anywhere else, from stdin or a file, and reads JSON
-Lines (one document per line) too:
-
-```bash
-az rest --url "https://graph.microsoft.com/v1.0/me" | ldo json
-ldo json response.json --sort-keys
-ldo graph get me -o json | ldo json --yaml       # as YAML
-ldo json events.jsonl --compact                  # one line each
-ldo json big.json --colour | less -R             # keep the colour through a pager
-```
-
-`--yaml` writes YAML, quoting any string a YAML reader could take for something else (`yes`,
-`no`, `null`, `1.0`, `2026-09-24`, `@odata.context`), and writing multi-line strings as `|`
-blocks. It needs nothing beyond the standard library. It only converts from JSON; there is
-no YAML to JSON.
+`ldo json show` does the same for JSON from anywhere else, and `ldo json` can also get
+values out of it, check it, repair what is nearly JSON, and write it as YAML: see
+[JSON and YAML](json-and-yaml.md).
 
 ## OpenTelemetry logs
 

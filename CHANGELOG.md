@@ -3,6 +3,33 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo json get` takes values out of JSON by path (`alert.severity`, `items[0]`, `items[-1]`,
+  `items[].name`, `["@odata.context"]`): text comes out as it is, so
+  `ldo json get rule.json query | ldo xdr hunt` runs the query a file holds. A folder gives a
+  table of each file's value.
+- `ldo json check` lists what stops files being JSON, and what readers lose or refuse of
+  valid JSON (a key given twice, keys differing only in case, a byte order mark), with each
+  one's line and column, and exits 3 so a build can gate on it.
+- `--repair` on `ldo json show` and `get` fixes comments, trailing commas, single quotes,
+  unquoted keys, Python's `True`, `False` and `None`, `NaN` and `Infinity` (as null), and
+  documents run together, noting each fix; `--expand` unpacks JSON held in a string.
+- The library's `core.json_text` (read, repair, check, expand) and `core.field_paths`.
+
+### Changed
+
+- `ldo json` is now a group: what it did is `ldo json show`.
+- JSON that is not JSON says whether `--repair` would fix it. `NaN` and `Infinity` are
+  refused rather than passed on, as `ldo json` wrote them, which no JSON reader takes.
+- Documents written back to back, pretty-printed, are read as several, as jq reads them.
+
+### Fixed
+
+- A key given twice is warned of, with where both are, rather than one value lost silently.
+
 ## 0.8.1
 
 ### Changed

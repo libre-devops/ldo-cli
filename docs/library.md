@@ -69,6 +69,19 @@ then `NO_COLOR`, then `FORCE_COLOR`, then whether it is a terminal), ANSI `style
 `strip`, and `json_text`, which is `json.dumps` in colour. `colour.paint` colours
 `core.yaml_text.dumps` the same way.
 
+`core.json_text` reads JSON as people and tools really write it: `parse(text)` strictly, or
+`parse(text, repair=True)` fixing comments, trailing commas, single quotes and the rest, each
+fix a `Note` with its line and column; `check(text)` lists what is wrong; `expand(value)`
+unpacks JSON held in strings. `core.field_paths` names values inside it:
+
+```python
+from libre_devops_helpers.core import field_paths, json_text
+
+parsed = json_text.parse(text, repair=True)
+for match in field_paths.resolve(parsed.documents[0], field_paths.parse("alert.mitre[].tactic")):
+    print(match.path, match.value)
+```
+
 ## What the process keeps
 
 A few settings are the process's own, set once rather than passed to every call:

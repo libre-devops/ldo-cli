@@ -862,6 +862,23 @@
     "site": "string",
     "time_zone": "string"
   },
+  "json check": [
+    {
+      "column": "number",
+      "file": "string",
+      "line": "number",
+      "message": "string",
+      "rule": "string",
+      "severity": "string"
+    }
+  ],
+  "json get": [
+    {
+      "file": "string",
+      "path": "string",
+      "value": "number"
+    }
+  ],
   "keyvault expiry": [
     {
       "attributes": {

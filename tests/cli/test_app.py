@@ -122,7 +122,7 @@ def test_colour_can_be_asked_for_even_when_piped(flag, tmp_path):
     assert "\x1b[" not in plain.stdout
     assert "\x1b[" in coloured.stdout
     assert "\x1b[" not in runner.invoke(app, ["--no-color", *config, "welcome"]).stdout
-    assert "\x1b[" in runner.invoke(app, [flag, "json"], input="{}").stdout
+    assert "\x1b[" in runner.invoke(app, [flag, "json", "show"], input="{}").stdout
 
 
 def test_a_sort_is_for_the_command_it_was_given_to(tmp_path):

@@ -75,6 +75,8 @@ COMMANDS: dict[str, list[str]] = {
     "graph token": ["graph", "token"],
     "graph whoami": ["graph", "whoami"],
     "intune devices": ["intune", "devices", "web01"],
+    "json check": ["json", "check", "{messy}"],
+    "json get": ["json", "get", "{messy}", "a", "--repair"],
     "jira issue": ["jira", "issue", "OPS-1"],
     "jira issues": ["jira", "issues", "--project", "OPS"],
     "jira projects": ["jira", "projects"],
@@ -210,6 +212,7 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "workflow": write(folder, "orders.json", CODE_VIEW),
         "changed": write(folder, "changed.json", changed),
         "references": write(folder, "wired.json", REFERENCES),
+        "messy": _messy(folder / "messy.json"),
         "workflows": tiers,
         "out": folder / "exported",
         "analyzer": write_windows_zip(folder),
@@ -220,6 +223,12 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "policy": "/providers/Microsoft.Management/managementGroups/mg-corp"
         "/providers/Microsoft.Authorization/policyAssignments/pa-tags",
     }
+
+
+def _messy(path: Path) -> Path:
+    """Nearly JSON: a comment (an error) and a key given twice (a warning)."""
+    path.write_text('{\n  // note\n  "a": 1, "a": 2\n}\n', encoding="utf-8")
+    return path
 
 
 @pytest.mark.parametrize("name", list(COMMANDS))

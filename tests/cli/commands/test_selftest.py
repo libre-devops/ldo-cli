@@ -5,7 +5,7 @@ import typer
 
 from fakes.tenant import runner
 from libre_devops_helpers.cli import app
-from libre_devops_helpers.cli.commands import pretty, selftest
+from libre_devops_helpers.cli.commands import json_files, selftest
 from libre_devops_helpers.cli.commands.selftest import Case
 from libre_devops_helpers.core import brand
 
@@ -22,39 +22,39 @@ def cases(monkeypatch):
 
 def test_each_outcome_is_named_and_a_crash_says_where(cases, monkeypatch, tmp_path):
     cases(
-        Case(("json",), stdin="{}"),  # ok
-        Case(("json", "--no-such-option")),  # usage
-        Case(("json", "--indent", "2"), stdin="not json"),  # refused: the input is explained
-        Case(("json", "--compact"), stdin="{}"),  # attention, below
-        Case(("json", "--sort-keys"), stdin="{}"),  # crash, below
+        Case(("json", "show"), stdin="{}"),  # ok
+        Case(("json", "show", "--no-such-option")),  # usage
+        Case(("json", "show", "--indent", "2"), stdin="not json"),  # refused: explained
+        Case(("json", "show", "--compact"), stdin="{}"),  # attention, below
+        Case(("json", "show", "--sort-keys"), stdin="{}"),  # crash, below
     )
-    real = pretty._documents
+    real = json_files._load
     calls = {"n": 0}
 
-    def documents(text):
+    def load(source, text, **options):
         calls["n"] += 1
         if calls["n"] == 3:
             raise typer.Exit(3)
         if calls["n"] == 4:
             raise RuntimeError("boom")
-        return real(text)
+        return real(source, text, **options)
 
-    monkeypatch.setattr(pretty, "_documents", documents)
+    monkeypatch.setattr(json_files, "_load", load)
     report = tmp_path / "self-test.json"
     result = runner.invoke(app, ["self-test", "--report", str(report), "-o", "json"])
     assert result.exit_code == 1  # a crash and a usage error are both bugs
     outcomes = {item["command"]: item for item in json.loads(result.stdout)}
     assert {command: item["result"] for command, item in outcomes.items()} == {
-        "json": "ok",
-        "json --no-such-option": "usage",
-        "json --indent 2": "refused",
-        "json --compact": "attention",
-        "json --sort-keys": "CRASH",
+        "json show": "ok",
+        "json show --no-such-option": "usage",
+        "json show --indent 2": "refused",
+        "json show --compact": "attention",
+        "json show --sort-keys": "CRASH",
     }
-    crash = outcomes["json --sort-keys"]
+    crash = outcomes["json show --sort-keys"]
     assert crash["detail"] == "RuntimeError: boom"
     assert crash["where"]
-    assert "not JSON" in outcomes["json --indent 2"]["detail"]
+    assert "not JSON" in outcomes["json show --indent 2"]["detail"]
     assert json.loads(report.read_text()) == json.loads(result.stdout)
     assert "1 CRASH" in result.stderr
 
@@ -71,7 +71,7 @@ def test_an_explained_error_is_refused_with_its_hint(cases, tmp_path):
 
 
 def test_the_table_is_followed_by_each_failure_in_full(cases, tmp_path):
-    cases(Case(("json",), stdin="{}"), Case(("profiles",)))
+    cases(Case(("json", "show"), stdin="{}"), Case(("profiles",)))
     missing = tmp_path / "none.toml"
     result = runner.invoke(app, ["--config", str(missing), "self-test"])
     assert result.exit_code == 0, result.output
@@ -160,17 +160,17 @@ def test_several_warnings_are_one_row_in_the_table_and_each_in_the_details(cases
 
 def test_the_profile_is_given_to_every_command_and_put_back(cases, monkeypatch):
     seen = []
-    real = pretty._documents
+    real = json_files._load
 
-    def documents(text):
+    def load(source, text, **options):
         import os
 
         seen.append(os.environ.get("LDO_PROFILE"))
-        return real(text)
+        return real(source, text, **options)
 
-    monkeypatch.setattr(pretty, "_documents", documents)
+    monkeypatch.setattr(json_files, "_load", load)
     monkeypatch.delenv("LDO_PROFILE", raising=False)
-    cases(Case(("json",), stdin="{}"))
+    cases(Case(("json", "show"), stdin="{}"))
     result = runner.invoke(app, ["self-test", "-p", "work"])
     assert result.exit_code == 0, result.output
     assert seen == ["work"]

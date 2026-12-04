@@ -27,6 +27,7 @@
 | [Jira and Confluence](atlassian.md) | `jira ...`, `confluence ...` |
 | [Message Center and Planner](message-center.md) | `news ...`, `planner ...` |
 | [Terraform modules](terraform.md) | `terraform sort`, `terraform docs` |
+| [JSON and YAML](json-and-yaml.md) | `json show`, `get`, `check` |
 
 ## Working on it
 

@@ -170,6 +170,6 @@ def test_a_broken_config_file_does_not_stop_a_command_that_does_not_need_it(tmp_
 
     config = tmp_path / "config.toml"
     config.write_text('proxy = "socks5://x:1"\n', "utf-8")
-    result = runner.invoke(app, ["--config", str(config), "json"], input='{"a": 1}')
+    result = runner.invoke(app, ["--config", str(config), "json", "show"], input='{"a": 1}')
     assert result.exit_code == 0, result.output
     assert network.settings() == network.NetworkSettings()
