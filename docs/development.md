@@ -32,9 +32,10 @@ network, a real `az` or a real clock, so an hour-long watch runs in microseconds
 
 `tests/fakes/shared` holds cases the PowerShell twin,
 [LibreDevOpsHelpers](https://github.com/libre-devops/powershell-helpers), runs too: reading,
-repairing and checking JSON, field paths, merging, and writing YAML.
-`tests/project/test_shared_cases.py` and `tests/core/test_json_merge.py` run them here, and its
-Pester tests run its copy in `tests/shared`, so the two agree exactly. A case changes here
+repairing and checking JSON, field paths, merging, and writing and reading YAML.
+`tests/project/test_shared_cases.py`, `tests/core/test_json_merge.py` and
+`tests/core/test_yaml_reader.py` run them here, and its Pester tests run its copy in
+`tests/shared`, so the two agree exactly. A case changes here
 first; then copy the folder there.
 
 `tests/project/test_json_output.py` runs every command against a tenant that answers

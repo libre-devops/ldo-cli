@@ -244,6 +244,14 @@ def _real(text: str) -> float | None:
     return None
 
 
+def _as_float(value: int | float) -> float:
+    """``value`` as a float: a whole number too big for one is infinity, as ``1e400`` is."""
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
 # Blocks ------------------------------------------------------------------------------------
 
 
@@ -821,7 +829,7 @@ class _Reader:
             raise self._fail(
                 "tag-value", f"the tag {tag} on {given}", at=at, why=f"that is not {name}"
             )
-        return float(value) if tag == "!!float" else value
+        return _as_float(value) if tag == "!!float" else value
 
     def merged(self, value: Any, at: int) -> list[dict[str, Any]]:
         """The maps a ``<<`` merges in: one, or a list of them."""
