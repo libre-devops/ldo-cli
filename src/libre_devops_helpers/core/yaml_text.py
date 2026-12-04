@@ -4,7 +4,7 @@ Only what JSON can hold is written (objects, arrays, strings, numbers, booleans,
 in block style. A string is left plain only when no YAML reader could take it for
 anything else: ``yes``, ``no``, ``null``, ``1.0``, ``2026-09-24``, ``@odata.context`` and
 ``a: b`` are all quoted, as JSON strings, which YAML reads the same way. A multi-line
-string becomes a ``|`` block. There is no parser: reading YAML is not needed here.
+string becomes a ``|`` block. ``core.yaml_reader`` reads it back.
 """
 
 from __future__ import annotations

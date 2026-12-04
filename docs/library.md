@@ -82,6 +82,11 @@ for match in field_paths.resolve(parsed.documents[0], field_paths.parse("alert.m
     print(match.path, match.value)
 ```
 
+`core.yaml_reader.parse(text)` reads YAML as YAML 1.2 reads it, into the same plain values
+(anchors and `<<` merges filled in), with a `Note` for each key given twice; what it cannot or
+will not read, such as a custom tag, raises `NotYamlError`, an `InputError` with `line`,
+`column` and `rule`. `core.yaml_text.dumps(value)` writes YAML back.
+
 `core.json_merge.merge(documents)` lays each document over the ones before it, deeply or
 (`patch=True`) as RFC 7396 says, with `lists=Lists.parse("by-key=name")` and `strict=True` as
 the command's options; it gives the document and each `Change` (path, kind, before, after,

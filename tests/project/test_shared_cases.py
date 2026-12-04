@@ -1,6 +1,8 @@
-"""The shared cases (tests/fakes/shared) for reading, paths and YAML, met by the library.
+"""The shared cases (tests/fakes/shared) for reading JSON, paths and writing YAML, met by the
+library.
 
-merge.json is run by test_json_merge. LibreDevOpsHelpers runs the same files with Pester.
+merge.json is run by test_json_merge, and yaml-read.json by test_yaml_reader.
+LibreDevOpsHelpers runs the same files with Pester.
 """
 
 import json
@@ -15,7 +17,7 @@ from libre_devops_helpers.core.errors import InputError, NotFoundError
 READ = [case for case in cases("json") if case["kind"] == "read"]
 EXPAND = [case for case in cases("json") if case["kind"] == "expand"]
 PATHS = cases("paths")
-YAML = cases("yaml")
+YAML = cases("yaml-write")
 
 
 def _notes(notes):
@@ -81,10 +83,10 @@ def test_paths(case):
 
 
 @pytest.mark.parametrize("case", YAML, ids=ids(YAML))
-def test_yaml(case):
+def test_writing_yaml(case):
     assert yaml_text.dumps(json.loads(case["json"])) == case["yaml"]
 
 
 def test_every_shared_file_says_what_it_holds_and_has_cases():
-    for name in ("json", "paths", "yaml", "merge"):
+    for name in ("json", "paths", "yaml-write", "yaml-read", "merge"):
         assert cases(name), name

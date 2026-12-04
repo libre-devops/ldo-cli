@@ -7,22 +7,18 @@ JSON held in strings. The reading, repairing and checking are core.json_text's, 
 core.json_merge's, and paths are core.field_paths', which the yaml commands share.
 """
 
-import json
-import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, NoReturn
 
 import typer
 
-from libre_devops_helpers.cli import render
+from libre_devops_helpers.cli import documents, render
 from libre_devops_helpers.cli.exits import ATTENTION
 from libre_devops_helpers.cli.options import OutputOption, SortOption, UniqueOption
 from libre_devops_helpers.cli.render import Output
-from libre_devops_helpers.core import brand, field_paths, json_merge, json_text, yaml_text
-from libre_devops_helpers.core import colour as core_colour
-from libre_devops_helpers.core.errors import InputError, NotFoundError
+from libre_devops_helpers.core import brand, field_paths, json_merge, json_text
+from libre_devops_helpers.core.errors import InputError
 
 json_app = typer.Typer(
     rich_markup_mode="markdown",
@@ -103,8 +99,8 @@ def show(
     """
     _refuse_compact_yaml(yaml, compact)
     source = file or Path("-")
-    documents = _load(source, _read(source), repair=repair, expand=expand)
-    _write(documents, _Layout(sort_keys, compact, indent, yaml, colour))
+    found = _load(source, _read(source), repair=repair, expand=expand)
+    documents.write(found, documents.Layout(sort_keys, compact, indent, yaml, colour))
 
 
 @json_app.command("get")
@@ -153,10 +149,14 @@ def get(
     steps = field_paths.parse(path)
     files = _json_files([source])
     if source.is_dir() or output is not None:
-        _get_table(files, steps, repair, expand, output or Output.TABLE)
+
+        def load(file: Path) -> list[Any]:
+            return _load(file, _read(file), repair=repair, expand=expand)
+
+        documents.get_table(files, steps, load, output or Output.TABLE)
         return
-    documents = _load(source, _read(source), repair=repair, expand=expand)
-    _print_values(_matches(documents, steps))
+    found = _load(source, _read(source), repair=repair, expand=expand)
+    documents.print_values(documents.matches(found, steps), source)
 
 
 @json_app.command("check")
@@ -293,15 +293,16 @@ def merge_command(
             "-o shapes the changes, so it needs --changes",
             hint="the merged document is JSON, or YAML with --yaml",
         )
-    documents, labels = _documents_to_merge(files, repair=repair, expand=expand)
+    given, labels = _documents_to_merge(files, repair=repair, expand=expand)
     try:
-        merged = json_merge.merge(documents, patch=patch, lists=list_mode, strict=strict)
+        merged = json_merge.merge(given, patch=patch, lists=list_mode, strict=strict)
     except json_merge.StrictMergeError as exc:
         _refuse_unknown(exc.unknown, labels)
     if changes:
         _show_changes(merged.changes, labels, output or Output.TABLE)
     else:
-        _write([merged.document], _Layout(sort_keys, compact, indent, yaml, colour))
+        layout = documents.Layout(sort_keys, compact, indent, yaml, colour)
+        documents.write([merged.document], layout)
 
 
 # Reading ------------------------------------------------------------------------------------
@@ -309,33 +310,16 @@ def merge_command(
 
 def _read(source: Path) -> str:
     """The text of a file (any byte order mark kept, for check), or of stdin for ``-``."""
-    if str(source) == "-":
-        if sys.stdin.isatty():
-            raise InputError(
-                "no JSON to read",
-                hint=f"pipe some in, e.g. az rest --url ... | {brand.COMMAND} json show",
-            )
-        return sys.stdin.read()
-    try:
-        return source.read_bytes().decode("utf-8")
-    except FileNotFoundError:
-        raise InputError(f"no such file: {source}") from None
-    except (OSError, UnicodeDecodeError) as exc:
-        raise InputError(f"cannot read {source}: {exc}") from None
+    return documents.read_text(
+        source,
+        what="JSON",
+        hint=f"pipe some in, e.g. az rest --url ... | {brand.COMMAND} json show",
+    )
 
 
 def _json_files(sources: Sequence[Path]) -> list[Path]:
     """Each source, with a folder standing for every .json file under it."""
-    found: list[Path] = []
-    for source in sources:
-        if not source.is_dir():
-            found.append(source)
-            continue
-        inside = sorted(path for path in source.rglob("*.json") if path.is_file())
-        if not inside:
-            raise InputError(f"no .json files under {source}")
-        found.extend(inside)
-    return found
+    return documents.files_under(sources, (".json",))
 
 
 def _load(source: Path, text: str, *, repair: bool, expand: bool) -> list[Any]:
@@ -369,128 +353,12 @@ def _repair_hint(error: json_text.NotJsonError, source: Path) -> str | None:
     return f"--repair fixes {kinds}, but more than that is wrong: {check} lists it all"
 
 
-def _label(path: Path) -> str:
-    return "stdin" if str(path) == "-" else str(path)
+_label = documents.label
 
 
 def _refuse_compact_yaml(yaml: bool, compact: bool) -> None:
     if yaml and compact:
         raise InputError("--compact is for JSON; YAML has no one-line form here")
-
-
-# Showing ------------------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class _Layout:
-    """How show and merge write documents: the options they share."""
-
-    sort_keys: bool
-    compact: bool
-    indent: int
-    yaml: bool
-    colour: bool | None
-
-
-def _write(documents: list[Any], layout: _Layout) -> None:
-    if layout.sort_keys:
-        documents = [_sorted(document) for document in documents]
-    painted = core_colour.wanted() if layout.colour is None else layout.colour
-    if layout.yaml:
-        _show_yaml(documents, layout.indent or 2, painted)
-    else:
-        _show_json(documents, None if layout.compact else layout.indent, painted)
-
-
-def _show_yaml(documents: list[Any], indent: int, painted: bool) -> None:
-    # YAML's colours are JSON's: keys, strings, numbers, booleans, null.
-    paint = core_colour.paint if painted else None
-    for number, document in enumerate(documents):
-        if number:
-            typer.echo(core_colour.style("---", dim=True) if painted else "---", color=painted)
-        typer.echo(yaml_text.dumps(document, indent=indent, paint=paint), nl=False, color=painted)
-
-
-def _show_json(documents: list[Any], indent: int | None, painted: bool) -> None:
-    for document in documents:
-        if painted:
-            text = core_colour.json_text(document, indent=indent)
-        else:
-            text = json.dumps(
-                document,
-                indent=indent,
-                ensure_ascii=False,
-                separators=(",", ":") if indent is None else None,
-            )
-        typer.echo(text, color=painted)
-
-
-def _sorted(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {key: _sorted(value[key]) for key in sorted(value)}
-    if isinstance(value, list):
-        return [_sorted(item) for item in value]
-    return value
-
-
-# Getting ------------------------------------------------------------------------------------
-
-
-def _matches(documents: list[Any], steps: tuple[field_paths.Step, ...]) -> list[field_paths.Match]:
-    """What ``steps`` reach in each document. Nothing in one of several documents is
-    passed over; nothing in any is an error."""
-    found: list[field_paths.Match] = []
-    missing: NotFoundError | None = None
-    for document in documents:
-        try:
-            found.extend(field_paths.resolve(document, steps))
-        except NotFoundError as exc:
-            missing = missing or exc
-    if not found and missing is not None:
-        raise missing
-    return found
-
-
-def _print_values(matches: list[field_paths.Match]) -> None:
-    alone = len(matches) == 1
-    for match in matches:
-        if isinstance(match.value, str):
-            typer.echo(match.value)
-        else:
-            typer.echo(json.dumps(match.value, ensure_ascii=False, indent=2 if alone else None))
-
-
-def _get_table(
-    files: list[Path],
-    steps: tuple[field_paths.Step, ...],
-    repair: bool,
-    expand: bool,
-    output: Output,
-) -> None:
-    rows: list[tuple[str, field_paths.Match]] = []
-    without: list[str] = []
-    for file in files:
-        try:
-            matches = _matches(_load(file, _read(file), repair=repair, expand=expand), steps)
-        except NotFoundError:
-            without.append(_label(file))
-            continue
-        rows.extend((_label(file), match) for match in matches)
-    where = field_paths.display(steps)
-    if not rows:
-        raise NotFoundError(f"nothing at {where} in {len(files)} file(s)")
-    render.emit(
-        output,
-        ["FILE", "PATH", "VALUE"],
-        [[file, match.path, _cell(match.value)] for file, match in rows],
-        [{"file": file, "path": match.path, "value": match.value} for file, match in rows],
-    )
-    if without:
-        render.note(f"nothing at {where} in {len(without)} file(s): {', '.join(without)}")
-
-
-def _cell(value: Any) -> str:
-    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
 
 # Merging ------------------------------------------------------------------------------------
@@ -502,16 +370,16 @@ def _documents_to_merge(
     """Every document in ``files``, in order, and what to call each: its file, and which
     document of that file when it holds several."""
     _refuse_merge_sources(files)
-    documents: list[Any] = []
+    gathered: list[Any] = []
     labels: list[str] = []
     for file in files:
         found = _load(file, _read(file), repair=repair, expand=expand)
-        documents.extend(found)
+        gathered.extend(found)
         for number in range(1, len(found) + 1):
             labels.append(
                 _label(file) if len(found) == 1 else f"{_label(file)} (document {number})"
             )
-    return documents, labels
+    return gathered, labels
 
 
 def _refuse_merge_sources(files: list[Path]) -> None:
@@ -547,8 +415,8 @@ def _show_changes(changes: list[json_merge.Change], labels: list[str], output: O
             [
                 change.path,
                 (change.kind, _CHANGE_COLOURS[change.kind]),
-                "" if change.kind == "added" else _cell(change.before),
-                "" if change.kind == "removed" else _cell(change.after),
+                "" if change.kind == "added" else documents.value_text(change.before),
+                "" if change.kind == "removed" else documents.value_text(change.after),
                 labels[change.document - 1],
             ]
             for change in changes

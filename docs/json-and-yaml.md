@@ -5,7 +5,8 @@
 `ldo json` works with JSON from anywhere: `az rest`, curl, a file, or a folder of them: it
 shows, gets values out of, checks and merges it. Each command reads one document, or several
 one after another (JSON Lines, or pretty-printed
-documents written back to back, as jq reads them). Nothing here touches the network.
+documents written back to back, as jq reads them). `ldo yaml` shows YAML and gets values out
+of it the same way ([YAML](#yaml), below). Nothing here touches the network.
 
 ```bash
 az rest --url "https://graph.microsoft.com/v1.0/me" | ldo json show
@@ -132,3 +133,68 @@ over a rule leaves the rule's frequency as it was.
 `--changes` lists what each file added, changed and removed instead of the result, as
 `PATH`, `CHANGE`, `FROM`, `TO` and `FILE`; `-o json` writes `path`, `change`, `from`, `to`
 and `file`, `from` and `to` being the values themselves (null where there was none).
+
+## YAML
+
+`ldo yaml show` and `ldo yaml get` do for YAML what `json show` and `json get` do for JSON,
+with the same paths, the same table, and the same `-o json` (`file`, `path` and `value`). A
+folder stands for every `.yaml` and `.yml` file under it, and a file can hold several
+documents, each started with `---`.
+
+```bash
+ldo yaml show pipeline.yml                          # as a reader gets it: anchors filled in
+ldo yaml show deploy.yaml --json | jq .spec         # as JSON
+ldo yaml get deploy.yaml spec.template.spec.containers[].image
+ldo yaml get .github/workflows on                   # each workflow's triggers: a table
+```
+
+`show` writes what a YAML reader gets from the file: anchors and merges filled in, each value
+typed, and comments left out, as they are not data. It writes YAML as `json show --yaml` does,
+quoting anything a YAML 1.1 reader would take differently, so what it writes reads the same
+under either; `--json` writes JSON instead, and `--compact` puts each document on one line.
+
+### What it reads
+
+YAML is read as YAML 1.2 reads it, with its core schema, as yq and Terraform's `yamldecode`
+read it. YAML 1.1, which PyYAML (so yamllint and Ansible) still reads, types more:
+
+| Written | Here (YAML 1.2) | YAML 1.1 |
+| --- | --- | --- |
+| `true`, `True`, `TRUE`, `false`, `False`, `FALSE` | a boolean | a boolean |
+| `yes`, `no`, `on`, `off` | text | a boolean |
+| `null`, `Null`, `NULL`, `~`, or nothing | null | null |
+| `010` | 10 | 8 (octal) |
+| `0o17`, `0x1f` | 15, 31 | text, 31 |
+| `1_000` | text | 1000 |
+| `12:30` | text | 750 (minutes, in base 60) |
+| `2026-09-24` | text | a date |
+| `.inf`, `-.inf`, `.nan` | infinity, NaN | the same |
+
+- An anchor (`&defaults`) and its aliases (`*defaults`) are the same value, and a `<<` key
+  merges a map, or a list of maps, into the map it is in: keys the map sets itself win, then
+  the first map listed. `<<` is YAML 1.1's, not 1.2's, but GitLab CI and Docker Compose
+  depend on it, so it is read. A quoted `"<<"` is an ordinary key.
+- A key is text, as JSON's keys are: `1: a` gives the key `1`, and `true: b` the key `true`.
+- A key given twice in one map is a warning with where both are, and the last one is kept.
+- The tags `!!str`, `!!int`, `!!float`, `!!bool`, `!!null`, `!!map`, `!!seq` and `!` are read,
+  and checked against what they are on: `!!int abc` is an error.
+
+### What it refuses
+
+Each is an error naming its line and column:
+
+| Written | Why |
+| --- | --- |
+| a custom tag: `!Ref`, `!Sub`, `!reference`, `!vault` | it means something only to the tool it was written for |
+| a YAML 1.1 tag: `!!timestamp`, `!!binary`, `!!set` | YAML 1.2's core schema has none of them |
+| a list or map as a key, or an anchor, tag or alias on one | a key is text, as JSON's are |
+| a tab in the indentation | YAML indents with spaces only |
+| a `%TAG` directive | only `%YAML` is read, and a 1.x version other than 1.2 is a warning |
+| an alias before its anchor, or inside what it names | it has nothing to stand for |
+| aliases standing for more than 1,000,000 values in all | a YAML bomb (a billion laughs) |
+| maps and lists nested more than 100 deep | as a guard, as with the aliases |
+| a number of more than 4300 digits | Python's own limit for reading one |
+
+JSON has no infinity or NaN, so `show --json`, and `get` but for one such value on its own
+(which it writes as YAML does, `.inf`), refuse a value of `.inf` or `.nan`, saying where it
+is.

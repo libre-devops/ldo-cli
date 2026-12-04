@@ -1844,5 +1844,12 @@
       "publishedOn": "string",
       "severity": "string"
     }
+  ],
+  "yaml get": [
+    {
+      "file": "string",
+      "path": "string",
+      "value": "string"
+    }
   ]
 }

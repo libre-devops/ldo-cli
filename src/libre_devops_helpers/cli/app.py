@@ -41,6 +41,7 @@ from libre_devops_helpers.cli.commands import (
     token,
     welcome,
     xdr,
+    yaml_files,
 )
 from libre_devops_helpers.cli.runtime import Runtime
 from libre_devops_helpers.core import brand
@@ -161,6 +162,7 @@ for _module in (
     planner,
     terraform,
     json_files,
+    yaml_files,
     network,
     selftest,
 ):

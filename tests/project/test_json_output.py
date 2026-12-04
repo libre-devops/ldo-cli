@@ -78,6 +78,7 @@ COMMANDS: dict[str, list[str]] = {
     "json check": ["json", "check", "{messy}"],
     "json get": ["json", "get", "{messy}", "a", "--repair"],
     "json merge": ["json", "merge", "{messy}", "{overlay}", "--repair", "--changes"],
+    "yaml get": ["yaml", "get", "{pipeline}", "jobs[].name"],
     "jira issue": ["jira", "issue", "OPS-1"],
     "jira issues": ["jira", "issues", "--project", "OPS"],
     "jira projects": ["jira", "projects"],
@@ -215,6 +216,7 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "references": write(folder, "wired.json", REFERENCES),
         "messy": _messy(folder / "messy.json"),
         "overlay": _overlay(folder / "overlay.json"),
+        "pipeline": _pipeline(folder / "pipeline.yml"),
         "workflows": tiers,
         "out": folder / "exported",
         "analyzer": write_windows_zip(folder),
@@ -230,6 +232,15 @@ def _workflow_files(folder: Path) -> dict[str, object]:
 def _overlay(path: Path) -> Path:
     """Laid over messy.json: a value changed, and a key added (so from is null there)."""
     path.write_text('{"a": "changed", "b": true}\n', encoding="utf-8")
+    return path
+
+
+def _pipeline(path: Path) -> Path:
+    """A YAML file with an anchor merged in, and two jobs to get the names of."""
+    path.write_text(
+        "base: &base {image: alpine}\njobs:\n  - name: build\n    <<: *base\n  - name: test\n",
+        encoding="utf-8",
+    )
     return path
 
 

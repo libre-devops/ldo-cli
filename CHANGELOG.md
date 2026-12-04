@@ -22,8 +22,14 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   (`--patch`, where null deletes). `--strict` refuses a key nothing before had, such as a
   misspelt one, and `--changes` lists what each file changed. Its rules are a shared set of
   cases, for LibreDevOpsHelpers to merge alike.
-- The library's `core.json_text` (read, repair, check, expand), `core.field_paths` and
-  `core.json_merge`.
+- `ldo yaml show` shows YAML tidy, or as JSON with `--json`, as a reader gets it: anchors and
+  `<<` merges filled in, and values typed as YAML 1.2 types them, so `yes`, `on`, `12:30` and
+  `2026-09-24` stay text. `ldo yaml get` takes values out of it by the same paths as
+  `ldo json get`, and a folder gives a table of every `.yaml` and `.yml` file. A custom tag
+  (`!Ref`, `!reference`) is refused with its line and column, rather than guessed at. Its
+  rules are a shared set of cases, for LibreDevOpsHelpers to read alike.
+- The library's `core.json_text` (read, repair, check, expand), `core.field_paths`,
+  `core.json_merge` and `core.yaml_reader`, a YAML 1.2 reader on the standard library alone.
 
 ### Changed
 

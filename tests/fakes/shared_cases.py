@@ -8,7 +8,8 @@ here first, then copy the folder there. Each file's ``about`` says what its case
 - ``merge.json``: ``core.json_merge`` and Merge-LdoJson
 - ``json.json``: ``core.json_text`` and ConvertFrom-LdoJson, Repair-LdoJson, Test-LdoJson
 - ``paths.json``: ``core.field_paths`` and Get-LdoJsonValue
-- ``yaml.json``: ``core.yaml_text`` and ConvertTo-LdoYaml
+- ``yaml-write.json``: ``core.yaml_text`` and ConvertTo-LdoYaml
+- ``yaml-read.json``: ``core.yaml_reader`` and LibreDevOpsHelpers' YAML reader
 """
 
 import json
@@ -38,3 +39,13 @@ def shape(value: Any) -> Any:
     if isinstance(value, bool) or value is None or isinstance(value, str):
         return (type(value).__name__, value)
     return ("number", float(value))
+
+
+def typed_shape(value: Any) -> Any:
+    """``value`` as the YAML reading cases compare it: as ``shape``, but a whole number is
+    never a float, since YAML types ``10`` and ``10.0`` apart."""
+    if isinstance(value, dict):
+        return ("object", [(key, typed_shape(item)) for key, item in value.items()])
+    if isinstance(value, list):
+        return ("array", [typed_shape(item) for item in value])
+    return (type(value).__name__, value)

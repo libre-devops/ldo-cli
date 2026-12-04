@@ -37,6 +37,10 @@ from libre_devops_helpers.core.util import short_name
 
 _PACKAGE = __name__.split(".", 1)[0]
 _JSON_SAMPLE = '{"value": [{"id": "1", "name": "web01", "on": true, "at": null}]}'
+_YAML_SAMPLE = (
+    "defaults: &defaults\n  image: alpine:3\n  on: yes\n"
+    "jobs:\n  - name: build\n    <<: *defaults\n  - name: test # a comment\n    at: 12:30\n"
+)
 
 
 @dataclass(frozen=True)
@@ -75,6 +79,9 @@ CASES = (
     Case(("json", "get", "-", "."), stdin=_JSON_SAMPLE),
     Case(("json", "check", "-"), stdin=_JSON_SAMPLE),
     Case(("json", "merge", "-"), stdin=_JSON_SAMPLE),
+    Case(("yaml", "show"), stdin=_YAML_SAMPLE),
+    Case(("yaml", "show", "--json"), stdin=_YAML_SAMPLE),
+    Case(("yaml", "get", "-", "jobs[].name"), stdin=_YAML_SAMPLE),
     Case(("entra", "token", "graph")),
     Case(("entra", "token", "mde")),
     Case(("entra", "token", "arm")),
