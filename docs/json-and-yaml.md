@@ -2,8 +2,9 @@
 
 [Back to the docs](README.md)
 
-`ldo json` works with JSON from anywhere: `az rest`, curl, a file, or a folder of them. Each
-command reads one document, or several one after another (JSON Lines, or pretty-printed
+`ldo json` works with JSON from anywhere: `az rest`, curl, a file, or a folder of them: it
+shows, gets values out of, checks and merges it. Each command reads one document, or several
+one after another (JSON Lines, or pretty-printed
 documents written back to back, as jq reads them). Nothing here touches the network.
 
 ```bash
@@ -17,6 +18,9 @@ ldo json get rule.json query | ldo xdr hunt             # one value, as plain te
 ldo json get export.json properties.definition --expand # JSON held in a string, unpacked
 ldo json get exports/ properties.state                  # each file under a folder: a table
 ldo json check exports/                                 # what is not JSON, and what readers lose
+ldo json merge rule.json prod.json --strict             # a file laid over another, no new keys
+ldo json merge resource.json changes.json --patch       # a merge patch: null deletes
+ldo json merge base.json prod.json --changes            # what each file changed, not the result
 ```
 
 ## Showing
@@ -86,3 +90,45 @@ step can gate on it.
 | `byte-order-mark` | warning | a byte order mark at the start: Python's `json` and Go's `encoding/json` refuse it |
 
 `-o json` writes `file`, `line`, `column`, `severity`, `rule` and `message` for each.
+
+## Merging
+
+`merge` takes files in the order they apply: the first is the base, and each after it is laid
+over what came before (`-` reads stdin, and a file of several documents gives each in turn).
+The result is written as `show` writes it, so `--yaml`, `--sort-keys`, `--compact`,
+`--repair` and `--expand` work the same. A folder is refused: the order matters, so name the
+files (`overlays/*.json`, which the shell sorts).
+
+| | Deep merge (the default) | Merge patch (`--patch`) |
+| --- | --- | --- |
+| an object over an object | merged key by key, all the way down | the same |
+| a list over a list | replaced whole, or as `--lists` says | replaced whole |
+| `null` | sets the value to null | deletes the key |
+| anything else | the later value wins | the same |
+| a document that is not an object | replaces what came before | the same |
+
+`--patch` is RFC 7396's merge patch exactly: the PATCH body of Azure's REST guidelines and of
+`kubectl patch --type merge`. Either way keys are case-sensitive, as JSON's are; the base's
+keys keep their order and new keys follow in the order they come; and a value replaced by an
+equal one (`1.0` over `1`) is no change, so the base's is kept.
+
+`--lists` says what a list laid over a list does in a deep merge:
+
+| Mode | Does |
+| --- | --- |
+| `replace` | the later list replaces the earlier one (the default) |
+| `append` | the later list's items go on the end |
+| `unique` | only the items not already there go on the end, compared as JSON (`1` is `1.0`) |
+| `by-key=FIELD` | an object whose `FIELD` matches one already there is merged into it; anything else goes on the end |
+
+`by-key` suits lists of named things (`by-key=name`, `by-key=id`), and it reaches lists
+inside the items it merges.
+
+`--strict` refuses a key a later file adds that nothing before it had, or deletes (with
+`--patch`) when it is not there, names each one with its file, and exits 3. Without it a
+misspelt key adds itself, and the change it meant never happens: `"frequncy": "PT0S"` laid
+over a rule leaves the rule's frequency as it was.
+
+`--changes` lists what each file added, changed and removed instead of the result, as
+`PATH`, `CHANGE`, `FROM`, `TO` and `FILE`; `-o json` writes `path`, `change`, `from`, `to`
+and `file`, `from` and `to` being the values themselves (null where there was none).

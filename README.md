@@ -58,7 +58,7 @@ PowerShell module, and importable as a library too.
 | `ldo terraform` | a Terraform module's variables and outputs in name order, and its README from HEADER.md and terraform-docs | [terraform](docs/terraform.md) |
 | `ldo az` | switch the Azure CLI between profiles | [signing in](docs/authentication.md) |
 | `ldo network test` | test the way out through a corporate proxy: the proxy, the certificates, each service | [network](docs/network.md) |
-| `ldo json` | show any JSON tidy or as YAML, get values out of it (`ldo json get rule.json query \| ldo xdr hunt`), check it, and repair what is nearly JSON | [json and yaml](docs/json-and-yaml.md) |
+| `ldo json` | show any JSON tidy or as YAML, get values out of it (`ldo json get rule.json query \| ldo xdr hunt`), check it, merge it, and repair what is nearly JSON | [json and yaml](docs/json-and-yaml.md) |
 | `ldo profiles`, `ldo config` | your profiles, and the config file | [configuration](docs/configuration.md) |
 
 Every command takes `-p` for a profile and `-o table|json|csv|tsv`, lists take `--sort` and

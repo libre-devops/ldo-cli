@@ -10,6 +10,7 @@ string becomes a ``|`` block. There is no parser: reading YAML is not needed her
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Callable
 from typing import Any
@@ -108,7 +109,12 @@ def _scalar(value: Any, level: int, indent: int, paint: Paint) -> list[str]:
 
 
 def _float(value: float) -> str:
-    """A float every YAML reader takes as one: YAML 1.1 wants a point, so 1e-07 is 1.0e-07."""
+    """A float every YAML reader takes as one: YAML 1.1 wants a point, so 1e-07 is 1.0e-07,
+    and YAML spells what JSON cannot hold .nan, .inf and -.inf."""
+    if math.isnan(value):
+        return ".nan"
+    if math.isinf(value):
+        return ".inf" if value > 0 else "-.inf"
     text = json.dumps(value)
     mantissa, marker, exponent = text.partition("e")
     if marker and "." not in mantissa:

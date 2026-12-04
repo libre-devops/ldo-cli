@@ -82,6 +82,11 @@ for match in field_paths.resolve(parsed.documents[0], field_paths.parse("alert.m
     print(match.path, match.value)
 ```
 
+`core.json_merge.merge(documents)` lays each document over the ones before it, deeply or
+(`patch=True`) as RFC 7396 says, with `lists=Lists.parse("by-key=name")` and `strict=True` as
+the command's options; it gives the document and each `Change` (path, kind, before, after,
+and which document).
+
 ## What the process keeps
 
 A few settings are the process's own, set once rather than passed to every call:

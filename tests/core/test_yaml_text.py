@@ -1,4 +1,5 @@
 import json
+import math
 import random
 import string
 
@@ -136,3 +137,11 @@ def test_random_documents_read_back_as_themselves():
     for _ in range(500):
         document = json.loads(json.dumps(random_value(rng)))
         assert yaml.safe_load(dumps(document)) == document, dumps(document)
+
+
+@pytest.mark.parametrize(
+    ("value", "written"), [(math.nan, ".nan"), (math.inf, ".inf"), (-math.inf, "-.inf")]
+)
+def test_what_json_cannot_hold_is_written_as_yaml_spells_it(value, written):
+    assert dumps({"x": value}) == f"x: {written}\n"
+    assert yaml.safe_load(dumps({"x": value}))["x"].__class__ is float

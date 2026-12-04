@@ -17,7 +17,13 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 - `--repair` on `ldo json show` and `get` fixes comments, trailing commas, single quotes,
   unquoted keys, Python's `True`, `False` and `None`, `NaN` and `Infinity` (as null), and
   documents run together, noting each fix; `--expand` unpacks JSON held in a string.
-- The library's `core.json_text` (read, repair, check, expand) and `core.field_paths`.
+- `ldo json merge` lays JSON files over a base, deeply (objects key by key, a list replaced,
+  appended, de-duplicated or merged `--lists by-key=name`) or as an RFC 7396 merge patch
+  (`--patch`, where null deletes). `--strict` refuses a key nothing before had, such as a
+  misspelt one, and `--changes` lists what each file changed. Its rules are a shared set of
+  cases, for LibreDevOpsHelpers to merge alike.
+- The library's `core.json_text` (read, repair, check, expand), `core.field_paths` and
+  `core.json_merge`.
 
 ### Changed
 
@@ -29,6 +35,8 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 ### Fixed
 
 - A key given twice is warned of, with where both are, rather than one value lost silently.
+- YAML written by `ldo` (`json show --yaml`, `detections export`) gives a float that is not a
+  number as `.nan`, `.inf` or `-.inf`, which YAML reads as a float, rather than `NaN`, a string.
 
 ## 0.8.1
 

@@ -1,0 +1,40 @@
+"""Cases the Python package and LibreDevOpsHelpers, the PowerShell module, must both meet.
+
+Each file in ``shared/`` is a contract: the tests here run every case against the library,
+and the PowerShell module's Pester tests run the same file (its ``tests/shared`` is a copy
+of this folder), so the two read, repair, check, get, merge and write alike. Change a case
+here first, then copy the folder there. Each file's ``about`` says what its cases hold.
+
+- ``merge.json``: ``core.json_merge`` and Merge-LdoJson
+- ``json.json``: ``core.json_text`` and ConvertFrom-LdoJson, Repair-LdoJson, Test-LdoJson
+- ``paths.json``: ``core.field_paths`` and Get-LdoJsonValue
+- ``yaml.json``: ``core.yaml_text`` and ConvertTo-LdoYaml
+"""
+
+import json
+from pathlib import Path
+from typing import Any
+
+FOLDER = Path(__file__).parent / "shared"
+
+
+def cases(name: str) -> list[dict[str, Any]]:
+    """The cases in ``shared/<name>.json``."""
+    return json.loads((FOLDER / f"{name}.json").read_text("utf-8"))["cases"]
+
+
+def ids(found: list[dict[str, Any]]) -> list[str]:
+    """Each case's name, for pytest's ids."""
+    return [case["name"] for case in found]
+
+
+def shape(value: Any) -> Any:
+    """``value`` as the cases compare it: key order kept, numbers by value, and true never
+    1, so two values have the same shape only when JSON would call them the same."""
+    if isinstance(value, dict):
+        return ("object", [(key, shape(item)) for key, item in value.items()])
+    if isinstance(value, list):
+        return ("array", [shape(item) for item in value])
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return (type(value).__name__, value)
+    return ("number", float(value))

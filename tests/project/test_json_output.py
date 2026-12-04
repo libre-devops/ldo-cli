@@ -77,6 +77,7 @@ COMMANDS: dict[str, list[str]] = {
     "intune devices": ["intune", "devices", "web01"],
     "json check": ["json", "check", "{messy}"],
     "json get": ["json", "get", "{messy}", "a", "--repair"],
+    "json merge": ["json", "merge", "{messy}", "{overlay}", "--repair", "--changes"],
     "jira issue": ["jira", "issue", "OPS-1"],
     "jira issues": ["jira", "issues", "--project", "OPS"],
     "jira projects": ["jira", "projects"],
@@ -213,6 +214,7 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "changed": write(folder, "changed.json", changed),
         "references": write(folder, "wired.json", REFERENCES),
         "messy": _messy(folder / "messy.json"),
+        "overlay": _overlay(folder / "overlay.json"),
         "workflows": tiers,
         "out": folder / "exported",
         "analyzer": write_windows_zip(folder),
@@ -223,6 +225,12 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "policy": "/providers/Microsoft.Management/managementGroups/mg-corp"
         "/providers/Microsoft.Authorization/policyAssignments/pa-tags",
     }
+
+
+def _overlay(path: Path) -> Path:
+    """Laid over messy.json: a value changed, and a key added (so from is null there)."""
+    path.write_text('{"a": "changed", "b": true}\n', encoding="utf-8")
+    return path
 
 
 def _messy(path: Path) -> Path:

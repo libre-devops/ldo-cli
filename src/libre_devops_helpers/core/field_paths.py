@@ -101,7 +101,7 @@ def display(steps: Sequence[Step]) -> str:
     path = ""
     for step in steps:
         if step.key is not None:
-            path = _with_key(path, step.key)
+            path = key_path(path, step.key)
         elif step.index is not None:
             path = f"{path}[{step.index}]"
         else:
@@ -124,7 +124,7 @@ def _take(current: Match, step: Step) -> list[Match]:
     value = current.value
     if step.key is not None:
         if isinstance(value, dict) and step.key in value:
-            return [Match(_with_key(current.path, step.key), value[step.key])]
+            return [Match(key_path(current.path, step.key), value[step.key])]
         return []
     if step.index is not None:
         if isinstance(value, list) and -len(value) <= step.index < len(value):
@@ -134,11 +134,13 @@ def _take(current: Match, step: Step) -> list[Match]:
     if isinstance(value, list):
         return [Match(f"{current.path}[{n}]", item) for n, item in enumerate(value)]
     if isinstance(value, dict):
-        return [Match(_with_key(current.path, key), item) for key, item in value.items()]
+        return [Match(key_path(current.path, key), item) for key, item in value.items()]
     return []
 
 
-def _with_key(path: str, key: str) -> str:
+def key_path(path: str, key: str) -> str:
+    """``path`` followed by ``key``: ``alert.severity``, or ``alert["odd.key"]`` for a key a
+    plain name cannot spell. An empty ``path`` is the top of the document."""
     if _PLAIN_KEY.fullmatch(key):
         return f"{path}.{key}" if path else key
     escaped = key.replace("\\", "\\\\").replace('"', '\\"')
@@ -152,7 +154,7 @@ def _what_is_there(match: Match) -> str:
         if not value:
             return f"{where} an empty object"
         keys = list(value)
-        shown = ", ".join(_with_key("", key) for key in keys[:_KEYS_SHOWN])
+        shown = ", ".join(key_path("", key) for key in keys[:_KEYS_SHOWN])
         more = f" and {len(keys) - _KEYS_SHOWN} more" if len(keys) > _KEYS_SHOWN else ""
         return f"{where} an object with: {shown}{more}"
     if isinstance(value, list):

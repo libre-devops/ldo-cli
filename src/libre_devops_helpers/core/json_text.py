@@ -408,6 +408,7 @@ class _Walk:
                 "split documents run together on one line",
                 "a second document on the line the one before it ended",
             )
+            self._write("\n", token)  # so the repaired text is one document to a line
 
     def _quoted(self, token: _Token) -> None:
         self._fix(

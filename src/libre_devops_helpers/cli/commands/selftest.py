@@ -74,6 +74,7 @@ CASES = (
     Case(("json", "show", "--yaml"), stdin=_JSON_SAMPLE),
     Case(("json", "get", "-", "."), stdin=_JSON_SAMPLE),
     Case(("json", "check", "-"), stdin=_JSON_SAMPLE),
+    Case(("json", "merge", "-"), stdin=_JSON_SAMPLE),
     Case(("entra", "token", "graph")),
     Case(("entra", "token", "mde")),
     Case(("entra", "token", "arm")),

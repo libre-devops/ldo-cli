@@ -303,3 +303,139 @@ def test_check_sees_a_byte_order_mark_that_show_reads_past(tmp_path):
     result = runner.invoke(app, ["json", "check", str(path)])
     assert "byte-order-mark" in result.stdout
     assert result.exit_code == 0
+
+
+# merge -----------------------------------------------------------------------------------
+
+BASE = {"rule": {"frequency": "PT1H", "severity": "medium"}, "actions": [{"name": "a", "v": 1}]}
+
+
+def _merge(tmp_path, *overlays, args=(), stdin=None):
+    files = [str(_write(tmp_path, "base.json", json.dumps(BASE)))]
+    for number, overlay in enumerate(overlays, start=1):
+        files.append(str(_write(tmp_path, f"over{number}.json", json.dumps(overlay))))
+    return runner.invoke(app, ["json", "merge", *files, *args], input=stdin)
+
+
+def test_merge_lays_each_file_over_the_last_and_writes_the_result(tmp_path):
+    result = _merge(tmp_path, {"rule": {"frequency": "PT0S"}}, {"rule": {"severity": "high"}})
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {
+        "rule": {"frequency": "PT0S", "severity": "high"},
+        "actions": [{"name": "a", "v": 1}],
+    }
+    assert result.stdout.startswith('{\n  "rule": {\n    "frequency"')
+
+
+def test_merge_writes_as_show_does(tmp_path):
+    result = _merge(tmp_path, {"b": 1}, args=["--compact", "--sort-keys"])
+    assert result.stdout == (
+        '{"actions":[{"name":"a","v":1}],"b":1,"rule":{"frequency":"PT1H","severity":"medium"}}\n'
+    )
+    as_yaml = _merge(tmp_path, {"b": "12:30"}, args=["--yaml"])
+    assert yaml.safe_load(as_yaml.stdout)["b"] == "12:30"
+
+
+def test_merge_as_a_patch_deletes_what_is_null(tmp_path):
+    result = _merge(tmp_path, {"rule": {"severity": None}, "actions": None}, args=["--patch"])
+    assert json.loads(result.stdout) == {"rule": {"frequency": "PT1H"}}
+    deep = _merge(tmp_path, {"rule": {"severity": None}})
+    assert json.loads(deep.stdout)["rule"] == {"frequency": "PT1H", "severity": None}
+
+
+def test_merge_lists_by_key(tmp_path):
+    overlay = {"actions": [{"name": "a", "v": 2}, {"name": "b", "v": 3}]}
+    result = _merge(tmp_path, overlay, args=["--lists", "by-key=name"])
+    assert json.loads(result.stdout)["actions"] == [{"name": "a", "v": 2}, {"name": "b", "v": 3}]
+    replaced = _merge(tmp_path, overlay)
+    assert json.loads(replaced.stdout)["actions"] == overlay["actions"]
+
+
+def test_merge_refuses_a_list_mode_it_has_not_got(tmp_path):
+    result = _merge(tmp_path, {}, args=["--lists", "sideways"])
+    assert isinstance(result.exception, InputError)
+    assert "by-key=FIELD" in (result.exception.hint or "")
+    patched = _merge(tmp_path, {}, args=["--lists", "append", "--patch"])
+    assert "always replaces lists" in str(patched.exception)
+
+
+def test_merge_strict_names_each_unknown_key_and_its_file_and_exits_3(tmp_path):
+    result = _merge(
+        tmp_path, {"rule": {"frequncy": "PT0S"}}, {"owner": None}, args=["--strict", "--patch"]
+    )
+    assert result.exit_code == 3
+    assert result.stdout == ""
+    over1, over2 = tmp_path / "over1.json", tmp_path / "over2.json"
+    assert f"error: {over1}: adds rule.frequncy, which nothing before had" in result.stderr
+    assert f"error: {over2}: deletes owner, which is not there" in result.stderr
+    assert "spelling" in result.stderr
+    assert _merge(tmp_path, {"rule": {"frequency": "PT0S"}}, args=["--strict"]).exit_code == 0
+
+
+def test_merge_changes_say_what_each_file_did(tmp_path):
+    result = _merge(
+        tmp_path,
+        {"rule": {"frequency": "PT0S"}, "owner": "secops"},
+        {"rule": {"severity": None}},
+        args=["--patch", "--changes", "-o", "json"],
+    )
+    assert result.exit_code == 0, result.output
+    over1, over2 = str(tmp_path / "over1.json"), str(tmp_path / "over2.json")
+    assert json.loads(result.stdout) == [
+        {
+            "path": "rule.frequency",
+            "change": "changed",
+            "from": "PT1H",
+            "to": "PT0S",
+            "file": over1,
+        },
+        {"path": "owner", "change": "added", "from": None, "to": "secops", "file": over1},
+        {"path": "rule.severity", "change": "removed", "from": "medium", "to": None, "file": over2},
+    ]
+    assert "1 added, 1 changed, 1 removed" in result.stderr
+
+
+def test_merge_changes_as_a_table_show_a_dash_for_what_was_not_there(tmp_path):
+    result = _merge(tmp_path, {"owner": "secops", "rule": {"severity": "high"}}, args=["--changes"])
+    lines = result.stdout.splitlines()
+    assert lines[0].split() == ["PATH", "CHANGE", "FROM", "TO", "FILE"]
+    assert lines[2].split() == ["owner", "added", "-", "secops", str(tmp_path / "over1.json")]
+    assert lines[3].split() == [
+        "rule.severity",
+        "changed",
+        "medium",
+        "high",
+        str(tmp_path / "over1.json"),
+    ]
+
+
+def test_merge_output_needs_changes(tmp_path):
+    result = _merge(tmp_path, {}, args=["-o", "json"])
+    assert isinstance(result.exception, InputError)
+    assert "needs --changes" in str(result.exception)
+
+
+def test_merge_names_each_document_of_a_file_holding_several(tmp_path):
+    result = _merge(tmp_path, args=["-", "--changes", "-o", "json"], stdin='{"a": 1}\n{"a": 2}\n')
+    files = [record["file"] for record in json.loads(result.stdout)]
+    assert files == ["stdin (document 1)", "stdin (document 2)"]
+
+
+def test_merge_reads_stdin_once_and_no_folders(tmp_path):
+    twice = runner.invoke(app, ["json", "merge", "-", "-"], input="{}")
+    assert str(twice.exception) == "stdin can be read only once"
+    folder = runner.invoke(app, ["json", "merge", str(tmp_path)])
+    assert "is a folder: merge takes files, in the order they apply" in str(folder.exception)
+    assert "overlays/*.json" in (folder.exception.hint or "")
+
+
+def test_merge_repairs_and_expands_each_file_as_asked(tmp_path):
+    base = _write(tmp_path, "base.json", "{'a': 1, // note\n}")
+    held = _write(tmp_path, "held.json", json.dumps({"d": json.dumps({"x": 1})}))
+    refused = runner.invoke(app, ["json", "merge", str(base), str(held)])
+    assert "--repair fixes" in (refused.exception.hint or "")
+    result = runner.invoke(
+        app, ["json", "merge", str(base), str(held), "--repair", "--expand", "-c"]
+    )
+    assert result.stdout == '{"a":1,"d":{"x":1}}\n'
+    assert f"{base}:1:2: double-quoted a single-quoted string" in result.stderr

@@ -879,6 +879,15 @@
       "value": "number"
     }
   ],
+  "json merge": [
+    {
+      "change": "string",
+      "file": "string",
+      "from": "null | number",
+      "path": "string",
+      "to": "boolean | string"
+    }
+  ],
   "keyvault expiry": [
     {
       "attributes": {

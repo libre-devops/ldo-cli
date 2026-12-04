@@ -30,6 +30,13 @@ module per concern. `tests/project` tests the project itself: the layering, the 
 layout, and that every example in these docs is a command that exists. Tests never touch the
 network, a real `az` or a real clock, so an hour-long watch runs in microseconds.
 
+`tests/fakes/shared` holds cases the PowerShell twin,
+[LibreDevOpsHelpers](https://github.com/libre-devops/powershell-helpers), runs too: reading,
+repairing and checking JSON, field paths, merging, and writing YAML.
+`tests/project/test_shared_cases.py` and `tests/core/test_json_merge.py` run them here, and its
+Pester tests run its copy in `tests/shared`, so the two agree exactly. A case changes here
+first; then copy the folder there.
+
 `tests/project/test_json_output.py` runs every command against a tenant that answers
 everything (`tests/fakes/everything.py`) and compares the shape of its `-o json` (each key,
 and the kind of value under it) with the record in `tests/project/json_output.json`.
