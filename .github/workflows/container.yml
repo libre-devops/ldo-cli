@@ -41,9 +41,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  TRIVY_VERSION: 0.74.0
+  TRIVY_VERSION: 0.77.0
   # From the release's checksums file. Bump both together.
-  TRIVY_SHA256: 2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a
+  TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
   # The public mirror first; ghcr.io rate limits anonymous database downloads.
   TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db,ghcr.io/aquasecurity/trivy-db
   PLATFORMS: linux/amd64,linux/arm64

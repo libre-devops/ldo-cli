@@ -75,7 +75,7 @@ against one. `ldo self-test` (hidden from `--help`) runs every read-only command
 names you give, throws their output away, and reports what happened to each:
 
 ```bash
-uv pip install --python ~/.venvs/ldo/bin/python "git+https://github.com/libre-devops/python-helpers@main"
+uv pip install --python ~/.venvs/ldo/bin/python "git+https://github.com/libre-devops/ldo-cli@main"
 ldo self-test --device web01.corp.example --user ana@example.com --group "MDE Pilot Devices" --report self-test.json
 ldo self-test --device web01.corp.example --only xdr --only devices    # one area
 ldo self-test --device web01.corp.example --all                        # the slow listings too
@@ -211,10 +211,13 @@ the upload carries signed provenance. A version on PyPI can never be replaced, w
 it goes last. To set it up once:
 
 1. On pypi.org, add a trusted (pending, before the first upload) publisher: project
-   `libre-devops-helpers`, owner `libre-devops`, repository `python-helpers`, workflow
+   `libre-devops-helpers`, owner `libre-devops`, repository `ldo-cli`, workflow
    `release.yml`, environment `pypi`.
 2. In the repository's settings, create the `pypi` environment, limited to `v*` tags.
 3. `gh variable set PUBLISH_PYPI --body true`, then release as usual.
+
+PyPI checks the repository's name, so renaming the repository means changing the trusted
+publisher on pypi.org to match before the next release, or its upload is refused.
 
 PyPI gets the README with its relative links pointed at GitHub (the `fancy-pypi-readme`
 build hook in `pyproject.toml`); a test checks each lands on a file.

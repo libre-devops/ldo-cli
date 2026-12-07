@@ -103,7 +103,7 @@ with `Allow` set to the container network):
 
 ```bash
 podman run --rm -it -e LDO_PROXY_ADDRESS=host.containers.internal:3129 \
-  ghcr.io/libre-devops/python-helpers:latest network test
+  ghcr.io/libre-devops/ldo-cli:latest network test
 ```
 
 With docker, use `host.docker.internal` (on Linux, add `--add-host

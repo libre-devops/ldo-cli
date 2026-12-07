@@ -6,8 +6,8 @@ Each release is published to GitHub Container Registry for `linux/amd64` and `li
 
 | Image | Inside | For |
 | --- | --- | --- |
-| `ghcr.io/libre-devops/python-helpers:latest` | `ldo` and the Azure CLI | signing in as yourself |
-| `ghcr.io/libre-devops/python-helpers:slim` | `ldo` alone | `device-code` profiles, and automation |
+| `ghcr.io/libre-devops/ldo-cli:latest` | `ldo` and the Azure CLI | signing in as yourself |
+| `ghcr.io/libre-devops/ldo-cli:slim` | `ldo` alone | `device-code` profiles, and automation |
 
 Both are built on `python:3.15-slim` (Debian 13), pinned by digest, and run as an
 unprivileged user (uid 10001) in `/work`. The Azure CLI has a virtual environment of its own,
@@ -24,7 +24,7 @@ Pin a stamped tag or a digest for a build that never changes, or `0.6` to take p
 they land. Each image carries a build provenance attestation and an SBOM:
 
 ```bash
-gh attestation verify oci://ghcr.io/libre-devops/python-helpers:latest --owner libre-devops
+gh attestation verify oci://ghcr.io/libre-devops/ldo-cli:latest --owner libre-devops
 ```
 
 Each release is also in the GitLab copy's registry, for `linux/amd64`, with the same tags
@@ -42,7 +42,7 @@ alias ldo='podman run --rm -it --userns=keep-id:uid=10001,gid=10001 \
   -v ldo-azure:/home/ldo/.azure \
   -v ~/.config/ldo:/home/ldo/.config/ldo:ro,z \
   -v "$PWD":/work:ro,z \
-  ghcr.io/libre-devops/python-helpers:latest'
+  ghcr.io/libre-devops/ldo-cli:latest'
 
 ldo az use prod-tenant --device-code      # sign in once; there is no browser in a container
 ldo devices check -f plan.xlsx --column FQDN

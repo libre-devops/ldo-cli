@@ -13,7 +13,7 @@ COMMAND = "ldo"
 DISTRIBUTION = "libre-devops-helpers"
 ENV_PREFIX = "LDO"
 CONFIG_DIR = "ldo"
-REPOSITORY = "https://github.com/libre-devops/python-helpers"
+REPOSITORY = "https://github.com/libre-devops/ldo-cli"
 # The colour of the -o html page's header, as #RRGGBB.
 ACCENT = "#1E3A8A"
 

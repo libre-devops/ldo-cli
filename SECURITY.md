@@ -89,7 +89,7 @@ Out of scope:
 
 Report privately using GitHub's private vulnerability reporting:
 
-**https://github.com/libre-devops/python-helpers/security/advisories/new**
+**https://github.com/libre-devops/ldo-cli/security/advisories/new**
 
 Do **not** open a public issue for an undisclosed vulnerability, and never include a real
 access token, tenant id or host name in a report. Use placeholders.
@@ -114,4 +114,4 @@ Please hold off on public disclosure until remediation is complete. This is a
 volunteer-maintained project, so please be reasonable about timelines.
 
 Published advisories:
-**https://github.com/libre-devops/python-helpers/security/advisories**
+**https://github.com/libre-devops/ldo-cli/security/advisories**

@@ -51,10 +51,10 @@ dependencies = [
 keychain = ["keyring>=25"]
 
 [project.urls]
-Homepage = "https://github.com/libre-devops/python-helpers"
-Documentation = "https://github.com/libre-devops/python-helpers/tree/main/docs"
-Changelog = "https://github.com/libre-devops/python-helpers/blob/main/CHANGELOG.md"
-Issues = "https://github.com/libre-devops/python-helpers/issues"
+Homepage = "https://github.com/libre-devops/ldo-cli"
+Documentation = "https://github.com/libre-devops/ldo-cli/tree/main/docs"
+Changelog = "https://github.com/libre-devops/ldo-cli/blob/main/CHANGELOG.md"
+Issues = "https://github.com/libre-devops/ldo-cli/issues"
 
 [project.scripts]
 ldo = "libre_devops_helpers.cli:main"
@@ -91,7 +91,7 @@ path = "README.md"
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '\]\((?![a-z]+:|#)([^)\s]+)\)'
-replacement = '](https://github.com/libre-devops/python-helpers/blob/main/\1)'
+replacement = '](https://github.com/libre-devops/ldo-cli/blob/main/\1)'
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/libre_devops_helpers"]

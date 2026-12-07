@@ -11,14 +11,14 @@
 
 `ldo`: importable Python helpers and a fast CLI for day-to-day DevOps and security work.
 
-[![Lint and Test](https://github.com/libre-devops/python-helpers/actions/workflows/ci.yml/badge.svg)](https://github.com/libre-devops/python-helpers/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/libre-devops/python-helpers/badges/coverage.json)](https://github.com/libre-devops/python-helpers/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/libre-devops/python-helpers/actions/workflows/codeql.yml/badge.svg)](https://github.com/libre-devops/python-helpers/actions/workflows/codeql.yml)
-[![Container](https://github.com/libre-devops/python-helpers/actions/workflows/container.yml/badge.svg)](https://github.com/libre-devops/python-helpers/actions/workflows/container.yml)
+[![Lint and Test](https://github.com/libre-devops/ldo-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/libre-devops/ldo-cli/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/libre-devops/ldo-cli/badges/coverage.json)](https://github.com/libre-devops/ldo-cli/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/libre-devops/ldo-cli/actions/workflows/codeql.yml/badge.svg)](https://github.com/libre-devops/ldo-cli/actions/workflows/codeql.yml)
+[![Container](https://github.com/libre-devops/ldo-cli/actions/workflows/container.yml/badge.svg)](https://github.com/libre-devops/ldo-cli/actions/workflows/container.yml)
 
-[![Release](https://img.shields.io/github/v/release/libre-devops/python-helpers?label=release&color=1793D1)](https://github.com/libre-devops/python-helpers/releases)
+[![Release](https://img.shields.io/github/v/release/libre-devops/ldo-cli?label=release&color=1793D1)](https://github.com/libre-devops/ldo-cli/releases)
 [![PyPI](https://img.shields.io/pypi/v/libre-devops-helpers?label=pypi&logo=pypi&logoColor=white&color=3775A9)](https://pypi.org/project/libre-devops-helpers/)
-[![Container images](https://img.shields.io/badge/ghcr.io-python--helpers-2496ED?logo=docker&logoColor=white)](https://github.com/libre-devops/python-helpers/pkgs/container/python-helpers)
+[![Container images](https://img.shields.io/badge/ghcr.io-ldo--cli-2496ED?logo=docker&logoColor=white)](https://github.com/libre-devops/ldo-cli/pkgs/container/ldo-cli)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
@@ -82,10 +82,10 @@ uv tool upgrade libre-devops-helpers     # later, to the newest release
 
 Add the `keychain` extra (`"libre-devops-helpers[keychain]"`) to keep sign-ins in the macOS
 Keychain or the Linux Secret Service. A tagged release installs straight from GitHub too:
-`uv tool install git+https://github.com/libre-devops/python-helpers@v0.9.0`.
+`uv tool install git+https://github.com/libre-devops/ldo-cli@v0.9.0`.
 
 Or run the container image, which has the Azure CLI inside:
-`podman run --rm -it ghcr.io/libre-devops/python-helpers:latest --help`
+`podman run --rm -it ghcr.io/libre-devops/ldo-cli:latest --help`
 (see [Container images](docs/containers.md)). Each release is also in the
 [GitLab copy](https://gitlab.com/libre-devops/python-helpers)'s package and container
 registries ([how](docs/development.md#gitlab-ci)).

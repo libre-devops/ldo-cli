@@ -105,9 +105,9 @@ ENV PATH=/opt/ldo/bin:$PATH \
     PYTHONUNBUFFERED=1
 LABEL org.opencontainers.image.title="Libre DevOps Helpers" \
       org.opencontainers.image.description="The ldo command line tool: fast, read-only helpers for Entra ID, Defender XDR, Intune, Azure, Graph, PIM, Logic Apps and ServiceNow." \
-      org.opencontainers.image.source="https://github.com/libre-devops/python-helpers" \
-      org.opencontainers.image.url="https://github.com/libre-devops/python-helpers" \
-      org.opencontainers.image.documentation="https://github.com/libre-devops/python-helpers#readme" \
+      org.opencontainers.image.source="https://github.com/libre-devops/ldo-cli" \
+      org.opencontainers.image.url="https://github.com/libre-devops/ldo-cli" \
+      org.opencontainers.image.documentation="https://github.com/libre-devops/ldo-cli#readme" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.base.name="docker.io/library/python:3.15-slim-trixie"
 USER ldo:ldo
