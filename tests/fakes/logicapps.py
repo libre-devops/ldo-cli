@@ -119,6 +119,97 @@ REFERENCES = {
 }
 
 
+# A loop whose body reads, filters and branches, every runAfter naming a sibling.
+ORDERED = {
+    "definition": {
+        "triggers": {"manual": {"type": "Request"}},
+        "actions": {
+            "Read": {"type": "Http", "runAfter": {}},
+            "Each": {
+                "type": "Foreach",
+                "foreach": "@body('Read')",
+                "runAfter": {"Read": ["Succeeded"]},
+                "actions": {
+                    "Get": {"type": "Http"},
+                    "Keep": {
+                        "type": "Query",
+                        "inputs": {"from": "@body('Get')", "where": "@true"},
+                        "runAfter": {"Get": ["Succeeded"]},
+                    },
+                    "Decide": {
+                        "type": "If",
+                        "expression": "@true",
+                        "runAfter": {"Keep": ["Succeeded"]},
+                        "actions": {
+                            "Yes": {"type": "Compose"},
+                            "Then": {"type": "Compose", "runAfter": {"Yes": ["Succeeded"]}},
+                        },
+                        "else": {"actions": {"No": {"type": "Compose"}}},
+                    },
+                    "Route": {
+                        "type": "Switch",
+                        "expression": "@item()",
+                        "runAfter": {"Decide": ["Succeeded"]},
+                        "cases": {
+                            "a": {"actions": {"CaseA": {"type": "Compose"}}},
+                            "b": {"actions": {"CaseB": {"type": "Compose"}}},
+                        },
+                    },
+                },
+            },
+            "Done": {"type": "Compose", "runAfter": {"Each": ["Succeeded", "Failed"]}},
+        },
+    }
+}
+
+
+# A create handler: read the incident, compose the ticket, create it, or stop if the read
+# failed. Its two calls out (Read and Create) need mocks to run offline.
+HANDLER = {
+    "definition": {
+        "parameters": {"ticket_prefix": {"type": "String", "defaultValue": "SIR"}},
+        "triggers": {"manual": {"type": "Request", "kind": "Http"}},
+        "actions": {
+            "Read": {
+                "type": "Http",
+                "inputs": {
+                    "method": "GET",
+                    "uri": "@{concat('https://api.example.com/incidents/', "
+                    "string(triggerBody()?['id']))}",
+                },
+            },
+            "Compose_the_ticket": {
+                "type": "Compose",
+                "runAfter": {"Read": ["Succeeded"]},
+                "inputs": {
+                    "short_description": "@{parameters('ticket_prefix')}: "
+                    "@{toUpper(body('Read')?['title'])}",
+                    "hosts": "@join(body('Read')?['hosts'], ', ')",
+                },
+            },
+            "Create": {
+                "type": "Http",
+                "runAfter": {"Compose_the_ticket": ["Succeeded"]},
+                "inputs": {"method": "POST", "body": "@outputs('Compose_the_ticket')"},
+            },
+            "Read_failed": {
+                "type": "Terminate",
+                "runAfter": {"Read": ["Failed", "TimedOut"]},
+                "inputs": {"runStatus": "Failed"},
+            },
+        },
+    }
+}
+READ_RESULT = {
+    "status": "Succeeded",
+    "outputs": {
+        "statusCode": 200,
+        "body": {"title": "Phish reported", "hosts": ["web01", "web02"]},
+    },
+}
+CREATED_RESULT = {"status": "Succeeded", "outputs": {"statusCode": 201, "body": {}}}
+
+
 def dispatcher(target: str | None) -> dict:
     """A code view workflow whose one action dispatches to ``target`` (or does nothing)."""
     actions = {}
@@ -133,7 +224,7 @@ def dispatcher(target: str | None) -> dict:
     return {"definition": {"triggers": {}, "actions": actions}, "parameters": {}}
 
 
-def write(folder: Path, name: str, document: dict | str) -> Path:
+def write(folder: Path, name: str, document: dict | list | str) -> Path:
     path = folder / name
     path.write_text(document if isinstance(document, str) else json.dumps(document), "utf-8")
     return path

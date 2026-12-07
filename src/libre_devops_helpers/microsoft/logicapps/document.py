@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -60,11 +60,22 @@ class WorkflowDocument:
 
 @dataclass(frozen=True)
 class ActionNode:
-    """One action, wherever it sits: ``path`` names it through its containers."""
+    """One action, wherever it sits: ``path`` names it through its containers.
+
+    ``siblings`` is the collection the action is declared in, which holds the only actions
+    its ``runAfter`` may name. ``path`` cannot tell you that: an If's two branches, and a
+    Switch's cases, all take their container's path. ``parents`` names the actions it sits
+    inside, outermost first (names are unique across a workflow), and ``keys`` are the keys
+    leading to it from the collection ``action_nodes`` was given
+    (``Switch``, ``cases``, ``high``, ``actions``, ``Page``).
+    """
 
     name: str
     path: str
     action: Mapping[str, Any]
+    siblings: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    parents: tuple[str, ...] = ()
+    keys: tuple[str, ...] = ()
 
 
 def token_safe_json(text: str, *, same_length: bool = False) -> str:
@@ -194,22 +205,36 @@ def action_nodes(actions: Mapping[str, Any] | None, prefix: str = "") -> Iterato
     If adds ``else.actions``; a Switch carries ``cases.<name>.actions`` and
     ``default.actions``. Reading only the top level sees a fraction of the workflow.
     """
+    yield from _nodes(actions, prefix, (), ())
+
+
+def _nodes(
+    actions: Mapping[str, Any] | None,
+    prefix: str,
+    parents: tuple[str, ...],
+    keys: tuple[str, ...],
+) -> Iterator[ActionNode]:
     if not isinstance(actions, Mapping):
         return
     for name, action in actions.items():
         if not isinstance(action, Mapping):
             continue
         path = f"{prefix}/{name}" if prefix else name
-        yield ActionNode(name, path, action)
-        containers: list[Any] = [action.get("actions")]
-        for branch in ("else", "default"):
-            node = action.get(branch)
+        yield ActionNode(name, path, action, actions, parents, (*keys, name))
+        for container, inside in _containers(action):
+            yield from _nodes(container, path, (*parents, name), (*keys, name, *inside))
+
+
+def _containers(action: Mapping[str, Any]) -> Iterator[tuple[Any, tuple[str, ...]]]:
+    """The collections of actions ``action`` holds, each with the keys leading to it: its
+    own, an If's else, a Switch's default, then each case."""
+    yield action.get("actions"), ("actions",)
+    for branch in ("else", "default"):
+        node = action.get(branch)
+        if isinstance(node, Mapping):
+            yield node.get("actions"), (branch, "actions")
+    cases = action.get("cases")
+    if isinstance(cases, Mapping):
+        for case, node in cases.items():
             if isinstance(node, Mapping):
-                containers.append(node.get("actions"))
-        cases = action.get("cases")
-        if isinstance(cases, Mapping):
-            containers.extend(
-                case.get("actions") for case in cases.values() if isinstance(case, Mapping)
-            )
-        for container in containers:
-            yield from action_nodes(container, path)
+                yield node.get("actions"), ("cases", case, "actions")

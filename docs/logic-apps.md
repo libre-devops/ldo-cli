@@ -10,6 +10,7 @@ ldo logicapp check templates/                   # every .json and .json.tftpl in
 ldo logicapp check router.json --connection azuresentinel --supplied tenant_id --strict
 ldo logicapp check dist/ --schema                # against Logic Apps' own schema too
 ldo logicapp schema --out wdl.schema.json        # that schema, corrected, for an editor
+ldo logicapp eval handler.json --trigger incident.json --mock HTTP_-_Read=read.json --show Compose_the_ticket
 ldo logicapp params export.json --unsatisfied   # parameters that will have no value
 ldo logicapp references dist/ --unwired         # connection keys used but never wired
 ldo logicapp connections export.json            # resolved connections, managed identity or not
@@ -21,9 +22,10 @@ ldo logicapp export -g rg-soc-uks-dev-01 --out raw/     # deployed workflows to 
 ldo logicapp validate export.json -g rg-soc-uks-dev-01  # Azure's verdict; nothing is deployed
 ```
 
-`check` (an error, or with `--strict` any warning), `references` (an unwired key), `diff` (a
-difference) and `validate` (a rejection) exit 3, so each can gate a pipeline. `validate` asks the resource provider, which type-checks the whole definition and
-creates nothing.
+`check` (an error, or with `--strict` any warning), `eval` (an expression a run would fail
+on), `references` (an unwired key), `diff` (a difference) and `validate` (a rejection) exit 3,
+so each can gate a pipeline. `validate` asks the resource provider, which type-checks the
+whole definition and creates nothing.
 
 ## What the checks know
 
@@ -39,6 +41,10 @@ creates nothing.
   (`InvalidTemplate`). `check` reads each one in the triggers, actions (however deep) and
   outputs, offline, and places what it finds at its line and column. See
   [Expressions](#expressions).
+- **Actions.** `check` reads every action, however deeply nested, for what Azure refuses at
+  deploy or what fails when the workflow runs: a `runAfter` at another level, a control or
+  data action missing what its type needs, a variable written in a parallel loop, `item()`
+  where nothing binds it. See [Actions](#actions).
 - **Parameters.** Every declared parameter needs a value by deploy time: a `defaultValue`,
   the wrapper, `--supplied` (what your deployment passes), or for `$connections` the
   deployment itself. A SecureString or SecureObject never comes from the wrapper.
@@ -47,6 +53,22 @@ creates nothing.
   whether it is wired.
 - **Order.** Azure checks a Workflow dispatch action's target when the caller is saved, so a
   caller deploys after what it calls. `order` works that out from the dispatch actions.
+
+## Actions
+
+`check` reads every action, however deeply nested, for these, and places each at the
+action, the `runAfter` entry or the value at fault. Each was found by a real defect, and a
+template's unrendered `${...}` value is never judged.
+
+| Rule | Severity | What it catches |
+| --- | --- | --- |
+| `runafter-not-sibling` | error | A `runAfter` naming an action inside another container, one outside its own, its own parent, or itself. Azure rejects each at deploy with `InvalidTemplate`. An If's two branches, and each Switch case, are separate collections. |
+| `action-shape` | error | A Filter array (`Query`) without `from` and `where`, a Select without `from` and `select`, a Foreach without `foreach`, an If or Switch without `expression`, an Until without `expression`, `limit.count` and `limit.timeout`. A Query carrying `select` is a Select pasted in as one, and is told so. |
+| `variable-write-in-parallel-loop` | warning | A variable set, appended to, incremented or decremented inside a Foreach that runs in parallel, at any depth. A Foreach runs 20 passes at a time unless `runtimeConfiguration.concurrency.repetitions` is 1 or `operationOptions` is `Sequential`, and parallel writes can be lost: a loop collecting rows can fail open. |
+| `item-outside-iteration` | error | `item()` anywhere but inside a Foreach, a Filter array's `where` or a Select's `select`, where it is null at run time; `items('X')` with no Foreach X around it. |
+
+Why each exists, and the checks still to come, are in the
+[Logic App validation notes](logic-app-validation-notes.md).
 
 ## Expressions
 
@@ -73,9 +95,52 @@ router    125   28      warning   expression-deprecated        actions.Audit.inp
 A missing bracket is reported where the expression ends, as that is where it becomes
 unreadable; the character number counts in the expression as written, `@` and all. An
 action's `description` and `metadata` are notes, not evaluated, so are passed over. What
-an expression gives is not worked out here: a call with the wrong number of arguments, or
-one given text where it needs a number, is found by Azure's own check, `ldo logicapp
-validate`.
+an expression gives is not worked out by `check`: a call with the wrong number of
+arguments, or one given text where it needs a number, is found by Azure's own check,
+`ldo logicapp validate`, or by running the definition offline, `ldo logicapp eval`.
+
+## Running a definition offline
+
+`validate` says an expression type-checks; it cannot say what it produces. `eval` runs the
+definition offline and shows each step: its status, what it was given, and what it produced.
+
+```text
+$ ldo logicapp eval handler.json --trigger incident.json --mock Read=read.json --mock Create=created.json
+ACTION              TYPE       STATUS     INPUTS                                                                                             OUTPUTS
+------------------  ---------  ---------  -------------------------------------------------------------------------------------------------  -------------------------------------------------------------------------------------
+Read                Http       Succeeded  {"method": "GET", "uri": "https://api.example.com/incidents/42"}                                   {"statusCode": 200, "body": {"title": "Phish reported", "hosts": ["web01", "web02"]}}
+Compose_the_ticket  Compose    Succeeded  {"short_description": "SIR: PHISH REPORTED", "hosts": "web01, web02"}                              {"short_description": "SIR: PHISH REPORTED", "hosts": "web01, web02"}
+Read_failed         Terminate  Skipped    -                                                                                                  -
+Create              Http       Succeeded  {"method": "POST", "body": {"short_description": "SIR: PHISH REPORTED", "hosts": "web01, web02"}}  {"statusCode": 201, "body": {}}
+4 step(s): the run Succeeded
+```
+
+- **Calls out are mocked.** Http, ApiConnection, Workflow and any other type that would reach
+  the network needs `--mock NAME=FILE`. The file holds the result the action gives instead of
+  running, `{"status": "Succeeded", "outputs": {"statusCode": 200, "body": {...}}}`, or a list
+  of them, one per run (the last repeats), so an Until that polls can see "busy" then
+  "done". A mock that says `Failed` runs the failure path. Any action can be mocked. An
+  ApiConnection's `host` (its wiring) is left unevaluated.
+- **Modelled actions run.** Compose, Parse JSON, Filter array, Select, Wait, Terminate, the
+  variable actions, If, Switch, Scope, Foreach and Until. A Foreach runs one pass at a time,
+  so the races `check` warns of are not reproduced.
+- **Strict where the engine is.** `length()` of null, `join()` of a non-array, `replace()` or
+  `toLower()` of null, `concat()` of a number and an index into null without `?` stop the run
+  and exit 3, naming the action. `concat()` takes null as empty, and `if()`, `and()` and
+  `or()` evaluate every argument, as the engine does, so the branch not taken must be
+  null-safe too. A function the language does not have stops the run naming the one meant;
+  one it has that is not modelled yet stops it rather than guessing, and its action can be
+  mocked instead.
+- **Repeatable.** `utcNow()` gives `--now`, and is an error without it; `guid()` counts up
+  from one; `workflow()` gives the workflow's name and a run called `offline`. The same
+  inputs always give the same output.
+- **Parameters** come from the wrapper's values, then the declarations' defaults, then
+  `--parameters FILE` (a JSON object), which wins. The trigger body is `--trigger FILE`.
+- **Status.** A container, and the run, fail when an action in them Failed or TimedOut and
+  no action ran after that failure to handle it. A Terminate ends the run with its status.
+
+The engine behaviour the checks and the evaluator rest on:
+[Logic App validation notes](logic-app-validation-notes.md).
 
 ## Logic Apps' own schema
 

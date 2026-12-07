@@ -35,4 +35,5 @@
 | --- | --- |
 | [Development](development.md) | `just` recipes, tests, CI, releasing and patching |
 | [Using it as a library](library.md) | the packages, their layering, and an example |
+| [Logic App validation notes](logic-app-validation-notes.md) | why each Logic App check exists, the engine behaviour they and `logicapp eval` rest on, and the checks to come |
 | [Rebranding](rebranding.md) | renaming the project for your organisation |

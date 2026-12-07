@@ -7,6 +7,7 @@ from fakes.logicapps import (
     ARM_RESOURCE,
     BARE,
     CODE_VIEW,
+    ORDERED,
     REFERENCES,
     SCHEMA,
     SECURE_CODE_VIEW,
@@ -14,6 +15,7 @@ from fakes.logicapps import (
 )
 from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.microsoft.logicapps import (
+    action_findings,
     check,
     compare,
     connection_references,
@@ -113,6 +115,44 @@ def test_warnings_for_what_deploys_then_surprises():
 def test_errors_come_before_warnings():
     findings = check(doc(without(CODE_VIEW, "ticket_prefix")))
     assert [finding.severity for finding in findings] == ["error", "warning"]
+
+
+# The action rules, through check -----------------------------------------------------
+
+
+def test_the_action_rules_run_as_part_of_the_check():
+    assert rules(ORDERED) == []
+    broken = copy.deepcopy(ORDERED)
+    broken["definition"]["actions"]["Done"]["runAfter"] = {"Keep": ["Succeeded"]}
+    found = check(doc(broken, name="router"))
+    assert [(item.workflow, item.rule) for item in found] == [("router", "runafter-not-sibling")]
+
+
+@pytest.mark.parametrize("shape", ["code-view", "arm", "bare"])
+def test_each_action_problem_is_placed_where_it_is(shape):
+    actions = copy.deepcopy(ORDERED["definition"]["actions"])
+    actions["Done"]["runAfter"] = {"Keep": ["Succeeded"]}
+    actions["Each"]["actions"]["Decide"]["else"]["actions"]["No"] = {
+        "type": "Compose",
+        "inputs": {"name": "@items('Elsewhere')"},
+    }
+    actions["Each"]["actions"]["Route"]["cases"]["b"]["actions"]["CaseB"] = {"type": "Until"}
+    definition = {"triggers": {"manual": {"type": "Request"}}, "actions": actions}
+    document = {
+        "bare": definition,
+        "code-view": {"definition": definition},
+        "arm": {"properties": {"definition": definition}},
+    }[shape]
+    text = json.dumps(document, indent=2)
+    lines = text.splitlines()
+    found = action_findings(parse(text))
+    placed = [(finding.rule, lines[finding.line - 1].strip()) for finding in found]
+    assert placed == [
+        ("runafter-not-sibling", '"Keep": ['),
+        ("action-shape", '"CaseB": {'),
+        ("item-outside-iteration", '"name": "@items(\'Elsewhere\')"'),
+    ]
+    assert lines[found[0].line - 1][found[0].column - 1] == '"'
 
 
 # Connections ---------------------------------------------------------------------------

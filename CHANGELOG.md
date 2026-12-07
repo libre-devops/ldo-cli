@@ -24,9 +24,28 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   one meant (`expression-unknown-function`: `concatt()`, did you mean `concat()`?), and a
   deprecated function (`expression-deprecated`, a warning). It knows all 137 functions of
   Microsoft's reference, in any case. See [Expressions](docs/logic-apps.md#expressions).
+- `ldo logicapp check` reads every action, however deeply nested, for four more things,
+  each found by a real defect and placed at its line and column: a `runAfter` naming an
+  action at another level, or itself (`runafter-not-sibling`, which Azure rejects at
+  deploy); a Filter array, Select, Foreach, If, Switch or Until missing what its type needs
+  (`action-shape`); a variable written inside a Foreach that runs in parallel, where a write
+  can be lost (`variable-write-in-parallel-loop`, a warning); and `item()` where nothing
+  binds it, or `items('X')` with no Foreach X around it (`item-outside-iteration`). See
+  [Actions](docs/logic-apps.md#actions).
+- `ldo logicapp eval` runs a definition offline and shows what each action was given and
+  produced, step by step: calls out are mocked (`--mock NAME=FILE`, a result or a list of
+  them, which can say the call Failed), the control, data and variable actions run, and
+  expressions are evaluated as strictly as the engine does, exiting 3 on the first one a
+  real run would fail on, naming the action. `utcNow()` is `--now`, so a run gives the same
+  output every time. See [Running a definition offline](docs/logic-apps.md#running-a-definition-offline)
+  and the [Logic App validation notes](docs/logic-app-validation-notes.md).
 - `core.json_patch` applies a JSON Patch (RFC 6902), `core.json_text.Places` finds where each
-  key and value of valid JSON is, `core.util.closest` names the name meant, and
-  `microsoft.logicapps.expressions` reads Workflow Definition Language expressions.
+  key and value of valid JSON is, `core.util.closest` names the name meant,
+  `microsoft.logicapps.expressions` reads Workflow Definition Language expressions,
+  `microsoft.logicapps.evaluation` works out what they give, `simulate` runs a definition
+  with mocked results, and `action_checks` finds what is wrong with its actions.
+  `ActionNode` carries the collection it is declared in, the actions it sits inside and the
+  keys leading to it.
 
 ### Changed
 

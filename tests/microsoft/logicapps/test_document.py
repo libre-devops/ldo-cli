@@ -108,3 +108,46 @@ def test_every_nested_action_is_walked_with_its_path():
         "Switch/Fallback",  # default, then the cases, as the PowerShell walks them
         "Switch/Case",
     ]
+
+
+def test_each_branch_is_its_own_collection_though_it_shares_the_path():
+    actions = {
+        "If": {
+            "type": "If",
+            "actions": {"Yes": {"type": "Compose"}},
+            "else": {"actions": {"No": {"type": "Compose"}}},
+        },
+        "After": {"type": "Compose"},
+    }
+    siblings = {node.path: sorted(node.siblings) for node in action_nodes(actions)}
+    parents = {node.path: node.parents for node in action_nodes(actions)}
+    assert parents == {"If": (), "If/Yes": ("If",), "If/No": ("If",), "After": ()}
+    assert siblings == {
+        "If": ["After", "If"],
+        "If/Yes": ["Yes"],
+        "If/No": ["No"],
+        "After": ["After", "If"],
+    }
+
+
+def test_each_action_knows_the_keys_leading_to_it():
+    actions = {
+        "If": {
+            "type": "If",
+            "actions": {"Yes": {"type": "Compose"}},
+            "else": {"actions": {"No": {"type": "Compose"}}},
+        },
+        "Switch": {
+            "type": "Switch",
+            "cases": {"high": {"actions": {"Page": {"type": "Compose"}}}},
+            "default": {"actions": {"Log": {"type": "Compose"}}},
+        },
+    }
+    assert {node.name: node.keys for node in action_nodes(actions)} == {
+        "If": ("If",),
+        "Yes": ("If", "actions", "Yes"),
+        "No": ("If", "else", "actions", "No"),
+        "Switch": ("Switch",),
+        "Log": ("Switch", "default", "actions", "Log"),
+        "Page": ("Switch", "cases", "high", "actions", "Page"),
+    }

@@ -21,7 +21,15 @@ import pytest
 from fakes.analyzer import write_windows_zip
 from fakes.everything import CONFIG, Everything, invoke
 from fakes.ids import SUBSCRIPTION
-from fakes.logicapps import CODE_VIEW, REFERENCES, dispatcher, write
+from fakes.logicapps import (
+    CODE_VIEW,
+    CREATED_RESULT,
+    HANDLER,
+    READ_RESULT,
+    REFERENCES,
+    dispatcher,
+    write,
+)
 from fakes.terraform import write_module
 from fakes.tokens import graph_claims, make_jwt
 from libre_devops_helpers.core import probe as reach
@@ -88,6 +96,17 @@ COMMANDS: dict[str, list[str]] = {
     "logicapp check": ["logicapp", "check", "{workflow}"],
     "logicapp connections": ["logicapp", "connections", "{references}"],
     "logicapp diff": ["logicapp", "diff", "{workflow}", "{changed}"],
+    "logicapp eval": [
+        "logicapp",
+        "eval",
+        "{handler}",
+        "--trigger",
+        "{trigger}",
+        "--mock",
+        "Read={read}",
+        "--mock",
+        "Create={created}",
+    ],
     "logicapp export": ["logicapp", "export", "--resource-group", "rg-apps", "--out", "{out}"],
     "logicapp order": ["logicapp", "order", "{workflows}"],
     "logicapp params": ["logicapp", "params", "{workflow}"],
@@ -215,6 +234,10 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "workflow": write(folder, "orders.json", CODE_VIEW),
         "changed": write(folder, "changed.json", changed),
         "references": write(folder, "wired.json", REFERENCES),
+        "handler": write(folder, "handler.json", HANDLER),
+        "trigger": write(folder, "trigger.json", {"id": 42}),
+        "read": write(folder, "read.json", READ_RESULT),
+        "created": write(folder, "created.json", CREATED_RESULT),
         "messy": _messy(folder / "messy.json"),
         "overlay": _overlay(folder / "overlay.json"),
         "pipeline": _pipeline(folder / "pipeline.yml"),

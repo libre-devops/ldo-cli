@@ -18,7 +18,7 @@ The code is layered by vendor, and a test enforces the layering:
 | `microsoft.azure` | `core`, `microsoft` | subscriptions, Resource Graph, RBAC, Defender for Cloud, finding a Log Analytics workspace |
 | `microsoft.keyvault`, `microsoft.loganalytics` | `core`, `microsoft` | secret, certificate and key metadata; KQL against a workspace, and its ingestion |
 | `microsoft.pim` | `core`, `microsoft` | PIM for Azure resources, Entra roles and groups |
-| `microsoft.logicapps` | `core`, `microsoft` | Logic App definitions: offline checks, export, validation |
+| `microsoft.logicapps` | `core`, `microsoft` | Logic App definitions: offline checks and runs, export, validation |
 | `microsoft.devices` | the above, with `entra`, `xdr`, `intune` | device checks, watches, the combined view, antivirus versions |
 | `servicenow` | `core` | ServiceNow profiles, OAuth, the Table API, the instance |
 | `cli` | all of them | the `ldo` command: it parses, calls and renders, and nothing more |

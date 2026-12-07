@@ -935,6 +935,15 @@
       "reference": "string"
     }
   ],
+  "logicapp eval": [
+    {
+      "action": "string",
+      "inputs": "null | {\"body\": {\"hosts\": \"string\", \"short_description\": \"string\"}, \"method\": \"string\"} | {\"hosts\": \"string\", \"method\": \"string\", \"short_description\": \"string\", \"uri\": \"string\"}",
+      "outputs": "null | {\"body\": {\"hosts\": [\"string\"], \"title\": \"string\"}, \"hosts\": \"string\", \"short_description\": \"string\", \"statusCode\": \"number\"} | {\"body\": {}, \"statusCode\": \"number\"}",
+      "status": "string",
+      "type": "string"
+    }
+  ],
   "logicapp export": [
     {
       "id": "string",

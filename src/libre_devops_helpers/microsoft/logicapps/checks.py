@@ -11,6 +11,9 @@ that deploys cleanly and fails when the workflow runs:
   wired at deploy time; nothing checks it until a run fails.
 - A native Workflow dispatch action's target is checked when the caller is written
   (``NestedWorkflowNotFound``), so a caller deploys after the workflow it calls.
+- The actions themselves, however nested: ``runAfter`` levels, the inputs each control
+  and data type needs, variable writes under a parallel Foreach and ``item()`` where
+  nothing binds it. Those rules are in ``action_checks``.
 - An expression Azure cannot read, or one calling a function the language does not
   have, is refused when the workflow is saved (``InvalidTemplate``); each is placed at
   its line in the file.
@@ -32,7 +35,7 @@ from typing import Any
 
 from libre_devops_helpers.core import field_paths, fields, json_schema, json_text
 from libre_devops_helpers.core.errors import InputError
-from libre_devops_helpers.microsoft.logicapps import expressions
+from libre_devops_helpers.microsoft.logicapps import action_checks, expressions
 from libre_devops_helpers.microsoft.logicapps.document import (
     TOKEN_MARK,
     WorkflowDocument,
@@ -198,9 +201,12 @@ def check(
 
     Errors (the deploy is rejected): a parameter with no value; a supplied parameter the
     definition does not declare; connections wired to a definition without a
-    ``$connections`` declaration; a callback trigger the definition does not have.
-    Warnings (it deploys, then surprises you): no triggers; no actions; a
-    ``$connections`` declaration with nothing wired to it.
+    ``$connections`` declaration; a callback trigger the definition does not have; an
+    action whose ``runAfter`` names itself or an action at another level; a control or
+    data action missing what its type needs; ``item()`` or ``items()`` where no loop
+    binds it; an expression Azure cannot read. Warnings (it deploys, then surprises you):
+    no triggers; no actions; a ``$connections`` declaration with nothing wired to it; a
+    variable written inside a parallel Foreach; a deprecated function.
     """
     found = [
         *_parameter_findings(document, supplied),
@@ -211,6 +217,7 @@ def check(
         Finding(document.name, severity, rule, message, document.source)
         for severity, rule, message in found
     ]
+    findings += action_findings(document)
     findings += expression_findings(document)
     if schema is not None:
         findings += schema_findings(document, schema)
@@ -249,6 +256,32 @@ def schema_findings(document: WorkflowDocument, schema: json_schema.Schema) -> l
             )
         )
     return found
+
+
+def action_findings(document: WorkflowDocument) -> list[Finding]:
+    """What is wrong with the definition's actions, however nested
+    (``action_checks.problems``), each placed at the action, the ``runAfter`` entry or the
+    value at fault in the file as written."""
+    found = action_checks.problems(document.actions)
+    if not found:
+        return []
+    places = _places(document.text)
+    at = (*_DEFINITION_AT[document.shape], "actions")
+    findings = []
+    for problem in found:
+        line, column = _place(places, (*at, *problem.path), problem.key)
+        findings.append(
+            Finding(
+                document.name,
+                problem.severity,
+                problem.rule,
+                problem.message,
+                document.source,
+                line,
+                column,
+            )
+        )
+    return findings
 
 
 def expression_findings(document: WorkflowDocument) -> list[Finding]:

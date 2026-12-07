@@ -330,20 +330,28 @@ def _expression_problems(expression: str, shown: str, offset: int) -> list[Probl
 
 
 def _call_problems(call: Call) -> list[Problem]:
-    lowered = util.ascii_lower(call.name)
+    problem = function_problem(call.name)
+    return [] if problem is None else [problem]
+
+
+def function_problem(name: str) -> Problem | None:
+    """What Azure would make of a call to function ``name``: an error when the language
+    has no such function (naming the one meant), a warning when it is deprecated, and
+    None otherwise, or when a template's token names it."""
+    lowered = util.ascii_lower(name)
     if lowered not in _KNOWN:
-        if TOKEN_MARK in call.name:
-            return []
-        message = f"{call.name}() is not a function the workflow definition language has"
-        meant = util.closest(call.name, FUNCTIONS)
+        if TOKEN_MARK in name:
+            return None
+        message = f"{name}() is not a function the workflow definition language has"
+        meant = util.closest(name, FUNCTIONS)
         if meant:
             message += f": did you mean {meant}()?"
-        return [Problem("error", "expression-unknown-function", message)]
-    for name, instead in DEPRECATED.items():
-        if util.ascii_lower(name) == lowered:
-            message = f"{call.name}() is deprecated: use {instead}() instead"
-            return [Problem("warning", "expression-deprecated", message)]
-    return []
+        return Problem("error", "expression-unknown-function", message)
+    for deprecated, instead in DEPRECATED.items():
+        if util.ascii_lower(deprecated) == lowered:
+            message = f"{name}() is deprecated: use {instead}() instead"
+            return Problem("warning", "expression-deprecated", message)
+    return None
 
 
 def _unreadable(shown: str, offset: int, error: ExpressionError) -> Problem:
