@@ -45,8 +45,16 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   `core.json_merge`, `core.yaml_reader`, a YAML 1.2 reader on the standard library alone,
   `core.yaml_check`, and `core.json_schema`, a JSON Schema checker on it too.
 
+### Security
+
+- The default image has the Azure CLI 2.94.0, with oauthlib 4.0.1 and semver 3.2.1, which
+  fix the advisories against the versions before, and no longer installs setuptools. The
+  Azure CLI now pins msal 1.39.0 itself, so the override that forced it and cryptography 50
+  is gone; cryptography is still 50.0.1.
+
 ### Changed
 
+- The images are built on Python 3.15 (`python:3.15-slim`), and `ldo` is tested on 3.15 too.
 - `ldo json` is now a group: what it did is `ldo json show`.
 - JSON that is not JSON says whether `--repair` would fix it. `NaN` and `Infinity` are
   refused rather than passed on, as `ldo json` wrote them, which no JSON reader takes.

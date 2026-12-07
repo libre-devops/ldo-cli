@@ -3,14 +3,8 @@ revision = 3
 requires-python = ">=3.14"
 resolution-markers = [
     "sys_platform == 'win32'",
-    "sys_platform != 'win32'",
-]
-
-[manifest]
-overrides = [
-    { name = "cryptography", specifier = ">=50.0.1" },
-    { name = "msal", marker = "sys_platform != 'win32'", specifier = "==1.39.0" },
-    { name = "msal", extras = ["broker"], marker = "sys_platform == 'win32'", specifier = "==1.39.0" },
+    "sys_platform == 'darwin'",
+    "sys_platform != 'darwin' and sys_platform != 'win32'",
 ]
 
 [[package]]
@@ -72,16 +66,16 @@ wheels = [
 
 [[package]]
 name = "azure-appconfiguration"
-version = "1.8.1"
+version = "1.10.0b1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "azure-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/29/2a/7fb21ddc631b14095d7db56aac049a2616cb0e5b0c2d72d7f977cbdcee7b/azure_appconfiguration-1.8.1.tar.gz", hash = "sha256:4249729f8bc80b200ff081afc64e8c3e6383f3e2f5b496e42e3b81d7e75a5252", size = 123798, upload-time = "2026-05-11T08:03:46.136Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e6/d7/e2d8d6c075bba098e29d069aad7ab9fd51b0fb77961acbb102c2a449010c/azure_appconfiguration-1.10.0b1.tar.gz", hash = "sha256:d094f00386a13c50986d623cff43cd1ce1f1782c9429d27bc0591face69e9c6a", size = 179935, upload-time = "2026-08-19T20:01:16.668Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/99/1281eeda1c36bff3948169826263baf34bc68b67769d800edb5d3b0d3d2d/azure_appconfiguration-1.8.1-py3-none-any.whl", hash = "sha256:b710174008161d6b03264edcec000ef3f86175dcdd0da5a2f58bc1da2158999b", size = 106935, upload-time = "2026-05-11T08:03:47.669Z" },
+    { url = "https://files.pythonhosted.org/packages/33/14/c37cc0d25bd33d67646088d181847b4a6eff9c26b3b6d77c71729d299bc2/azure_appconfiguration-1.10.0b1-py3-none-any.whl", hash = "sha256:11fb8e67b541a14ea1d9d24518c404613bb2b574547903c59574a5967bb90581", size = 148294, upload-time = "2026-08-19T20:01:18.07Z" },
 ]
 
 [[package]]
@@ -100,7 +94,7 @@ wheels = [
 
 [[package]]
 name = "azure-cli"
-version = "2.90.0"
+version = "2.94.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "antlr4-python3-runtime" },
@@ -161,6 +155,7 @@ dependencies = [
     { name = "azure-mgmt-rdbms" },
     { name = "azure-mgmt-recoveryservices" },
     { name = "azure-mgmt-recoveryservicesbackup" },
+    { name = "azure-mgmt-recoveryservicesbackup-passivestamp" },
     { name = "azure-mgmt-redhatopenshift" },
     { name = "azure-mgmt-redis" },
     { name = "azure-mgmt-resource" },
@@ -204,7 +199,6 @@ dependencies = [
     { name = "pynacl" },
     { name = "scp" },
     { name = "semver" },
-    { name = "setuptools" },
     { name = "six" },
     { name = "sshtunnel" },
     { name = "tabulate" },
@@ -212,14 +206,14 @@ dependencies = [
     { name = "websocket-client" },
     { name = "xmltodict" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/38/3b/62bccb3e8c5851ad5d3f4a19d6bd221414805bbe5645ebbe51a482376168/azure_cli-2.90.0.tar.gz", hash = "sha256:e66c4788e262474195a02b81a92cbf7561f0e67ba6a2bd47eba0a32fdb8435a1", size = 9385970, upload-time = "2026-09-01T02:33:46.124Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b6/dd/9a73b4f1c2acf12a1c3e3f0ae8cb74cf8d5d1f07b821d67587f731a43f45/azure_cli-2.94.0.tar.gz", hash = "sha256:25732160c3cadd5f2b667dab7c901c2e574bd9bf84d2fe24a533db5cec79710e", size = 10823853, upload-time = "2026-11-30T23:44:18.681Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/41/0b/0eb221fe265f3222dcba806adcbe947fbf2eb20acf0a3c8b50bb0cac9ce5/azure_cli-2.90.0-py3-none-any.whl", hash = "sha256:78b9de12248183140f358b245b62f1697ad2c50b8be49cd943fef34c50697b22", size = 13437126, upload-time = "2026-09-01T02:33:51.427Z" },
+    { url = "https://files.pythonhosted.org/packages/47/e2/515ecdba6c3f6d95599f705b320bc888435a41d328b480194b71377d2c17/azure_cli-2.94.0-py3-none-any.whl", hash = "sha256:658ede471c896eb977dfc70c4269c3e0540abca0fbcab8540a1fb57f6204f774", size = 15240795, upload-time = "2026-11-30T23:44:24.236Z" },
 ]
 
 [[package]]
 name = "azure-cli-core"
-version = "2.90.0"
+version = "2.94.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "argcomplete" },
@@ -233,7 +227,7 @@ dependencies = [
     { name = "knack" },
     { name = "microsoft-security-utilities-secret-masker" },
     { name = "msal" },
-    { name = "msal", extra = ["broker"], marker = "sys_platform == 'win32'" },
+    { name = "msal", extra = ["broker"], marker = "sys_platform == 'darwin' or sys_platform == 'win32'" },
     { name = "msal-extensions" },
     { name = "packaging" },
     { name = "pkginfo" },
@@ -243,9 +237,9 @@ dependencies = [
     { name = "pyopenssl" },
     { name = "requests", extra = ["socks"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/46/d4/00aed69dea61c60a78cad2e0d2eeb48a2c127be142c6759f8c532019eec2/azure_cli_core-2.90.0.tar.gz", hash = "sha256:aa5d336c3ede108570860c7edabcf54ad10cd1b00e9d4863c41759abf5977521", size = 248413, upload-time = "2026-09-01T02:33:49.363Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b4/75/1925ed50b3bd394ade375c9d210aac4daf2a8d903aca27a1dc8c0919cbf0/azure_cli_core-2.94.0.tar.gz", hash = "sha256:63b9ca67ad34d633faecc888ae2b59386772d8ed42ae30e385248e0dc671158d", size = 250939, upload-time = "2026-11-30T23:44:22.213Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f0/5c/dfbb22aacc57e933408095dfbbfc6900c648915c2d0cf61514f761576fce/azure_cli_core-2.90.0-py3-none-any.whl", hash = "sha256:37e3b85e1f0df25093a3f45f7ddf9faaa408b3eaf439fd7cea0c664528ef6ee8", size = 279218, upload-time = "2026-09-01T02:33:53.589Z" },
+    { url = "https://files.pythonhosted.org/packages/14/81/dd4b9212ef466ed6c6dbb2db4ab43d7f5847d987cfbafadf03f591226035/azure_cli_core-2.94.0-py3-none-any.whl", hash = "sha256:5c617bc470348070a70e4266aa09977099e4e42d470f70ebbcc3f9eddfdd6e2f", size = 281541, upload-time = "2026-11-30T23:44:27.732Z" },
 ]
 
 [[package]]
@@ -551,16 +545,16 @@ wheels = [
 
 [[package]]
 name = "azure-mgmt-cognitiveservices"
-version = "15.0.0b4"
+version = "15.0.0b6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/77/cd/d3ace710a33be5e9dbcf7c976220147c01cacb7ee45f92f0f78015b920dc/azure_mgmt_cognitiveservices-15.0.0b4.tar.gz", hash = "sha256:a5595a96e8499a44b7999973ce44757f9fb45be206a2414969991a8dbce9c209", size = 289454, upload-time = "2026-07-22T02:07:39.435Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/a3/9ad90cfdab4dbe62ab7d00336f58b45581a8ce9cd1d71ed253bd1167280c/azure_mgmt_cognitiveservices-15.0.0b6.tar.gz", hash = "sha256:f1b3905e84d3a4c57d667c826b84bfbcf90f386afb211deb945dd4e6a866cddd", size = 389205, upload-time = "2026-10-13T04:03:04.557Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/da/84/e7e3183df87363871fddb80a71a0b11db87b875815e5bf8a8d972ec8a1f4/azure_mgmt_cognitiveservices-15.0.0b4-py3-none-any.whl", hash = "sha256:e71bbd4da5e85c87be28e1d5012f77589f17f448b25ba34a0ef4d034144a5a9a", size = 254645, upload-time = "2026-07-22T02:07:42.083Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/e6/8706510f209f8c8e69528d5e6799e774e8e75d818b7d792e3d28035e76b4/azure_mgmt_cognitiveservices-15.0.0b6-py3-none-any.whl", hash = "sha256:b74ac5db8ec99f85265b90daf281fadc2ceeeed43e531a68b2140bac10f21dd9", size = 336203, upload-time = "2026-10-13T04:03:06.413Z" },
 ]
 
 [[package]]
@@ -595,16 +589,16 @@ wheels = [
 
 [[package]]
 name = "azure-mgmt-containerregistry"
-version = "15.1.0b2"
+version = "15.1.0b3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/96/4c/91fc1568a9687147aec1ab4f10535e567af260768c0acc069f8ce2a421bc/azure_mgmt_containerregistry-15.1.0b2.tar.gz", hash = "sha256:51dcd829939c3a4959debe03fc12dca6c28c77fa391e788d7f4085846fbb53cc", size = 209832, upload-time = "2026-07-07T03:21:27.928Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/90/8b/62b0b8e918273af80dcc4bd5ea66f9ea857a4b8dd3d6f0672a5594d826dd/azure_mgmt_containerregistry-15.1.0b3.tar.gz", hash = "sha256:1bed2040f3c15c693fe6b4ad702c5d5d608f9c05371ba5d1f1c6fc2e464d5b9f", size = 208268, upload-time = "2026-09-09T14:30:05.462Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f3/28/ff33bfca129dce8544daf09f12939809d731a9ef9534cf546ffa1dfedde9/azure_mgmt_containerregistry-15.1.0b2-py3-none-any.whl", hash = "sha256:26eaed4868cc0dff29847ae4ef34bd4d409ed10e729135c31da971e81ad85480", size = 167327, upload-time = "2026-07-07T03:21:29.479Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/19/4cabb8dda08678aaf0eeb4796741784c44a0d93d1630b2c128d44218f820/azure_mgmt_containerregistry-15.1.0b3-py3-none-any.whl", hash = "sha256:8a2e03d99f6c6a1d2e615376ac9bee15760f8415ce6067b814a8502981c897ee", size = 166171, upload-time = "2026-09-09T14:30:06.987Z" },
 ]
 
 [[package]]
@@ -623,16 +617,16 @@ wheels = [
 
 [[package]]
 name = "azure-mgmt-containerservice"
-version = "41.5.0"
+version = "41.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4c/16/dac12c687d8b7ddacfbcaa05224746640f056b08c47fe0894d5eb05278f6/azure_mgmt_containerservice-41.5.0.tar.gz", hash = "sha256:6c1a1bf63ee0b20ed61438d63a8131de487bc7fbff0d4c9e074b33c2f8623f03", size = 270980, upload-time = "2026-07-24T07:30:33.954Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b5/4e/e137cac1737ea86dde79e24b8280638f4528a9980ed76afc795d3013d875/azure_mgmt_containerservice-41.9.0.tar.gz", hash = "sha256:d25e432b8c40b138edd3744e182419b0bdfeaccfe9476c4aba7373f1a22f8292", size = 282885, upload-time = "2026-11-12T12:33:55.778Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/33/9f/026b1c0bd3aa6f2954aa780a48ee177a5df1482ae025e09be826ed2c8d31/azure_mgmt_containerservice-41.5.0-py3-none-any.whl", hash = "sha256:f8dee6f5006c6a42a4470bea3546bb127e7e1b642c863662947a9047c426d0b9", size = 240711, upload-time = "2026-07-24T07:30:35.304Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/8d/a6e9e329999ad6f26f463dc967b36a6f99f01727be771659f77eb859fb54/azure_mgmt_containerservice-41.9.0-py3-none-any.whl", hash = "sha256:0c12efe3517eec09cde0448f74d67872a4d9fab14537fb95d60fe99f3b3e2eeb", size = 248188, upload-time = "2026-11-12T12:33:57.409Z" },
 ]
 
 [[package]]
@@ -818,16 +812,16 @@ wheels = [
 
 [[package]]
 name = "azure-mgmt-keyvault"
-version = "14.0.1"
+version = "14.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/df/dd/e74f82797ee3ff7001832427a218f3079e6174b9fa8b354b84434172d89d/azure_mgmt_keyvault-14.0.1.tar.gz", hash = "sha256:d141a8084ae4c7c5bd1cafeca49a8f3fbebc58dc5bc5290f322ea73d8b307ef7", size = 105496, upload-time = "2026-03-27T08:02:15.282Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/72/d7/9b72ab97a5a1faddf9c13659fb1f39cb82a2423879f57968b4ed8c237b58/azure_mgmt_keyvault-14.1.0.tar.gz", hash = "sha256:d27d412e6d7b5b76bfc7a8267b8e3d30852c7c6dc560609ec7d93d4816bd29fc", size = 131248, upload-time = "2026-10-09T12:27:38.12Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9c/c3/29238b1ef3784c31722b900c9c187d7c23dd0d7e724e970f3a7c104ed7aa/azure_mgmt_keyvault-14.0.1-py3-none-any.whl", hash = "sha256:7710873c5b667e19d86109caf2898dddb902e5ed21013e01d7d85ebb496928d7", size = 104380, upload-time = "2026-03-27T08:02:16.726Z" },
+    { url = "https://files.pythonhosted.org/packages/45/25/b453ac7c810a1cd67776aa8f5966800b559a499547e3bd6b533428efafb2/azure_mgmt_keyvault-14.1.0-py3-none-any.whl", hash = "sha256:d4e2e459adbf2752f03fb14894d30595d4e26efb3edfb22c91486c73ea01f9a6", size = 120331, upload-time = "2026-10-09T12:27:39.879Z" },
 ]
 
 [[package]]
@@ -974,16 +968,16 @@ wheels = [
 
 [[package]]
 name = "azure-mgmt-postgresqlflexibleservers"
-version = "3.0.0b2"
+version = "3.0.0b3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7b/05/f5caee7ffa872a9f8a3ffddd254edd677a565d531d31cc33808a7854aada/azure_mgmt_postgresqlflexibleservers-3.0.0b2.tar.gz", hash = "sha256:fdb59eaa707c3397dc88de02bbd41b23eaec630bbbab442f15bb3f74e98d4f58", size = 147690, upload-time = "2026-06-08T23:31:26.577Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ac/6e/e399dff741b84caf02a0a2af1243060e14160665663b07ad2a758317aa3f/azure_mgmt_postgresqlflexibleservers-3.0.0b3.tar.gz", hash = "sha256:a1b7a3589318db5b8de18839bfc854a6038b5d461ad29dea99f305539bbeab4a", size = 187324, upload-time = "2026-09-30T23:58:56.774Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f9/69/cca3418867823828a157caf746a93819fa627dcdb60698d1bf52b50728db/azure_mgmt_postgresqlflexibleservers-3.0.0b2-py3-none-any.whl", hash = "sha256:bc8f472747a6da8eceab679735d79695007e99a7a858314ddf64a60d4e73d44e", size = 150123, upload-time = "2026-06-08T23:31:28.184Z" },
+    { url = "https://files.pythonhosted.org/packages/01/16/2fe3f262f533f3f0f6c175f466d4e4311cc0350a45509faacec161c8c335/azure_mgmt_postgresqlflexibleservers-3.0.0b3-py3-none-any.whl", hash = "sha256:7383d7bff8112808c425e61fca3a203186f680f5c14d86d430f3e7543efc5b28", size = 171294, upload-time = "2026-09-30T23:58:58.378Z" },
 ]
 
 [[package]]
@@ -1016,31 +1010,44 @@ wheels = [
 
 [[package]]
 name = "azure-mgmt-recoveryservices"
-version = "4.1.0"
+version = "4.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a9/98/6afefe6acb5abf8146d705c8cf024d4eaea3c144b8fb13ae6a90b016c518/azure_mgmt_recoveryservices-4.1.0.tar.gz", hash = "sha256:63cd596e6ff1b801e06283d153ce0c7f1d44f7edf052d321c132746c3c8c871e", size = 113845, upload-time = "2026-07-07T07:40:30.766Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/01/29/f5ab5ae2483ceffc24032f0861a7af49f933e29fc4dab19eeb539a82cc4e/azure_mgmt_recoveryservices-4.2.0.tar.gz", hash = "sha256:a89251182f1ad0ca3935970e3a9b641e3eaa54d8676af798b5851e31eb3b6d98", size = 109461, upload-time = "2026-08-17T05:35:36.564Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4f/18/0d997bdf4f24627c62f4b1ac5fb732f4e526ab62f5a27f5d37c8845ef5d9/azure_mgmt_recoveryservices-4.1.0-py3-none-any.whl", hash = "sha256:ff7bb90f4b6435193e3a117d1e3db99fa42f304324b89b95f1fae975f06da434", size = 107390, upload-time = "2026-07-07T07:40:32.063Z" },
+    { url = "https://files.pythonhosted.org/packages/96/87/15b82b32d92324a8e29a4a2a2a6b88f62b16962453dc51eace5f220d5861/azure_mgmt_recoveryservices-4.2.0-py3-none-any.whl", hash = "sha256:1ffc3ef501b1ed642d0cf8682c57f3b0bbc9471256f0efd9920d1cc4af04c0cb", size = 104332, upload-time = "2026-08-17T05:35:37.85Z" },
 ]
 
 [[package]]
 name = "azure-mgmt-recoveryservicesbackup"
-version = "9.2.0"
+version = "11.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "azure-common" },
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/72/28/99997bb991c8d1d53ec1164a4f07adc520e3c10c55b7e0b814f6e6c6043e/azure_mgmt_recoveryservicesbackup-9.2.0.tar.gz", hash = "sha256:c402b3e22a6c3879df56bc37e0063142c3352c5102599ff102d19824f1b32b29", size = 318311, upload-time = "2025-04-17T08:14:51.188Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/1a/42ccb83e600cfb2d70d0443b75c8e8f754551ee5d0ac035567101bbb99dc/azure_mgmt_recoveryservicesbackup-11.2.0.tar.gz", hash = "sha256:c9bddfa98da82ab6d8798ce28112b297fead212f23feb872f4c3df61d5e474ea", size = 299603, upload-time = "2026-10-16T05:59:21.07Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e1/4e/87175be17d65e6f4c0419b35d36f6df0da8e8331982eaf8cd2f14cb6bfb3/azure_mgmt_recoveryservicesbackup-9.2.0-py3-none-any.whl", hash = "sha256:c0002858d0166b6a10189a1fd580a49c83dc31b111e98010a5b2ea0f767dfff1", size = 576737, upload-time = "2025-04-17T08:14:52.957Z" },
+    { url = "https://files.pythonhosted.org/packages/db/1c/f8525139ae2c1099ffb41790e4e4e0adfd8fbe106735a73de6838fe9f125/azure_mgmt_recoveryservicesbackup-11.2.0-py3-none-any.whl", hash = "sha256:8d4300009ef1ab2345bc3f6269a69eb0d6d6d79daee043596df6d12dd6ec43f0", size = 254972, upload-time = "2026-10-16T05:59:22.674Z" },
+]
+
+[[package]]
+name = "azure-mgmt-recoveryservicesbackup-passivestamp"
+version = "1.0.0b1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "azure-mgmt-core" },
+    { name = "msrest" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ce/90/86b2f51ce6f277fc60e16be66aba4b217eec80d74bd38069419f12aecc8b/azure_mgmt_recoveryservicesbackup_passivestamp-1.0.0b1.tar.gz", hash = "sha256:ae2d94046f59dcf743c71688465c5fe2bbcd1a9683a0a1d684b549fe56c187d5", size = 92027, upload-time = "2025-10-15T02:56:57.356Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5d/a5/ae103babc2dcb5ce6242645ab50d1abdabc69846adf11becef521868fd37/azure_mgmt_recoveryservicesbackup_passivestamp-1.0.0b1-py3-none-any.whl", hash = "sha256:1d7ad4966cbe0664ed9a68aa5a0a3edf24b4612ba013edfdc1d6fcc8f7439786", size = 141718, upload-time = "2025-10-15T02:56:58.593Z" },
 ]
 
 [[package]]
@@ -1249,17 +1256,16 @@ wheels = [
 
 [[package]]
 name = "azure-mgmt-sql"
-version = "4.0.0b22"
+version = "5.0.0b2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "azure-common" },
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a3/4a/e41603713e2626100e11208cb047799395eb5d89c4162c7b3d20245000eb/azure_mgmt_sql-4.0.0b22.tar.gz", hash = "sha256:92edd837d5bd0b2c78cec2b102ce24f7fa1e0d7029ce2daea80511a9aef61f49", size = 633079, upload-time = "2025-07-30T07:24:43.964Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/38/53/8bc8b1824dc515d0beeea4f151f233c01eaf8518b8d4a1f63c944a192c7d/azure_mgmt_sql-5.0.0b2.tar.gz", hash = "sha256:89f3e8750f3dc7148c514ab03f198d9fbe2a231ba4c4b8d9fec7855198ba00ef", size = 672156, upload-time = "2026-10-09T06:39:30.257Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/78/f543541cd66214f6621bb988f0b2d0d2c03b8b6b3ca2219dc47c2b5e4cd9/azure_mgmt_sql-4.0.0b22-py3-none-any.whl", hash = "sha256:79261d114512e14d014193b4b533a3b9a190f7cafe924f36b4015b1752dfa75c", size = 1231472, upload-time = "2025-07-30T07:24:45.877Z" },
+    { url = "https://files.pythonhosted.org/packages/89/1b/a4afeb7ac2fefa6e727f2fd38071c4026eb0d204c904cf34100824439273/azure_mgmt_sql-5.0.0b2-py3-none-any.whl", hash = "sha256:6b46ddf0769e7ef5154988ec6ff4d1004743cd853ac145d7dcfb88ed12421463", size = 559432, upload-time = "2026-10-09T06:39:33.007Z" },
 ]
 
 [[package]]
@@ -1278,16 +1284,16 @@ wheels = [
 
 [[package]]
 name = "azure-mgmt-storage"
-version = "25.0.0"
+version = "25.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/47/6a/62d21f86b62cf990cb7d63f470dd4a766277a68a71543ef9331e0ee16f7d/azure_mgmt_storage-25.0.0.tar.gz", hash = "sha256:52c4bb1fb395fcfa7a2e8fb024c1dabc5a67bd6fa23c0d2d5a7fb29314f172d2", size = 228272, upload-time = "2026-05-20T08:37:01.135Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8b/8c/fab588ef865839d8e4e14118142433dca61190161c2a860b7d072c5f28ab/azure_mgmt_storage-25.3.0.tar.gz", hash = "sha256:bc4fe1ea26f8c58bf9ca6b365095cfd326d65cefa135dd5f29e09353cb6313ec", size = 343883, upload-time = "2026-10-16T20:44:58.721Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3d/ca/92239e71a92cd3a60c5c6175539defcec5ffa086bd9507817330cf7f4662/azure_mgmt_storage-25.0.0-py3-none-any.whl", hash = "sha256:7824840e8251aa6b2c27abf29cbd0ab86fc6685aa69e44f61c2f53168e71ff2d", size = 215194, upload-time = "2026-05-20T08:37:02.555Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/ca/134c184afb8719ac7fc9ba55fc3a48bd110dd4daa6bb1f37e5ccd3272242/azure_mgmt_storage-25.3.0-py3-none-any.whl", hash = "sha256:cb26707847202a4eb34d6d4ba621d9f4d0b322b2af1565da6109d2a1ec161b8e", size = 294353, upload-time = "2026-10-16T20:45:00.281Z" },
 ]
 
 [[package]]
@@ -1718,7 +1724,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "azure-cli", specifier = "==2.90.0" }]
+requires-dist = [{ name = "azure-cli", specifier = "==2.94.0" }]
 
 [[package]]
 name = "cryptography"
@@ -1935,7 +1941,6 @@ version = "1.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "msal" },
-    { name = "msal", extra = ["broker"], marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/01/99/5d239b6156eddf761a636bded1118414d161bd6b7b37a9335549ed159396/msal_extensions-1.3.1.tar.gz", hash = "sha256:c5b0fd10f65ef62b5f1d62f4251d51cbcaf003fcedae8c91b040a488614be1a4", size = 23315, upload-time = "2025-03-14T23:51:03.902Z" }
 wheels = [
@@ -1960,11 +1965,11 @@ wheels = [
 
 [[package]]
 name = "oauthlib"
-version = "3.3.1"
+version = "4.0.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/0b/5f/19930f824ffeb0ad4372da4812c50edbd1434f678c90c2733e1188edfc63/oauthlib-3.3.1.tar.gz", hash = "sha256:0f0f8aa759826a193cf66c12ea1af1637f87b9b4622d46e866952bb022e538c9", size = 185918, upload-time = "2025-06-19T22:48:08.269Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/17/2bb072de0b990303c985f26869fd47bb179024a051f47e7f9d208eb92f8e/oauthlib-4.0.1.tar.gz", hash = "sha256:3d73febdb6faa00f277c81fb04be7b7586fb96fc3b7f0b9c772dada69a25ede7", size = 191219, upload-time = "2026-10-31T09:52:58.008Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/be/9c/92789c596b8df838baa98fa71844d84283302f7604ed565dafe5a6b5041a/oauthlib-3.3.1-py3-none-any.whl", hash = "sha256:88119c938d2b8fb88561af5f6ee0eec8cc8d552b7bb1f712743136eb7523b7a1", size = 160065, upload-time = "2025-06-19T22:48:06.508Z" },
+    { url = "https://files.pythonhosted.org/packages/df/ef/3b8adde1b32a6f540758bff734d3442c621734c83708e5f02b0ba2f43b84/oauthlib-4.0.1-py3-none-any.whl", hash = "sha256:498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61", size = 161934, upload-time = "2026-10-31T09:52:56.206Z" },
 ]
 
 [[package]]
@@ -2107,6 +2112,8 @@ name = "pymsalruntime"
 version = "0.20.6"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
+    { url = "https://files.pythonhosted.org/packages/a1/a1/8be4caae5218c8249e4699f2f511126d714b7667d10ae69cdefc36d312ff/pymsalruntime-0.20.6-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:b135a282d3357edbf52b380c40f0cf9967946c0c7b009d65e78f7d5fee714541", size = 2303108, upload-time = "2026-05-19T20:55:55.547Z" },
+    { url = "https://files.pythonhosted.org/packages/27/1f/308aedd76877280437ad9db1cbfc3dab70b7b9569b848ba385ef41a2f597/pymsalruntime-0.20.6-cp314-cp314-macosx_11_0_x86_64.whl", hash = "sha256:696faefab49f8de8144f2946b6efc1b0190fd15fb341c5ee89b5d3b9595e5722", size = 2562004, upload-time = "2026-05-19T20:55:57.562Z" },
     { url = "https://files.pythonhosted.org/packages/52/46/d067ee4ba7983423d41cac35ffdcc0fbd21a925a3c03686b5f065b687bff/pymsalruntime-0.20.6-cp314-cp314-win32.whl", hash = "sha256:306bc0c0d673216820d10d591fefb05835543ae3487562f8493f16615ff72618", size = 1148395, upload-time = "2026-05-19T20:55:24.044Z" },
     { url = "https://files.pythonhosted.org/packages/c6/e5/90f31ea331398a274e338cfaf4eaa74bba3e8d196df347b5ecca0bf4e370/pymsalruntime-0.20.6-cp314-cp314-win_amd64.whl", hash = "sha256:eee01ce18b3e8b0212415859b020d7aef9b53dcd16c226f2ad035147c3ff04ae", size = 1340273, upload-time = "2026-05-19T20:55:13.255Z" },
     { url = "https://files.pythonhosted.org/packages/bf/05/7b40a1e39cb1f7eba962975e34fe855510cce2a1877282ff62f0079142a7/pymsalruntime-0.20.6-cp314-cp314-win_arm64.whl", hash = "sha256:7deb8783c7f033c9ffaa1965e2b2be10bc236615c878be473f78aa5fc5ad20ba", size = 1300793, upload-time = "2026-05-19T20:55:33.4Z" },
@@ -2149,14 +2156,14 @@ wheels = [
 
 [[package]]
 name = "pyopenssl"
-version = "26.2.0"
+version = "26.5.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1a/51/27a5ad5f939d08f690a326ef9582cda7140555180db71695f6fb747d6a36/pyopenssl-26.2.0.tar.gz", hash = "sha256:8c6fcecd1183a7fc897548dfe388b0cdb7f37e018200d8409cf33959dbe35387", size = 182195, upload-time = "2026-05-04T23:06:09.72Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ae/f8/288355ae9e0b7e21b600807009cc3494bc90234c643b75c400ec51e9060a/pyopenssl-26.5.1.tar.gz", hash = "sha256:390635a570ced549027a8cad18315b2a08c6c6fa06a71d6ad0cd3bb40bb1fcaa", size = 184229, upload-time = "2026-12-02T04:08:55.362Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/73/b8/a0e2790ae249d6f38c9f66de7a211621a7ab2650217bcd04e1262f578a56/pyopenssl-26.2.0-py3-none-any.whl", hash = "sha256:4f9d971bc5298b8bc1fab282803da04bf000c755d4ad9d99b52de2569ca19a70", size = 55823, upload-time = "2026-05-04T23:06:08.395Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/8e/39d2bdd0bf6fb2c454cecacfeeb593f38e3f082d6516d41de72f10b05f37/pyopenssl-26.5.1-py3-none-any.whl", hash = "sha256:4bac4bdf7c4a8004318afbf6291b0a67da0ac5c83c70a277215cd7a846f5df1c", size = 56919, upload-time = "2026-12-02T04:08:53.863Z" },
 ]
 
 [[package]]
@@ -2275,20 +2282,11 @@ wheels = [
 
 [[package]]
 name = "semver"
-version = "3.1.0"
+version = "3.2.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/92/f5/e1dfe8e1d91c54ce212fd93916eb01fd1c590f413be0a0978c39a97aa1bb/semver-3.1.0.tar.gz", hash = "sha256:14bc073439513d7773662a338f4db9829cf16c12b74b9568e2d2689975fbd7fc", size = 304162, upload-time = "2026-09-12T18:38:14.045Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1c/4c/2a055b8b795e8df3c21f72a2a2ba0fb5e3b740d70d271add8738f1c67036/semver-3.2.1.tar.gz", hash = "sha256:0758c6e930eaa92d1fa6522cdfaed9f1d7d960e969e690a9438bbcf87fbe8cde", size = 298720, upload-time = "2026-12-06T07:29:12.889Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/be/02/bce7a1d70e9d0f6ea8623c16386138c251b5855af6cd3a11433d3fba4e66/semver-3.1.0-py3-none-any.whl", hash = "sha256:6e4998f8b4762acdfea85f9bfd5b4032e0bb50038dc04bf82011b42d5d1145c5", size = 18783, upload-time = "2026-09-12T18:38:12.457Z" },
-]
-
-[[package]]
-name = "setuptools"
-version = "84.0.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/6d/44/f5da03a8ef95d369145c5bb53050e7877c9f3d312e128605fd9504829143/setuptools-84.0.0.tar.gz", hash = "sha256:f4695c21257f0d9b537ec2692c941d02ee143b7cc1276941349a546573b2ef73", size = 1168449, upload-time = "2026-08-08T18:27:58.365Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/95/9c/c510029fc6ef33a6275cd2c5d3cecd6613dfd6aa401d57c54f1c18852ccf/setuptools-84.0.0-py3-none-any.whl", hash = "sha256:51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670", size = 818216, upload-time = "2026-08-08T18:27:56.719Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/13/2c23d0ff6afa5e70478bf372a5e2e6289aafb45d9719c4bdaaf5763d25c1/semver-3.2.1-py3-none-any.whl", hash = "sha256:51f2a9e3d7104549ee62a6e8951a9bcec81d4b9b99b4525b268ce2d42f137278", size = 20346, upload-time = "2026-12-06T07:29:11.247Z" },
 ]
 
 [[package]]

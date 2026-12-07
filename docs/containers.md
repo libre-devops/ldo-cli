@@ -9,7 +9,7 @@ Each release is published to GitHub Container Registry for `linux/amd64` and `li
 | `ghcr.io/libre-devops/python-helpers:latest` | `ldo` and the Azure CLI | signing in as yourself |
 | `ghcr.io/libre-devops/python-helpers:slim` | `ldo` alone | `device-code` profiles, and automation |
 
-Both are built on `python:3.14-slim` (Debian 13), pinned by digest, and run as an
+Both are built on `python:3.15-slim` (Debian 13), pinned by digest, and run as an
 unprivileged user (uid 10001) in `/work`. The Azure CLI has a virtual environment of its own,
 locked in `container/azure-cli`, and no pip, so `az extension add` does not work there.
 

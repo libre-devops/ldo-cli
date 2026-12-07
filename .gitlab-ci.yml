@@ -36,7 +36,7 @@ stages: [check, build, container, publish]
 variables:
   # The uv image is the Containerfile's uv, on the Python each job tests.
   UV_IMAGE_REPOSITORY: ghcr.io/astral-sh/uv
-  UV_VERSION: "0.12.18"
+  UV_VERSION: "0.13.13"
   PYTHON: "3.13"
   PODMAN_IMAGE: quay.io/podman/stable:v5.8.7-immutable@sha256:f345d8d4fddea244d3a1ced27bcec82d14cc9e32cb5ead7f5882b0baf59dc8b0
   GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
@@ -106,7 +106,7 @@ test:
   stage: check
   parallel:
     matrix:
-      - PYTHON: ["3.11", "3.12", "3.14"]
+      - PYTHON: ["3.11", "3.12", "3.14", "3.15"]
   script:
     - uv sync --locked
     - uv run python --version

@@ -103,7 +103,7 @@ runs. Rename anything from the tenant before sharing a report.
 
 | Workflow | What it does |
 | --- | --- |
-| `ci.yml` | gitleaks over every commit, ruff, pip-audit, pytest on Python 3.11 to 3.14 (and Windows and macOS), coverage against the floor in `pyproject.toml`, and the build |
+| `ci.yml` | gitleaks over every commit, ruff, pip-audit, pytest on Python 3.11 to 3.15 (and Windows and macOS), coverage against the floor in `pyproject.toml`, and the build |
 | `container.yml` | builds both images for amd64 and arm64, smoke tests and scans the native ones, and publishes on a release or the weekly patch run |
 | `release.yml` | on a `v*` tag: CI, then the images, then the GitHub release of the files CI built |
 | `badges.yml` | after a passing run on `main`, publishes the coverage badge to the `badges` branch |
@@ -150,7 +150,7 @@ the mirror at another GitLab:
 ## GitLab CI
 
 `.gitlab-ci.yml` runs on the GitLab copy the same checks as `ci.yml` (gitleaks over every
-commit, ruff, mypy, pip-audit, pytest on Python 3.11 to 3.14, coverage against the floor, the
+commit, ruff, mypy, pip-audit, pytest on Python 3.11 to 3.15, coverage against the floor, the
 build), and builds, smoke tests and scans the images as `container.yml` does. For a release
 tag, it then publishes the release to the project's own registries, and nowhere else:
 

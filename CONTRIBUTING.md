@@ -18,7 +18,7 @@ Code, GitHub Copilot, Codex and Kiro all read (through `CLAUDE.md`,
    checks too: Python 3.11, the dependency audit and the build.
 5. Open a pull request using the template. CI then also scans every commit for secrets
    (gitleaks), audits the locked dependencies (pip-audit), runs the tests on Python 3.11 to
-   3.14 and on Windows and macOS, measures coverage, builds the wheel, and builds, runs
+   3.15 and on Windows and macOS, measures coverage, builds the wheel, and builds, runs
    and scans both container images. All of it must pass to merge.
 
 Security issues are the exception: report those privately, as described in
