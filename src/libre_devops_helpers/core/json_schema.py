@@ -14,14 +14,21 @@ A schema that uses what it cannot check is refused, naming the keyword and where
 rather than half checked: a ``$ref`` to another file or a URL (nothing is fetched), and
 ``unevaluatedProperties``, ``prefixItems``, ``contains``, ``dependentRequired`` and the
 like. Annotations (``title``, ``description``, ``default``, ``format`` ...) and keywords
-it does not know are passed over, as the specification says.
+it does not know are passed over, as the specification says, and so is ``additionalItems``
+beside an ``items`` that is not a list, where it has no effect. A refusal names the place
+in the schema where the keyword is written, even when a ``$ref`` led there.
 
 A ``pattern`` is a regular expression as JSON Schema writes them, ECMA 262's: ``\\d`` is 0
 to 9 only, and ``$`` is the end of the text.
 
+A value that is none of those an ``enum`` lists names them, text listed in several cases
+(``None`` and ``none``) once, and the one meant when one is close.
+
 Where a value may take several forms (``anyOf``, ``oneOf``), a problem names what is wrong
-with the form that fits it best, the form for its type or with fewest problems, rather
-than every form's; and forms that only name keys that are required read as "needs one of".
+with the form that fits it best, rather than every form's: the form for its type, then the
+form whose fixed keys (one with a ``const`` or an ``enum``, such as a ``type`` key naming
+the kind of thing) its own keys match, then the form with fewest problems. Forms that only
+name keys that are required read as "needs one of".
 
 Public API::
 
@@ -43,7 +50,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import unquote
 
-from libre_devops_helpers.core import field_paths, json_text, yaml_text
+from libre_devops_helpers.core import field_paths, json_text, util, yaml_text
 from libre_devops_helpers.core.errors import InputError
 
 # What each keyword holds, for checking a schema before it is used.
@@ -160,6 +167,8 @@ class Schema:
         self._walked.add(id(node))
         for keyword, value in node.items():
             where = f"{pointer}/{_escaped(keyword)}"
+            if keyword == "additionalItems" and not isinstance(node.get("items"), list):
+                continue  # it only applies after a list of items, so here it does nothing
             if keyword in _REFUSED:
                 raise self._refuse(f"{keyword}, which this does not check", where, _REFUSED_HINT)
             if keyword in _CHECKED:
@@ -219,7 +228,7 @@ class Schema:
         if keyword == "$ref":
             if not isinstance(value, str):
                 raise self._refuse("a $ref that is not text", where)
-            self._walk(self._target(value, where), where)
+            self._walk(self._target(value, where), self._pointer(value))
         elif keyword == "type":
             self._type(value, where)
         elif keyword == "enum" and not isinstance(value, list):
@@ -253,6 +262,12 @@ class Schema:
                 f"the pattern {pattern}, which cannot be read as a regular expression here",
                 where,
             ) from None
+
+    def _pointer(self, ref: str) -> str:
+        """Where a ``$ref`` in this schema points, as a pointer from its top: ``#/...``."""
+        if self._id and (ref == self._id or ref.startswith(self._id + "#")):
+            ref = ref[len(self._id) :] or "#"
+        return unquote(ref)
 
     def _target(self, ref: str, where: str) -> Any:
         target = ref
@@ -435,20 +450,18 @@ class _Checker:
                 found += self.problems(node[branch], value, path)
 
     def _any_of(self, node: dict[str, Any], value: Any, path: _Path) -> list[Problem]:
-        forms = node["anyOf"]
-        results = [self.problems(form, value, path) for form in forms]
-        if any(_passes(result) for result in results):
+        forms = _Forms(self, node["anyOf"], value, path)
+        if any(forms.takes(number) for number in forms.numbers):
             return []
-        return self._failed(node, forms, results, value, path, "schema-any-of")
+        return self._failed(node, forms, value, path, "schema-any-of")
 
     def _one_of(self, node: dict[str, Any], value: Any, path: _Path) -> list[Problem]:
-        forms = node["oneOf"]
-        results = [self.problems(form, value, path) for form in forms]
-        passing = [str(number + 1) for number, result in enumerate(results) if _passes(result)]
+        forms = _Forms(self, node["oneOf"], value, path)
+        passing = [str(number + 1) for number in forms.numbers if forms.takes(number)]
         if len(passing) == 1:
             return []
         if not passing:
-            return self._failed(node, forms, results, value, path, "schema-one-of")
+            return self._failed(node, forms, value, path, "schema-one-of")
         message = (
             f"matches forms {_choices(passing, 'and')} of those it may take, where it must "
             "match only one"
@@ -456,21 +469,15 @@ class _Checker:
         return [_problem(path, "schema-one-of", message + _about(node))]
 
     def _failed(
-        self,
-        node: dict[str, Any],
-        forms: list[Any],
-        results: list[list[Problem]],
-        value: Any,
-        path: _Path,
-        rule: str,
+        self, node: dict[str, Any], forms: _Forms, value: Any, path: _Path, rule: str
     ) -> list[Problem]:
         """What to say of a value that takes none of the forms it may: which keys it needs,
         when that is all the forms say, else what is wrong with the form fitting it best."""
-        needs = _needs(forms)
+        needs = _needs(forms.forms)
         if needs:
             message = f"needs one of {_choices(needs, 'or')}"
             return [_problem(path, rule, message + _about(node), key=True)]
-        types = [self._type_of(form) for form in forms]
+        types = [self._type_of(form) for form in forms.forms]
         fitting = [
             n
             for n, names in enumerate(types)
@@ -483,26 +490,120 @@ class _Checker:
             for each in types:
                 names += [name for name in each or [] if name not in names]
             return [_wrong_type(node, names, value, path)]
-        best = min(fitting, key=lambda number: (_errors(results[number]), number))
-        return results[best]
+        return self._best(forms, fitting, value, path, rule)
+
+    def _best(
+        self, forms: _Forms, fitting: list[int], value: Any, path: _Path, rule: str
+    ) -> list[Problem]:
+        """What is wrong with the form that fits a value best: the one whose fixed keys
+        its keys match most, then with fewest problems. When every form fixes one key of
+        it to other values, that key is what is wrong, and the values the forms allow it
+        are named."""
+
+        def fit(number: int) -> tuple[int, int]:
+            wrong, right = forms.fixed[number]
+            return len(wrong), -right
+
+        closest = min(fit(number) for number in fitting)
+        tied = [number for number in fitting if fit(number) == closest]
+        wrong_keys = {tuple(forms.fixed[number][0]) for number in tied}
+        if len(wrong_keys) == 1 and closest[0] == 1:
+            key = next(iter(wrong_keys))[0]
+            choices: list[Any] = []
+            for number in tied:
+                choices += [
+                    choice
+                    for choice in forms.fixed[number][0][key]
+                    if not any(_same(choice, before) for before in choices)
+                ]
+            return [_not_a_choice(choices, value[key], (*path, key), rule)]
+        best = min(tied, key=lambda number: (_errors(forms.problems(number)), number))
+        return forms.problems(best)
 
     def _type_of(self, form: Any) -> list[str] | None:
         """The types a form allows, following a $ref to them; None for any."""
         if form is False:
             return []
+        form = self._through_refs(form, "type")
+        if not isinstance(form, dict) or "type" not in form:
+            return None
+        wanted = form["type"]
+        return [wanted] if isinstance(wanted, str) else list(wanted)
+
+    def _fixed_keys(self, form: Any, value: Any) -> tuple[dict[str, list[Any]], int]:
+        """The keys of a map that a form fixes (with a const or an enum, such as a
+        ``type`` key) to other values, with the values it allows each; and how many it
+        fixes to the map's own values."""
+        form = self._through_refs(form, "properties")
+        properties = form.get("properties") if isinstance(form, dict) else None
+        wrong: dict[str, list[Any]] = {}
+        right = 0
+        if not isinstance(value, dict) or not isinstance(properties, dict):
+            return wrong, right
+        for name, schema in properties.items():
+            choices = self._fixed(schema)
+            if choices is None or name not in value:
+                continue
+            if any(_same(value[name], choice) for choice in choices):
+                right += 1
+            else:
+                wrong[name] = choices
+        return wrong, right
+
+    def _fixed(self, schema: Any) -> list[Any] | None:
+        """The values a key's schema fixes it to, with a const or an enum; None if it
+        does not."""
+        schema = self._through_refs(schema, "const", "enum")
+        if not isinstance(schema, dict):
+            return None
+        if "const" in schema:
+            return [schema["const"]]
+        if isinstance(schema.get("enum"), list):
+            return list(schema["enum"])
+        return None
+
+    def _through_refs(self, form: Any, *keywords: str) -> Any:
+        """``form``, or the schema its $ref leads to (and theirs), until one has one of
+        ``keywords`` or there is no $ref to follow."""
         seen: set[int] = set()
         while (
             isinstance(form, dict)
-            and "type" not in form
+            and not any(keyword in form for keyword in keywords)
             and "$ref" in form
             and id(form) not in seen
         ):
             seen.add(id(form))
             form = self._schema.resolve(form["$ref"])
-        if not isinstance(form, dict) or "type" not in form:
-            return None
-        wanted = form["type"]
-        return [wanted] if isinstance(wanted, str) else list(wanted)
+        return form
+
+
+class _Forms:
+    """The forms a value may take (``anyOf``, ``oneOf``), each checked only when what it
+    says is needed. A form that fixes one of the value's keys to other values (with a
+    ``const`` or an ``enum``) cannot be taken, so it is checked only to say what is wrong
+    with it, should it fit best: an action's inner actions are then checked once, by the
+    form for its type, not once by every form that holds actions."""
+
+    def __init__(self, checker: _Checker, forms: list[Any], value: Any, path: _Path) -> None:
+        self.forms = forms
+        self.numbers = range(len(forms))
+        self.fixed = [checker._fixed_keys(form, value) for form in forms]
+        self._checker = checker
+        self._value = value
+        self._path = path
+        self._found: dict[int, list[Problem]] = {}
+
+    def takes(self, number: int) -> bool:
+        """Whether the value takes form ``number``."""
+        return not self.fixed[number][0] and _passes(self.problems(number))
+
+    def problems(self, number: int) -> list[Problem]:
+        """What the value breaks of form ``number``, checked the first time it is asked."""
+        if number not in self._found:
+            self._found[number] = self._checker.problems(
+                self.forms[number], self._value, self._path
+            )
+        return self._found[number]
 
 
 # Problems ----------------------------------------------------------------------------------
@@ -537,19 +638,41 @@ def _wrong_type(node: dict[str, Any], names: list[str], value: Any, path: _Path)
 
 
 def _not_one_of(node: dict[str, Any], value: Any, path: _Path) -> Problem:
-    choices = node["enum"]
+    return _not_a_choice(node["enum"], value, path, "schema-enum", _about(node))
+
+
+def _not_a_choice(
+    choices: list[Any], value: Any, path: _Path, rule: str, about: str = ""
+) -> Problem:
+    """A value that is none of ``choices``, naming them (text listed in several cases
+    once, as first listed), and the one meant when one is close."""
     if not choices:
         return _not_allowed(path)
+    close = None
+    if isinstance(value, str):
+        close = util.closest(value, [choice for choice in choices if isinstance(choice, str)])
+    choices = _once(choices)
     if len(choices) == 1:
         message = f"should be {_shown(choices[0])}, but is {_what(value)}"
     else:
         shown = [_shown(choice) for choice in choices]
         message = f"{_shown(value)} is not one of {_choices(shown, 'or')}"
-    if isinstance(value, str):
-        close = _close(value, [choice for choice in choices if isinstance(choice, str)])
-        if close is not None:
-            message += f": did you mean {_shown(close)}?"
-    return _problem(path, "schema-enum", message + _about(node))
+    if close is not None:
+        message += f": did you mean {_shown(close)}?"
+    return _problem(path, rule, message + about)
+
+
+def _once(choices: list[Any]) -> list[Any]:
+    """``choices`` without text that differs from text before it only by case."""
+    kept: list[Any] = []
+    seen: set[str] = set()
+    for choice in choices:
+        if isinstance(choice, str):
+            if util.ascii_lower(choice) in seen:
+                continue
+            seen.add(util.ascii_lower(choice))
+        kept.append(choice)
+    return kept
 
 
 def _missing(name: str, schema: Any, path: _Path) -> Problem:
@@ -558,7 +681,7 @@ def _missing(name: str, schema: Any, path: _Path) -> Problem:
 
 
 def _unknown_key(key: str, names: list[str], patterns: list[str], path: _Path) -> Problem:
-    close = _close(key, names)
+    close = util.closest(key, names)
     if close is not None:
         told = f": did you mean {close}?"
     elif len(names) == 1:
@@ -678,36 +801,6 @@ def _choices(items: list[str], word: str) -> str:
 
 def _count(number: int, noun: str) -> str:
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
-
-
-def _close(word: str, names: list[str]) -> str | None:
-    """The name ``word`` was most likely meant to be: the same but for case, else within a
-    few letters (a third of its length, at least one), the first of the nearest."""
-    lowered = _ascii_lower(word)
-    best, nearest = None, max(1, len(word) // 3) + 1
-    for name in names:
-        distance = _distance(lowered, _ascii_lower(name))
-        if distance < nearest:
-            best, nearest = name, distance
-    return best
-
-
-def _ascii_lower(text: str) -> str:
-    return "".join(chr(ord(char) + 32) if "A" <= char <= "Z" else char for char in text)
-
-
-def _distance(first: str, second: str) -> int:
-    """How many letters to add, drop or change to make one text the other (Levenshtein)."""
-    previous = list(range(len(second) + 1))
-    for row, char in enumerate(first, start=1):
-        current = [row]
-        for column, other in enumerate(second, start=1):
-            cost = 0 if char == other else 1
-            current.append(
-                min(previous[column] + 1, current[column - 1] + 1, previous[column - 1] + cost)
-            )
-        previous = current
-    return previous[-1]
 
 
 # Types and equality ------------------------------------------------------------------------

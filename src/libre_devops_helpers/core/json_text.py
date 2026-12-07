@@ -171,6 +171,27 @@ def _schema_notes(schema: Schema, text: str, walk: _Walk) -> list[Note]:
     return notes
 
 
+class Places:
+    """Where each key and value of valid JSON text starts, to place what is said of one:
+    ``at(path)`` is the line and column (from 1) of the value at ``path`` (keys and item
+    numbers) in the text's first document, or with ``key`` of its key. A byte order mark
+    is not counted, as ``check`` counts none."""
+
+    def __init__(self, text: str) -> None:
+        walk = _Walk(text.removeprefix(BOM))
+        self._found = _Places(walk.tokens).found
+        self._lines = walk.lines
+
+    def at(
+        self, path: tuple[str | int, ...], *, key: bool = False, document: int = 0
+    ) -> tuple[int, int]:
+        """The line and column of the value at ``path`` in document ``document``, or of
+        its key; a list item's key is the item. Raises ``KeyError`` for a path the text
+        does not have."""
+        key_at, value_at = self._found[(document, tuple(path))]
+        return self._lines.at(key_at if key else value_at)
+
+
 def expand(value: Any) -> tuple[Any, int]:
     """``value`` with every string that holds a JSON object or array replaced by what it
     holds, however deep, and how many there were."""

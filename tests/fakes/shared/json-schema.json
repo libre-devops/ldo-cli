@@ -499,6 +499,242 @@
     },
     "no-types": {
       "type": []
+    },
+    "kinds": {
+      "description": "Steps of several kinds, each told apart by its type.",
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Compose"
+                ]
+              },
+              "inputs": {}
+            },
+            "required": [
+              "type",
+              "inputs"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "Http"
+              },
+              "inputs": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "enum": [
+                      "GET",
+                      "POST"
+                    ]
+                  },
+                  "uri": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "method",
+                  "uri"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "inputs"
+            ]
+          },
+          {
+            "$ref": "#/$defs/wait"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Expression"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "AddToTime"
+                ]
+              },
+              "inputs": {
+                "type": "object",
+                "required": [
+                  "baseTime"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "kind",
+              "inputs"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Expression"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "CurrentTime",
+                  "currenttime"
+                ]
+              },
+              "inputs": {
+                "type": "object",
+                "required": [
+                  "format"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "kind",
+              "inputs"
+            ]
+          }
+        ]
+      },
+      "$defs": {
+        "wait": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/wait-type"
+            },
+            "inputs": {
+              "type": "object",
+              "required": [
+                "interval"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "inputs"
+          ]
+        },
+        "wait-type": {
+          "enum": [
+            "Wait"
+          ]
+        }
+      }
+    },
+    "items-beside-one-schema": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "additionalItems": false
+        },
+        "any": {
+          "type": "array",
+          "additionalItems": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "items-after-a-tuple": {
+      "properties": {
+        "pair": {
+          "additionalItems": false,
+          "items": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        }
+      }
+    },
+    "refused-where-a-ref-led": {
+      "properties": {
+        "hosts": {
+          "$ref": "#/$defs/host-list"
+        }
+      },
+      "$defs": {
+        "host-list": {
+          "type": "array",
+          "contains": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "two-fixed-keys": {
+      "oneOf": [
+        {
+          "properties": {
+            "a": {
+              "const": 1
+            },
+            "x": {
+              "type": "string"
+            },
+            "z": true
+          }
+        },
+        {
+          "properties": {
+            "b": {
+              "enum": [
+                2
+              ]
+            },
+            "x": {
+              "type": "integer"
+            }
+          }
+        }
+      ]
+    },
+    "several-cases": {
+      "properties": {
+        "retry": {
+          "enum": [
+            "None",
+            "Fixed",
+            "none",
+            "fixed"
+          ]
+        },
+        "only": {
+          "enum": [
+            "Http",
+            "http",
+            "HTTP"
+          ]
+        },
+        "mixed": {
+          "enum": [
+            1,
+            "one",
+            "One",
+            true
+          ]
+        }
+      }
     }
   },
   "cases": [
@@ -1555,6 +1791,151 @@
       "schema": "no-types",
       "refused": "cannot use the schema no-types: a type that is not one of string, integer, number, boolean, null, object or array (#/type)",
       "hint": ""
+    },
+    {
+      "name": "a-form-is-chosen-by-its-fixed-keys",
+      "schema": "kinds",
+      "yaml": "get:\n  type: Http\n  inputs: {method: GTE, uri: 5}\nmake:\n  type: Compose\npause:\n  type: Wait\n  inputs: {}\nlater:\n  type: Expression\n  kind: AddToTime\n  inputs: {format: o}\nnow:\n  type: Expression\n  kind: currenttime\n  inputs: {}\nother:\n  type: Htpp\n  inputs: {}\nsoon:\n  type: Expression\n  kind: AddTime\n  inputs: {}\n",
+      "notes": [
+        [
+          3,
+          20,
+          "error",
+          "schema-enum",
+          "get.inputs.method: GTE is not one of GET or POST"
+        ],
+        [
+          3,
+          30,
+          "error",
+          "schema-type",
+          "get.inputs.uri: should be text, but is the number 5"
+        ],
+        [
+          4,
+          1,
+          "error",
+          "schema-required",
+          "make: has no inputs, which it needs"
+        ],
+        [
+          8,
+          3,
+          "error",
+          "schema-required",
+          "pause.inputs: has no interval, which it needs"
+        ],
+        [
+          12,
+          3,
+          "error",
+          "schema-required",
+          "later.inputs: has no baseTime, which it needs"
+        ],
+        [
+          16,
+          3,
+          "error",
+          "schema-required",
+          "now.inputs: has no format, which it needs"
+        ],
+        [
+          18,
+          9,
+          "error",
+          "schema-one-of",
+          "other.type: Htpp is not one of Compose, Http, Wait or Expression: did you mean Http?"
+        ],
+        [
+          22,
+          9,
+          "error",
+          "schema-one-of",
+          "soon.kind: AddTime is not one of AddToTime or CurrentTime: did you mean AddToTime?"
+        ]
+      ]
+    },
+    {
+      "name": "json-a-form-is-chosen-by-its-fixed-keys",
+      "schema": "kinds",
+      "json": "{\"get\": {\"type\": \"Http\", \"inputs\": {\"method\": \"GET\"}}, \"make\": {\"type\": \"Compose\", \"inputs\": 1}}\n",
+      "notes": [
+        [
+          1,
+          26,
+          "error",
+          "schema-required",
+          "get.inputs: has no uri, which it needs"
+        ]
+      ]
+    },
+    {
+      "name": "additional-items-beside-one-schema-for-every-item-does-nothing",
+      "schema": "items-beside-one-schema",
+      "yaml": "tags: [a, 1]\nany: [1, b]\n",
+      "notes": [
+        [
+          1,
+          11,
+          "error",
+          "schema-type",
+          "tags[1]: should be text, but is the number 1"
+        ]
+      ]
+    },
+    {
+      "name": "refuses-additional-items-after-a-tuple",
+      "schema": "items-after-a-tuple",
+      "refused": "cannot use the schema items-after-a-tuple: additionalItems, which this does not check (#/properties/pair/additionalItems)",
+      "hint": "this checks draft 7's keywords, and those later drafts share with it; check the files with a tool that reads the whole of the schema's draft"
+    },
+    {
+      "name": "refuses-a-keyword-where-it-is-written-not-where-a-ref-led",
+      "schema": "refused-where-a-ref-led",
+      "refused": "cannot use the schema refused-where-a-ref-led: contains, which this does not check (#/$defs/host-list/contains)",
+      "hint": "this checks draft 7's keywords, and those later drafts share with it; check the files with a tool that reads the whole of the schema's draft"
+    },
+    {
+      "name": "forms-that-fix-different-keys-fall-back-to-fewest-problems",
+      "schema": "two-fixed-keys",
+      "yaml": "a: 3\nb: 4\nx: 5\nz: 6\n",
+      "notes": [
+        [
+          2,
+          4,
+          "error",
+          "schema-enum",
+          "b: should be 2, but is the number 4"
+        ]
+      ]
+    },
+    {
+      "name": "text-listed-in-several-cases-is-named-once",
+      "schema": "several-cases",
+      "yaml": "retry: nonee\nonly: Htpp\nmixed: ONE\n",
+      "notes": [
+        [
+          1,
+          8,
+          "error",
+          "schema-enum",
+          "retry: nonee is not one of \"None\" or Fixed: did you mean \"None\"?"
+        ],
+        [
+          2,
+          7,
+          "error",
+          "schema-enum",
+          "only: should be Http, but is the text Htpp: did you mean Http?"
+        ],
+        [
+          3,
+          8,
+          "error",
+          "schema-enum",
+          "mixed: ONE is not one of 1, one or true: did you mean one?"
+        ]
+      ]
     }
   ]
 }

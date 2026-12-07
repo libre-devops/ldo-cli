@@ -906,6 +906,8 @@
   ],
   "logicapp check": [
     {
+      "column": "null",
+      "line": "null",
       "message": "string",
       "rule": "string",
       "severity": "string",

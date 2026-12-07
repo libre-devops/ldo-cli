@@ -1,4 +1,5 @@
-"""Small helpers shared across the subpackages: names, OData literals, timestamps."""
+"""Small helpers shared across the subpackages: names, the name meant, OData literals,
+timestamps."""
 
 from __future__ import annotations
 
@@ -160,3 +161,36 @@ def format_duration(delta: timedelta) -> str:
     if minutes:
         return f"{minutes}m {seconds:02d}s"
     return f"{seconds}s"
+
+
+def closest(word: str, names: Iterable[str]) -> str | None:
+    """The name ``word`` was most likely meant to be: the same but for case, else within a
+    few letters (a third of its length, at least one), the first of the nearest; None when
+    none is that close."""
+    lowered = ascii_lower(word)
+    best, nearest = None, max(1, len(word) // 3) + 1
+    for name in names:
+        distance = edit_distance(lowered, ascii_lower(name))
+        if distance < nearest:
+            best, nearest = name, distance
+    return best
+
+
+def ascii_lower(text: str) -> str:
+    """``text`` with A to Z in lower case and nothing else changed, as JSON Schema and the
+    PowerShell twin compare names (``str.lower`` changes more than ASCII)."""
+    return "".join(chr(ord(char) + 32) if "A" <= char <= "Z" else char for char in text)
+
+
+def edit_distance(first: str, second: str) -> int:
+    """How many letters to add, drop or change to make one text the other (Levenshtein)."""
+    previous = list(range(len(second) + 1))
+    for row, char in enumerate(first, start=1):
+        current = [row]
+        for column, other in enumerate(second, start=1):
+            cost = 0 if char == other else 1
+            current.append(
+                min(previous[column] + 1, current[column - 1] + 1, previous[column - 1] + cost)
+            )
+        previous = current
+    return previous[-1]

@@ -12,6 +12,9 @@ here first, then copy the folder there. Each file's ``about`` says what its case
 - ``yaml-read.json``: ``core.yaml_reader`` and LibreDevOpsHelpers' YAML reader
 - ``yaml-check.json``: ``core.yaml_check`` and Test-LdoYaml
 - ``json-schema.json``: ``core.json_schema`` and Test-LdoYaml and Test-LdoJson -SchemaPath
+- ``json-patch.json``: ``core.json_patch`` and Invoke-LdoJsonPatch
+- ``wdl-expressions.json``: ``microsoft.logicapps.expressions`` and the LogicApps module's
+  expression reader
 """
 
 import json

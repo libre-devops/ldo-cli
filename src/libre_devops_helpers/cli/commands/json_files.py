@@ -186,7 +186,10 @@ def check_command(
     each problem placed at the key or value at fault: a key the schema does not have
     (naming the key meant, when one is close), a value it does not allow, a key it needs.
     What the schema marks deprecated is a warning. A schema using what this cannot check (a
-    $ref to another file or a URL, unevaluatedProperties) is refused, naming it.
+    $ref to another file or a URL, unevaluatedProperties) is refused, naming it. --schema
+    wdl checks a Logic App's bare workflow definition against Logic Apps' own schema,
+    corrected for what the runtime takes; logicapp check --schema checks one exported with
+    its parameters, or as an ARM resource, too.
 
     Exits 3 on an error, or with --strict a warning, so a build step can gate on it, e.g.
     ldo json check rules/ --schema rule.schema.json --strict.

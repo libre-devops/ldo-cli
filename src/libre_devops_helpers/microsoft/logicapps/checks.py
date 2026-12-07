@@ -11,6 +11,12 @@ that deploys cleanly and fails when the workflow runs:
   wired at deploy time; nothing checks it until a run fails.
 - A native Workflow dispatch action's target is checked when the caller is written
   (``NestedWorkflowNotFound``), so a caller deploys after the workflow it calls.
+- An expression Azure cannot read, or one calling a function the language does not
+  have, is refused when the workflow is saved (``InvalidTemplate``); each is placed at
+  its line in the file.
+- Given a schema (``wdl.schema()``), the definition is checked against it, each problem
+  placed at its line in the file. A value a Terraform template has yet to fill in is
+  passed over, as nothing can be said of it until it is.
 
 Nothing here touches the network.
 """
@@ -20,13 +26,19 @@ from __future__ import annotations
 import copy
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from libre_devops_helpers.core import fields
+from libre_devops_helpers.core import field_paths, fields, json_schema, json_text
 from libre_devops_helpers.core.errors import InputError
-from libre_devops_helpers.microsoft.logicapps.document import WorkflowDocument, action_nodes
+from libre_devops_helpers.microsoft.logicapps import expressions
+from libre_devops_helpers.microsoft.logicapps.document import (
+    TOKEN_MARK,
+    WorkflowDocument,
+    action_nodes,
+    token_safe_json,
+)
 
 SECURE_TYPES = frozenset({"SecureString", "SecureObject"})
 CONNECTIONS = "$connections"
@@ -49,13 +61,17 @@ class ParameterStatus:
 
 @dataclass(frozen=True)
 class Finding:
-    """Something wrong with a definition: an error Azure rejects, or a warning."""
+    """Something wrong with a definition: an error Azure rejects, or a warning. A
+    problem with one value is placed at its ``line`` and ``column`` in the file (from 1);
+    one with the definition as a whole has neither."""
 
     workflow: str | None
     severity: str  # error or warning
     rule: str
     message: str
     source: str
+    line: int | None = None
+    column: int | None = None
 
 
 @dataclass(frozen=True)
@@ -175,8 +191,10 @@ def check(
     supplied: Sequence[str] = (),
     connections: Sequence[str] = (),
     callback_trigger: str | None = None,
+    schema: json_schema.Schema | None = None,
 ) -> list[Finding]:
-    """Every offline finding for ``document``, errors first.
+    """Every offline finding for ``document``, errors first; with a ``schema``, what the
+    definition breaks of it too (``schema_findings``).
 
     Errors (the deploy is rejected): a parameter with no value; a supplied parameter the
     definition does not declare; connections wired to a definition without a
@@ -193,7 +211,175 @@ def check(
         Finding(document.name, severity, rule, message, document.source)
         for severity, rule, message in found
     ]
+    findings += expression_findings(document)
+    if schema is not None:
+        findings += schema_findings(document, schema)
     return sorted(findings, key=lambda finding: finding.severity != "error")
+
+
+# Where the definition sits in a file of each shape.
+_DEFINITION_AT: dict[str, tuple[str, ...]] = {
+    "bare": (),
+    "code-view": ("definition",),
+    "arm": ("properties", "definition"),
+}
+
+
+def schema_findings(document: WorkflowDocument, schema: json_schema.Schema) -> list[Finding]:
+    """What the definition breaks of ``schema``, each problem placed at the line and
+    column of the value (or key) at fault in the file as written. A message names the
+    value by its path in the definition. A value a Terraform template has yet to fill in
+    is passed over."""
+    places = _places(document.text)
+    at = _DEFINITION_AT[document.shape]
+    found = []
+    for problem in schema.check(document.definition):
+        if _holds_token(document.definition, problem.path):
+            continue
+        line, column = _place(places, (*at, *problem.path), problem.key)
+        found.append(
+            Finding(
+                document.name,
+                problem.severity,
+                problem.rule,
+                problem.message,
+                document.source,
+                line,
+                column,
+            )
+        )
+    return found
+
+
+def expression_findings(document: WorkflowDocument) -> list[Finding]:
+    """What Azure would refuse of the expressions in the definition's triggers, actions and
+    outputs (``expressions.problems``): one it cannot read, a function the language does
+    not have. Each is placed at its value in the file as written, and named by its path in
+    the definition. An action's description and metadata are notes, not evaluated, so are
+    passed over."""
+    found = [
+        (path, problem)
+        for path, text in _expression_values(document.definition)
+        for problem in expressions.problems(text)
+    ]
+    if not found:
+        return []
+    places = _places(document.text)
+    at = _DEFINITION_AT[document.shape]
+    findings = []
+    for path, problem in found:
+        line, column = _place(places, (*at, *path), False)
+        message = f"{_subject(path)}: {problem.message}"
+        findings.append(
+            Finding(
+                document.name,
+                problem.severity,
+                problem.rule,
+                message,
+                document.source,
+                line,
+                column,
+            )
+        )
+    return findings
+
+
+_Path = tuple[str | int, ...]
+
+
+def _expression_values(definition: Mapping[str, Any]) -> Iterator[tuple[_Path, str]]:
+    """Each string in the triggers, actions and outputs that holds an expression, with its
+    path in the definition."""
+    for section in ("triggers", "actions"):
+        if isinstance(definition.get(section), dict):
+            yield from _steps(definition[section], (section,))
+    yield from _strings(definition.get("outputs"), ("outputs",))
+
+
+def _steps(steps: dict[str, Any], path: _Path) -> Iterator[tuple[_Path, str]]:
+    """The expressions of each trigger or action in ``steps``, and of the actions inside
+    a loop, a condition and its else, a switch's cases and default, and a scope."""
+    for name, step in steps.items():
+        if not isinstance(step, dict):
+            continue
+        for key, value in step.items():
+            place = (*path, name, key)
+            if key in ("description", "metadata"):
+                continue
+            if key in ("else", "default"):
+                yield from _branch(value, place)
+            elif key == "cases" and isinstance(value, dict):
+                for case, branch in value.items():
+                    yield from _branch(branch, (*place, case))
+            elif key == "actions" and isinstance(value, dict):
+                yield from _steps(value, place)
+            else:
+                yield from _strings(value, place)
+
+
+def _branch(branch: Any, path: _Path) -> Iterator[tuple[_Path, str]]:
+    if not isinstance(branch, dict):
+        return
+    for key, value in branch.items():
+        if key == "actions" and isinstance(value, dict):
+            yield from _steps(value, (*path, key))
+        else:
+            yield from _strings(value, (*path, key))
+
+
+def _strings(value: Any, path: _Path) -> Iterator[tuple[_Path, str]]:
+    if isinstance(value, str):
+        if expressions.is_expression(value):
+            yield path, value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _strings(item, (*path, key))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _strings(item, (*path, index))
+
+
+def _subject(path: _Path) -> str:
+    """The path to a value in the definition, written as the get commands read one."""
+    written = ""
+    for step in path:
+        written = (
+            f"{written}[{step}]" if isinstance(step, int) else field_paths.key_path(written, step)
+        )
+    return written
+
+
+def _places(text: str) -> json_text.Places | None:
+    """Where each value of a file is, its template tokens blanked where they stand; None
+    when that is not JSON (a token across lines inside a string)."""
+    try:
+        return json_text.Places(token_safe_json(text, same_length=True))
+    except ValueError:
+        return None
+
+
+def _place(
+    places: json_text.Places | None, path: tuple[str | int, ...], key: bool
+) -> tuple[int | None, int | None]:
+    if places is None:
+        return None, None
+    try:
+        return places.at(path, key=key)
+    except KeyError:
+        return None, None
+
+
+def _holds_token(definition: Any, path: tuple[str | int, ...]) -> bool:
+    """Whether the value at ``path``, or a key on the way to it, is a Terraform token."""
+    node = definition
+    for step in path:
+        if isinstance(step, str) and TOKEN_MARK in step:
+            return True
+        try:
+            node = node[step]
+        except (KeyError, IndexError, TypeError):
+            return False
+    return isinstance(node, str) and TOKEN_MARK in node
 
 
 # Each rule gives (severity, rule, message); ``check`` puts the document's name on them.

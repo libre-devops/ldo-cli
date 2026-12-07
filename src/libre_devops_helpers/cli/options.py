@@ -128,10 +128,12 @@ AtlassianProfileOption = Annotated[
 ]
 
 SchemaOption = Annotated[
-    Path | None,
+    str | None,
     typer.Option(
         "--schema",
-        help="A JSON Schema file to check each document against as well.",
+        help="A JSON Schema file to check each document against as well, or wdl for Logic "
+        f"Apps' own schema of a workflow definition, corrected (see "
+        f"{brand.command('logicapp schema')}). A file named wdl is ./wdl.",
         metavar="FILE",
         show_default=False,
     ),

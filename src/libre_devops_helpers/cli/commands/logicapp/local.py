@@ -15,6 +15,7 @@ from libre_devops_helpers.cli.options import (
     UniqueOption,
 )
 from libre_devops_helpers.cli.render import Output
+from libre_devops_helpers.core import brand
 from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.microsoft.logicapps import (
     WorkflowDocument,
@@ -26,14 +27,16 @@ from libre_devops_helpers.microsoft.logicapps import (
     load,
     parameter_status,
     rewrite_references,
+    wdl,
     with_parameter_defaults,
 )
 
 
 def register(app: typer.Typer) -> None:
-    """Add the offline commands to ``app``: ``check``, ``params``, ``references``,
-    ``connections``, ``order``, ``diff``, ``defaults`` and ``rewrite``."""
+    """Add the offline commands to ``app``: ``check``, ``schema``, ``params``,
+    ``references``, ``connections``, ``order``, ``diff``, ``defaults`` and ``rewrite``."""
     app.command("check")(check_command)
+    app.command("schema")(schema_command)
     app.command("params")(params)
     app.command("references")(references)
     app.command("connections")(connections)
@@ -84,6 +87,15 @@ def check_command(
         str | None,
         typer.Option("--callback-trigger", help="A trigger that must exist, to be called."),
     ] = None,
+    schema: Annotated[
+        bool,
+        typer.Option(
+            "--schema",
+            help="Check each definition against Logic Apps' own schema too, corrected for "
+            f"what the runtime takes, each problem at its line: see "
+            f"{brand.command('logicapp schema')}.",
+        ),
+    ] = False,
     strict: Annotated[bool, typer.Option("--strict", help="Warnings fail the check too.")] = False,
     sort: SortOption = None,
     unique: UniqueOption = None,
@@ -91,26 +103,41 @@ def check_command(
 ) -> None:
     """Check definitions offline against what Azure rejects, or what fails once it runs.
 
+    Every expression in the triggers, actions and outputs is read as Azure reads it when
+    the workflow is saved: one it cannot read, or a function the language does not have
+    (naming the one meant), is an error at its line and column; a deprecated function is
+    a warning.
+
+    With --schema, each definition is checked against Logic Apps' own schema of a
+    workflow definition too, as corrected here: an action of a type there is none of (and
+    the type meant), a value of the wrong kind, a key an action needs, in every action,
+    however deep in loops, conditions and scopes. A value a Terraform template has yet to
+    fill in is passed over.
+
     Exits 3 when any definition has an error (or, with --strict, a warning), so a build
     step can gate on it.
     """
-    documents = _documents(files)
+    workflows = _documents(files)
+    rules = wdl.schema() if schema else None
     findings = [
         finding
-        for document in documents
+        for document in workflows
         for finding in check(
             document,
             supplied=supplied or (),
             connections=connection or (),
             callback_trigger=callback_trigger,
+            schema=rules,
         )
     ]
     render.emit(
         output,
-        ["WORKFLOW", "SEVERITY", "RULE", "MESSAGE"],
+        ["WORKFLOW", "LINE", "COLUMN", "SEVERITY", "RULE", "MESSAGE"],
         [
             [
                 finding.workflow or finding.source,
+                "" if finding.line is None else str(finding.line),
+                "" if finding.column is None else str(finding.column),
                 (finding.severity, _SEVERITY_COLOURS.get(finding.severity)),
                 finding.rule,
                 finding.message,
@@ -121,9 +148,23 @@ def check_command(
     )
     errors = sum(1 for finding in findings if finding.severity == "error")
     warnings = len(findings) - errors
-    render.note(f"{len(documents)} definition(s): {errors} error(s), {warnings} warning(s)")
+    render.note(f"{len(workflows)} definition(s): {errors} error(s), {warnings} warning(s)")
     if errors or (strict and warnings):
         raise typer.Exit(ATTENTION)
+
+
+def schema_command(out: OutFileOption = None) -> None:
+    """Write Logic Apps' own JSON Schema of a workflow definition, corrected for what the
+    runtime takes, for an editor or another checker.
+
+    It is Microsoft's schema (2016-06-01), which Microsoft publishes under the MIT licence,
+    with Microsoft's notice in its $comment. The corrections: values in lower case too
+    (retry policy none, variable type array), expressions where a number or true or false
+    goes, managed identity sign-in, the JavaScriptCode action, and the actions inside loops,
+    conditions, switches and scopes checked, which the schema missed. The same file is
+    published in the repository, to point an editor at.
+    """
+    _write(wdl.text(), out)
 
 
 def params(

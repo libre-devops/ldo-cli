@@ -4,6 +4,7 @@ import json
 from fakes.http import routes
 from fakes.logicapps import ARM_RESOURCE, BARE, CODE_VIEW, REFERENCES, dispatcher, write
 from fakes.tenant import run
+from libre_devops_helpers.microsoft.logicapps import wdl
 
 
 def offline(config_file, args):
@@ -121,3 +122,45 @@ def test_rewrite_applies_replacements_in_order(config_file, tmp_path):
     assert '"INC"' in result.stdout
     bad = offline(config_file, ["rewrite", str(source), "--replace", "no-equals-sign"])
     assert bad.exit_code == 2
+
+
+# Logic Apps' own schema --------------------------------------------------------------------
+
+
+def _broken_code_view():
+    broken = copy.deepcopy(CODE_VIEW)
+    broken["definition"]["actions"]["Call"] = {"type": "Htpp", "inputs": {}}
+    return broken
+
+
+def test_check_with_the_schema_places_each_problem(config_file, tmp_path):
+    router = tmp_path / "router.json"
+    router.write_text(json.dumps(_broken_code_view(), indent=2), "utf-8")
+    args = ["check", str(router), "--connection", "servicenow", "--schema", "-o", "json"]
+    result = offline(config_file, args)
+    assert result.exit_code == 3, result.output
+    [finding] = json.loads(result.stdout)
+    assert finding["rule"] == "schema-one-of"
+    assert finding["message"].startswith("actions.Call.type: Htpp is not one of ApiConnection")
+    assert finding["message"].endswith("did you mean Http?")
+    line = router.read_text("utf-8").splitlines()[finding["line"] - 1]
+    assert line[finding["column"] - 1 :] == '"Htpp",'
+
+
+def test_check_table_has_each_problem_s_line_and_column(config_file, tmp_path):
+    router = write(tmp_path, "router.json", _broken_code_view())
+    result = offline(config_file, ["check", str(router), "--connection", "servicenow", "--schema"])
+    assert result.exit_code == 3, result.output
+    header = result.stdout.splitlines()[0].split()
+    assert header[:3] == ["WORKFLOW", "LINE", "COLUMN"]
+
+
+def test_schema_writes_the_corrected_schema_as_shipped(config_file, tmp_path):
+    result = offline(config_file, ["schema"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout == wdl.text()
+    assert "Copyright (c) 2026 Microsoft Corporation" in json.loads(result.stdout)["$comment"]
+    out = tmp_path / "wdl.schema.json"
+    to_file = offline(config_file, ["schema", "--out", str(out)])
+    assert to_file.exit_code == 0, to_file.output
+    assert out.read_text("utf-8") == wdl.text()

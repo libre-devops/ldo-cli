@@ -230,3 +230,15 @@ def test_stray_words_are_not_taken_for_documents_run_together():
     assert caught.value.repairable == ()
     assert [note.rule for note in check('{"a": 1}\nnot json\n')] == ["not-json"]
     assert [note.rule for note in check("true false")] == ["run-together"]
+
+
+def test_places_finds_each_key_and_value_by_its_path():
+    places = json_text.Places('\ufeff{\n  "a": [1, {"b": true}]\n}\n{"c": 2}')
+    assert places.at(()) == (1, 1)
+    assert places.at(("a",)) == (2, 8)
+    assert places.at(("a",), key=True) == (2, 3)
+    assert places.at(("a", 1)) == places.at(("a", 1), key=True) == (2, 12)
+    assert places.at(("a", 1, "b")) == (2, 18)
+    assert places.at(("c",), document=1) == (4, 7)
+    with pytest.raises(KeyError):
+        places.at(("missing",))

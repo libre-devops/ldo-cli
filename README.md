@@ -163,7 +163,9 @@ Jira and Confluence read with an [Atlassian API token](docs/atlassian.md#signing
 - [AI.md](AI.md): the instructions for AI coding assistants (Claude Code, Copilot, Codex, Kiro)
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), and
-[SECURITY.md](SECURITY.md) to report a vulnerability. Licensed under [MIT](LICENSE).
+[SECURITY.md](SECURITY.md) to report a vulnerability. Licensed under [MIT](LICENSE); Logic Apps'
+workflow definition schema is Microsoft's, under its own MIT licence
+([third_party/logic-apps](third_party/logic-apps/README.md)).
 
 ---
 

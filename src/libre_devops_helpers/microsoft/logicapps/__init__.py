@@ -1,17 +1,19 @@
 """Consumption Logic App workflows: offline checks, Azure's own validation, export.
 
 Ported from the LibreDevOpsHelpers LogicApps module. The offline half checks a
-definition against the contract Azure enforces, with no network; the online half reads
-deployed workflows and asks the resource provider to validate a definition without
-deploying it.
+definition against the contract Azure enforces, with no network, and against Logic Apps'
+own schema of a definition, corrected (``wdl``); the online half reads deployed workflows
+and asks the resource provider to validate a definition without deploying it.
 
 Public API::
 
-    from libre_devops_helpers.microsoft.logicapps import check, load
+    from libre_devops_helpers.microsoft.logicapps import check, load, wdl
 
     findings = check(load(Path("router.json")), connections=["office365"])
+    findings = check(load(Path("router.json")), schema=wdl.schema())
 """
 
+from libre_devops_helpers.microsoft.logicapps import expressions, wdl
 from libre_devops_helpers.microsoft.logicapps.checks import (
     Connection,
     ConnectionReference,
@@ -24,8 +26,10 @@ from libre_devops_helpers.microsoft.logicapps.checks import (
     connection_references,
     connections_of,
     deploy_order,
+    expression_findings,
     parameter_status,
     rewrite_references,
+    schema_findings,
     with_parameter_defaults,
 )
 from libre_devops_helpers.microsoft.logicapps.client import (
@@ -70,11 +74,15 @@ __all__ = [
     "connection_references",
     "connections_of",
     "deploy_order",
+    "expression_findings",
+    "expressions",
     "load",
     "parameter_status",
     "parse",
     "rewrite_references",
+    "schema_findings",
     "token_safe_json",
+    "wdl",
     "with_parameter_defaults",
     "workflow_name_from",
 ]

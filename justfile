@@ -29,6 +29,12 @@ lock:
 ai:
     uv run --no-sync python scripts/ai_instructions.py
 
+# Write Logic Apps' workflow definition schema, corrected, from Microsoft's in third_party,
+# or with --check say whether the one shipped is current
+[group('setup')]
+wdl *args:
+    uv run --no-sync python scripts/wdl_corrections.py {{ args }}
+
 # Run ldo from the working tree, e.g. just run devices check web01
 [group('run')]
 run *args:

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from fakes.logicapps import SCHEMA
 from fakes.tenant import runner
 from libre_devops_helpers.cli import app
 from libre_devops_helpers.cli.commands import json_files
@@ -334,6 +335,28 @@ def test_check_with_a_schema_places_what_each_file_breaks_of_it(tmp_path):
         ("a.json", 3, 3, "schema-unknown-key", "statuss: not a key here: did you mean status?"),
         ("b.json", 1, 21, "trailing-comma", "a trailing comma"),
     ]
+
+
+def test_check_with_schema_wdl_checks_a_bare_logic_app_definition(tmp_path):
+    text = (
+        f'{{"$schema": "{SCHEMA}", "contentVersion": "1.0.0.0",\n'
+        '  "actions": {"Call": {"type": "Htpp"}}\n}\n'
+    )
+    definition = _write(tmp_path, "router.json", text)
+    result = runner.invoke(app, ["json", "check", str(definition), "--schema", "wdl", "-o", "json"])
+    assert result.exit_code == 3, result.output
+    [row] = json.loads(result.stdout)
+    assert (row["line"], row["column"], row["rule"]) == (2, 32, "schema-one-of")
+    assert row["message"].startswith("actions.Call.type: Htpp is not one of ApiConnection, ")
+    assert row["message"].endswith(" Xslt or JavaScriptCode: did you mean Http?")
+
+
+def test_a_schema_file_named_wdl_is_named_as_a_path(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _write(tmp_path, "wdl", '{"type": "array"}')
+    result = runner.invoke(app, ["json", "check", "-", "--schema", "./wdl"], input="{}")
+    assert result.exit_code == 3, result.output
+    assert "the document: should be a list, but is a map" in result.stdout
 
 
 def test_check_refuses_a_schema_it_cannot_use(tmp_path):

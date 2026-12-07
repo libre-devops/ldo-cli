@@ -3,7 +3,15 @@ import json
 
 import pytest
 
-from fakes.logicapps import ARM_RESOURCE, BARE, CODE_VIEW, REFERENCES, SECURE_CODE_VIEW, dispatcher
+from fakes.logicapps import (
+    ARM_RESOURCE,
+    BARE,
+    CODE_VIEW,
+    REFERENCES,
+    SCHEMA,
+    SECURE_CODE_VIEW,
+    dispatcher,
+)
 from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.microsoft.logicapps import (
     check,
@@ -11,9 +19,11 @@ from libre_devops_helpers.microsoft.logicapps import (
     connection_references,
     connections_of,
     deploy_order,
+    expression_findings,
     parameter_status,
     parse,
     rewrite_references,
+    wdl,
     with_parameter_defaults,
 )
 
@@ -288,3 +298,162 @@ def test_references_are_rewritten_in_order_and_nothing_else_changes():
     assert rewritten == '{"id": "/subscriptions/bbb/resourceGroups/rg-new/x", "keep": "rg-older"}'
     with pytest.raises(InputError, match="something to find"):
         rewrite_references(text, [("", "x")])
+
+
+# Against Logic Apps' own schema, corrected -----------------------------------------------
+
+BROKEN_ACTIONS = {
+    "Call": {"type": "Htpp", "inputs": {}},
+    "Fetch": {"type": "Http", "inputs": {"retryPolicy": {"type": "never"}}},
+}
+
+
+def test_each_problem_is_placed_where_it_is_in_a_code_view_export(monkeypatch):
+    document = copy.deepcopy(CODE_VIEW)
+    document["definition"]["actions"] = BROKEN_ACTIONS
+    text = json.dumps(document, indent=2)
+    findings = [
+        finding
+        for finding in check(parse(text, default_name="router"), schema=wdl.schema())
+        if finding.rule.startswith("schema-")
+    ]
+    lines = text.splitlines()
+    placed = [(finding.rule, lines[finding.line - 1].strip()) for finding in findings]
+    assert placed == [
+        ("schema-one-of", '"type": "Htpp",'),
+        ("schema-enum", '"type": "never"'),
+        ("schema-required", '"inputs": {'),  # an HTTP call's method
+        ("schema-required", '"inputs": {'),  # and its uri
+    ]
+    assert findings[0].message.startswith("actions.Call.type: Htpp is not one of")
+    assert all(finding.workflow == "router" and finding.column for finding in findings)
+
+
+@pytest.mark.parametrize("shape", ["bare", "arm"])
+def test_each_shape_places_its_problems(monkeypatch, shape):
+    if shape == "bare":
+        document = copy.deepcopy(BARE)
+        definition = document
+    else:
+        document = copy.deepcopy(ARM_RESOURCE)
+        definition = document["properties"]["definition"]
+    definition["contentVersion"] = "1.0.0.0"
+    definition["actions"] = BROKEN_ACTIONS
+    text = json.dumps(document, indent=1)
+    findings = check(parse(text), schema=wdl.schema())
+    lines = text.splitlines()
+    schema_lines = [lines[f.line - 1].strip() for f in findings if f.rule.startswith("schema-")]
+    assert schema_lines == ['"type": "Htpp",', '"type": "never"', '"inputs": {', '"inputs": {']
+
+
+def test_a_value_a_template_has_yet_to_fill_in_is_passed_over(monkeypatch):
+    text = (
+        f'{{"$schema": "{SCHEMA}", "contentVersion": "1.0.0.0", '
+        '"actions": {"Fetch": {"type": "Http", '
+        '"inputs": {"method": "GET", "uri": "${uri}", "retryPolicy": {"type": "${retry_type}"}}}, '
+        '"${name}": {"type": "Htpp"}, "Other": {"type": "Htpp"}}}'
+    )
+    findings = check(parse(text), schema=wdl.schema())
+    schema_findings = [f for f in findings if f.rule.startswith("schema-")]
+    assert [(f.message[:17], f.line, f.column) for f in schema_findings] == [
+        ("actions.Other.typ", 1, text.index("Htpp", text.index("Other")))
+    ]
+
+
+def test_a_token_across_lines_in_text_leaves_problems_unplaced(monkeypatch):
+    text = '{"actions": {"Call": {"type": "Htpp", "inputs": "${join(",\n", x)}"}}}'
+    findings = [f for f in check(parse(text), schema=wdl.schema()) if f.rule[:7] == "schema-"]
+    assert "schema-one-of" in [f.rule for f in findings]
+    assert {(f.line, f.column) for f in findings} == {(None, None)}
+
+
+def test_without_a_schema_nothing_is_placed():
+    findings = check(doc(BARE))
+    assert findings
+    assert all(finding.line is None and finding.column is None for finding in findings)
+
+
+# Expressions -------------------------------------------------------------------------------
+
+EXPRESSIONS = {
+    "Note": {
+        "type": "Compose",
+        "inputs": "@concat('a', )",
+        "description": "@notes are not read(",
+        "metadata": {"x": "@nor is this("},
+    },
+    "Loop": {
+        "type": "Foreach",
+        "foreach": "@body('Read')",
+        "actions": {"Inner": {"type": "Compose", "inputs": "@concatt('a')"}},
+    },
+    "When": {
+        "type": "If",
+        "expression": {"and": [{"equals": ["@x(", 1]}]},
+        "actions": {},
+        "else": {"actions": {"No": {"type": "Compose", "inputs": "Hi @{frobnicate()}"}}},
+    },
+    "Pick": {
+        "type": "Switch",
+        "expression": "@first(1)",
+        "cases": {"A": {"case": "a", "actions": {"In": {"type": "Compose", "inputs": ["@x("]}}}},
+        "default": {"actions": {"D": {"type": "Compose", "inputs": "@decodeBase64('a')"}}},
+    },
+}
+
+
+def _expression_rows(text, **found):
+    lines = text.splitlines()
+    return [
+        (finding.rule, finding.message.split(":")[0], lines[finding.line - 1].strip()[:12])
+        for finding in check(parse(text, default_name="router"), **found)
+        if finding.rule.startswith("expression-")
+    ]
+
+
+def test_each_expression_azure_would_refuse_is_placed_where_it_is():
+    document = copy.deepcopy(CODE_VIEW)
+    definition = document["definition"]
+    definition["triggers"]["Poll"] = {"type": "Http", "inputs": {"uri": "@{parameters('u'}"}}
+    definition["actions"] = EXPRESSIONS
+    definition["outputs"] = {"result": {"type": "String", "value": "@sbustring('a', 1)"}}
+    assert _expression_rows(json.dumps(document, indent=2)) == [
+        ("expression-syntax", "triggers.Poll.inputs.uri", '"uri": "@{pa'),
+        ("expression-syntax", "actions.Note.inputs", '"inputs": "@'),
+        ("expression-unknown-function", "actions.Loop.actions.Inner.inputs", '"inputs": "@'),
+        ("expression-syntax", "actions.When.expression.and[0].equals[0]", '"@x(",'),
+        ("expression-unknown-function", "actions.When.else.actions.No.inputs", '"inputs": "H'),
+        ("expression-syntax", "actions.Pick.cases.A.actions.In.inputs[0]", '"@x("'),
+        ("expression-unknown-function", "outputs.result.value", '"value": "@s'),
+        ("expression-deprecated", "actions.Pick.default.actions.D.inputs", '"inputs": "@'),
+    ]
+
+
+def test_an_arm_export_s_expressions_are_placed_too():
+    document = copy.deepcopy(ARM_RESOURCE)
+    document["properties"]["definition"]["actions"] = {"Call": {"type": "Compose", "inputs": "@a("}}
+    rows = _expression_rows(json.dumps(document, indent=1))
+    assert rows == [("expression-syntax", "actions.Call.inputs", '"inputs": "@')]
+
+
+def test_a_template_s_tokens_are_taken_as_values():
+    text = (
+        '{"actions": {"Call": {"type": "Compose", "inputs": "@equals(${count}, 1)"}, '
+        '"Join": {"type": "Compose", "inputs": "@{concat(${a} ${b})}"}, '
+        '"${name}": {"type": "Compose", "inputs": "@concatt(1)"}}}'
+    )
+    findings = [f for f in check(parse(text)) if f.rule.startswith("expression-")]
+    assert [(f.rule, f.message[:9], f.line) for f in findings] == [
+        ("expression-unknown-function", "actions.T", None)  # under a token: unplaced
+    ]
+
+
+def test_a_definition_with_no_expression_problems_has_no_expression_findings():
+    assert expression_findings(doc(CODE_VIEW)) == []
+
+
+def test_steps_and_branches_of_the_wrong_shape_are_passed_over():
+    text = json.dumps(
+        {"actions": {"Odd": 1, "When": {"type": "If", "else": 5, "actions": {"A": "@x("}}}}
+    )
+    assert [f for f in check(parse(text)) if f.rule.startswith("expression-")] == []

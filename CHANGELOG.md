@@ -3,6 +3,47 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo logicapp check --schema` checks each definition against Logic Apps' own JSON Schema
+  of the workflow definition language too, corrected for what the runtime takes, with each
+  problem at its line and column in the file, in every shape (code view, ARM resource, bare
+  definition, Terraform template). `--schema wdl` on `ldo json check` and `ldo yaml check`
+  does the same for a bare definition, and `ldo logicapp schema` writes the corrected
+  schema for an editor; it is published in the repository too, to point an editor at. The
+  corrections: values in lower case too, expressions where a number or true or false goes,
+  managed identity sign-in, the `JavaScriptCode` action, and the actions inside loops,
+  conditions, switches and scopes checked, which the schema pointed at the wrong place. It
+  is Microsoft's schema, which Microsoft publishes under the MIT licence, and carries
+  Microsoft's notice. See [Logic Apps' own schema](docs/logic-apps.md#logic-apps-own-schema).
+- `ldo logicapp check` reads every expression in a definition's triggers, actions and
+  outputs as Azure does when the workflow is saved, and places at its line and column one
+  it cannot read (`expression-syntax`), a function the language does not have, naming the
+  one meant (`expression-unknown-function`: `concatt()`, did you mean `concat()`?), and a
+  deprecated function (`expression-deprecated`, a warning). It knows all 137 functions of
+  Microsoft's reference, in any case. See [Expressions](docs/logic-apps.md#expressions).
+- `core.json_patch` applies a JSON Patch (RFC 6902), `core.json_text.Places` finds where each
+  key and value of valid JSON is, `core.util.closest` names the name meant, and
+  `microsoft.logicapps.expressions` reads Workflow Definition Language expressions.
+
+### Changed
+
+- Where a value may take one of several forms (`anyOf`, `oneOf`), a JSON Schema check picks
+  the form whose fixed keys (a `const` or an `enum`, such as `type: Http`) the value's own
+  keys match before the one with fewest problems, so a Logic App action's problems are
+  those of its own type. When every form fixes a key to other values, the message names that
+  key and the values allowed, with the one meant (`type: Htpp is not one of Compose, Http or
+  Wait: did you mean Http?`).
+- A value not in an `enum` names a value listed in several cases (`None`, `none`) once.
+- A schema's `additionalItems` beside an `items` that is not a list, where it does nothing,
+  is passed over rather than refused, and a refused keyword is named where it is written,
+  not at the `$ref` that led to it.
+- `ldo logicapp check` has LINE and COLUMN columns, and `line` and `column` in `-o json`
+  (null for a finding about the whole definition).
+- The PyPI summary and the image's description name Jira and Confluence too.
+
 ## 0.9.0
 
 ### Added

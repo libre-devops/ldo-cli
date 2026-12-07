@@ -67,7 +67,7 @@ class ActionNode:
     action: Mapping[str, Any]
 
 
-def token_safe_json(text: str) -> str:
+def token_safe_json(text: str, *, same_length: bool = False) -> str:
     """``text`` with each Terraform ``${...}`` token blanked, so it parses as JSON.
 
     Where a token sits decides the replacement, which is why this scans rather than using
@@ -76,6 +76,10 @@ def token_safe_json(text: str) -> str:
     are tracked, so a token holding braces is one unit. ``$${`` is templatefile's escaped
     literal (it renders as ``${``), so it is not a token. Logic App expressions use
     ``@{...}``, so a ``${...}`` is always a Terraform token here.
+
+    With ``same_length``, each token is blanked with as many characters as it has (line
+    breaks kept), and ``$${`` is left as written, so every line and column is the file's:
+    for placing what is said of a value, not for reading it.
     """
     out: list[str] = []
     in_string = False
@@ -99,18 +103,26 @@ def token_safe_json(text: str) -> str:
             index += 1
             continue
         if text.startswith("$${", index):
-            out.append("${")
+            out.append("$${" if same_length else "${")
             index += 3
             continue
         if text.startswith("${", index):
             end = _token_end(text, index + 1)
             if end is not None:
-                out.append(TOKEN_MARK if in_string else f'"{TOKEN_MARK}"')
+                out.append(_blank(text[index : end + 1], in_string, same_length))
                 index = end + 1
                 continue
         out.append(char)
         index += 1
     return "".join(out)
+
+
+def _blank(token: str, in_string: bool, same_length: bool) -> str:
+    """What a token is blanked with: the mark, or as many characters as it has."""
+    if not same_length:
+        return TOKEN_MARK if in_string else f'"{TOKEN_MARK}"'
+    blank = "".join("\n" if char == "\n" else "_" for char in token)
+    return blank if in_string else f'"{blank[1:-1]}"'
 
 
 def _token_end(text: str, opening: int) -> int | None:

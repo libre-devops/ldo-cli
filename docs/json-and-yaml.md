@@ -241,7 +241,12 @@ key or value at fault, so an editor's red line and the build's agree on where it
 ```bash
 ldo yaml check custom-detections/ --schema custom-detection.schema.json --strict
 ldo json check rules/ --schema rule.schema.json
+ldo json check dist/logic-router.json --schema wdl
 ```
+
+`--schema wdl` is Logic Apps' own schema of a workflow definition, corrected and shipped
+([Logic Apps' own schema](logic-apps.md#logic-apps-own-schema)); a file called `wdl` is
+`--schema ./wdl`.
 
 ```text
 FILE          LINE  COLUMN  SEVERITY  RULE                MESSAGE
@@ -253,9 +258,14 @@ rule.yaml     11    20      error     schema-pattern      alert.mitre[0].techniq
 Each message starts with the path to the value, as the get commands read one, and ends with
 the schema's own `description` of it, when it has one. A key the schema does not have names
 the key it most likely meant, or lists those it has; a value not in an `enum` names the
-nearest choice; where a value may take one of several forms (`anyOf`, `oneOf`), the message
-is about the form that fits it best rather than every form, and forms that each name keys
-that are needed read as `needs one of accounts, hosts, mailboxes or ips`.
+nearest choice, and names a value it lists in several cases (`None`, `none`) once. Where a
+value may take one of several forms (`anyOf`, `oneOf`), the message is about the form that
+fits it best rather than every form: the form for its type, then the form whose fixed keys
+(a key with a `const` or an `enum`, such as `type: Http`) its own keys match, then the form
+with fewest problems. When every form fixes a key to other values, that key is the problem,
+and the message names the values the forms allow (`type: Htpp is not one of Compose, Http
+or Wait: did you mean Http?`). Forms that each name keys that are needed read as
+`needs one of accounts, hosts, mailboxes or ips`.
 
 | Rule | Severity | What it finds |
 | --- | --- | --- |
@@ -273,10 +283,11 @@ that are needed read as `needs one of accounts, hosts, mailboxes or ips`.
 It reads draft 7's keywords, and those later drafts share with it, including `allOf`,
 `if`, `then` and `else`, `patternProperties`, and `$ref` to `$defs` or `definitions` in the
 same file. A schema using what it cannot check is refused, naming the keyword and where it
-is, rather than half checked: a `$ref` to another file or a URL (nothing is fetched: copy
-what it names into `$defs`), `unevaluatedProperties`, `prefixItems`, `contains` and
-`dependentRequired`. Annotations such as `title`, `default` and `format` are passed over, as
-the specification says. A `pattern` is read as JSON Schema writes them (ECMA 262's): `\d` is
+is, even when a `$ref` led there, rather than half checked: a `$ref` to another file or a
+URL (nothing is fetched: copy what it names into `$defs`), `unevaluatedProperties`,
+`prefixItems`, `contains` and `dependentRequired`. Annotations such as `title`, `default`
+and `format` are passed over, as the specification says, and so is `additionalItems` beside
+an `items` that is not a list, where it does nothing. A `pattern` is read as JSON Schema writes them (ECMA 262's): `\d` is
 0 to 9 only, and `$` is the end of the text.
 
 YAML's values are checked as YAML 1.2 reads them, as an editor's YAML extension does, so
