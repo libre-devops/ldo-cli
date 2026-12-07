@@ -199,7 +199,7 @@ Each is an error naming its line and column:
 | an alias before its anchor, or inside what it names | it has nothing to stand for |
 | aliases standing for more than 1,000,000 values in all | a YAML bomb (a billion laughs) |
 | maps and lists nested more than 100 deep | as a guard, as with the aliases |
-| a number of more than 4300 digits | Python's own limit for reading one |
+| a whole number of more than 4300 digits in decimal, however it is written | Python's own limit for reading or writing one |
 
 JSON has no infinity or NaN, so `show --json`, and `get` but for one such value on its own
 (which it writes as YAML does, `.inf`), refuse a value of `.inf` or `.nan`, saying where it

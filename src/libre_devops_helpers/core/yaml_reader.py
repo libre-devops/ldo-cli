@@ -61,8 +61,10 @@ BOM = "\ufeff"
 ALIAS_LIMIT = 1_000_000
 # How deep maps and lists may nest, an alias's own nesting included.
 DEPTH_LIMIT = 100
-# The most digits Python reads in a decimal number (its default int_max_str_digits).
+# The most digits Python reads or writes in a decimal number (its default int_max_str_digits):
+# a whole number past it, in any base, could not be written out as JSON or YAML.
 _MAX_DIGITS = 4300
+_TOO_BIG = 10**_MAX_DIGITS
 
 # The core schema's tags. ! alone means "not typed": a scalar stays a string.
 _TAGS = frozenset({"!", "!!str", "!!int", "!!float", "!!bool", "!!null", "!!map", "!!seq"})
@@ -263,7 +265,7 @@ def core_value(text: str) -> Any:
 
 
 class _TooLong(ValueError):
-    """A decimal number of more digits than Python reads."""
+    """A whole number of more digits than Python reads or writes in decimal."""
 
 
 def _core(text: str) -> tuple[str, Any]:
@@ -287,10 +289,18 @@ def _whole(text: str) -> int | None:
             raise _TooLong(text)
         return int(text)
     if _OCTAL.fullmatch(text):
-        return int(text[2:], 8)
+        return _written(int(text[2:], 8), text)
     if _HEX.fullmatch(text):
-        return int(text[2:], 16)
+        return _written(int(text[2:], 16), text)
     return None
+
+
+def _written(value: int, text: str) -> int:
+    """``value``, which Python reads in any length in octal or hex, but writes in decimal only
+    as long as it reads one."""
+    if value >= _TOO_BIG:
+        raise _TooLong(text)
+    return value
 
 
 def _real(text: str) -> float | None:

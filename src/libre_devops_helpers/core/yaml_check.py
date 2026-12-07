@@ -80,6 +80,10 @@ _YQ_AS_YAML11 = re.compile(r"[-+]?0b[01_]+|[-+]0x[0-9a-fA-F_]+")
 
 _Number = TypeVar("_Number", int, float)
 
+# A whole number past Python's int_max_str_digits cannot be written in a message, as the reader
+# refuses one in YAML 1.2.
+_TOO_BIG = 10**4300
+
 _NON_FINITE = re.compile(r"[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)")
 
 
@@ -109,7 +113,8 @@ def terraform_date(text: str) -> str | None:
 
 def yaml11_number(text: str) -> int | float | None:
     """What YAML 1.1 (PyYAML) makes of ``text`` written plain when it takes it for a
-    number, but for infinity and NaN. None when it does not."""
+    number, but for infinity and NaN. None when it does not, and for a whole number of more
+    than 4300 digits, which Python cannot write."""
     try:
         if _YAML11_INT.fullmatch(text):
             return _yaml11_whole(text.replace("_", ""))
@@ -118,6 +123,13 @@ def yaml11_number(text: str) -> int | float | None:
     except ValueError:  # 0b_ and the like, which PyYAML cannot make a number of either
         return None
     return None
+
+
+def _yaml11_whole(text: str) -> int:
+    whole = _yaml11_digits(text)
+    if abs(whole) >= _TOO_BIG:
+        raise ValueError(f"{text[:20]}... has more digits than Python writes")
+    return whole
 
 
 # Notes -------------------------------------------------------------------------------------
@@ -258,7 +270,7 @@ def _zone(written: str | None) -> str | None:
     return "Z" if total == 0 else f"{written[0]}{total // 60:02d}:{total % 60:02d}"
 
 
-def _yaml11_whole(text: str) -> int:
+def _yaml11_digits(text: str) -> int:
     sign = -1 if text.startswith("-") else 1
     digits = text.lstrip("+-")
     if digits.startswith("0b"):
