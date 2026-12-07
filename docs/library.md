@@ -89,6 +89,13 @@ will not read, such as a custom tag, raises `NotYamlError`, an `InputError` with
 gives a `Note` for each problem, as `json_text.check` does: what the reader refuses, and where
 Terraform's `yamldecode` or YAML 1.1 reads a value differently.
 
+`core.json_schema.Schema.from_text(text, name)` reads a JSON Schema, refusing one that uses
+what it cannot check, and `schema.check(value)` gives a `Problem` for everything a value
+breaks of it: its `path` (keys and item numbers), whether it belongs at the value's `key`,
+and its `severity`, `rule` and `message`. `yaml_check.check(text, schema)` and
+`json_text.check(text, schema)` place each at its line and column among the text's own
+notes.
+
 `core.json_merge.merge(documents)` lays each document over the ones before it, deeply or
 (`patch=True`) as RFC 7396 says, with `lists=Lists.parse("by-key=name")` and `strict=True` as
 the command's options; it gives the document and each `Change` (path, kind, before, after,

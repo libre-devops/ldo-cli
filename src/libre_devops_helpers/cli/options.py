@@ -127,6 +127,16 @@ AtlassianProfileOption = Annotated[
     ),
 ]
 
+SchemaOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--schema",
+        help="A JSON Schema file to check each document against as well.",
+        metavar="FILE",
+        show_default=False,
+    ),
+]
+
 OutputOption = Annotated[
     Output,
     typer.Option(

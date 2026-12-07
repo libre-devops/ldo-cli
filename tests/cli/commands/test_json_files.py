@@ -305,6 +305,46 @@ def test_check_sees_a_byte_order_mark_that_show_reads_past(tmp_path):
     assert result.exit_code == 0
 
 
+def test_check_with_a_schema_places_what_each_file_breaks_of_it(tmp_path):
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {"status": {"enum": ["enabled", "disabled"]}},
+    }
+    schema_file = _write(tmp_path, "rule.schema.json", json.dumps(schema))
+    _write(tmp_path, "rules/a.json", '{\n  "status": "Enabled",\n  "statuss": 1\n}\n')
+    _write(tmp_path, "rules/b.json", '{"status": "enabled",}')
+    folder = str(tmp_path / "rules")
+    result = runner.invoke(
+        app, ["json", "check", folder, "--schema", str(schema_file), "-o", "json"]
+    )
+    assert result.exit_code == 3, result.output
+    rows = [
+        (Path(row["file"]).name, row["line"], row["column"], row["rule"], row["message"])
+        for row in json.loads(result.stdout)
+    ]
+    assert rows == [
+        (
+            "a.json",
+            2,
+            13,
+            "schema-enum",
+            "status: Enabled is not one of enabled or disabled: did you mean enabled?",
+        ),
+        ("a.json", 3, 3, "schema-unknown-key", "statuss: not a key here: did you mean status?"),
+        ("b.json", 1, 21, "trailing-comma", "a trailing comma"),
+    ]
+
+
+def test_check_refuses_a_schema_it_cannot_use(tmp_path):
+    schema = _write(tmp_path, "rule.schema.json", '{"prefixItems": [true]}')
+    result = runner.invoke(app, ["json", "check", "-", "--schema", str(schema)], input="[]")
+    assert isinstance(result.exception, InputError), result.output
+    assert str(result.exception) == (
+        f"cannot use the schema {schema}: prefixItems, which this does not check (#/prefixItems)"
+    )
+
+
 # merge -----------------------------------------------------------------------------------
 
 BASE = {"rule": {"frequency": "PT1H", "severity": "medium"}, "actions": [{"name": "a", "v": 1}]}

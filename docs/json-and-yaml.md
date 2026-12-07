@@ -19,6 +19,7 @@ ldo json get rule.json query | ldo xdr hunt             # one value, as plain te
 ldo json get export.json properties.definition --expand # JSON held in a string, unpacked
 ldo json get exports/ properties.state                  # each file under a folder: a table
 ldo json check exports/                                 # what is not JSON, and what readers lose
+ldo json check rules/ --schema rule.schema.json         # and what breaks a JSON Schema
 ldo json merge rule.json prod.json --strict             # a file laid over another, no new keys
 ldo json merge resource.json changes.json --patch       # a merge patch: null deletes
 ldo json merge base.json prod.json --changes            # what each file changed, not the result
@@ -91,6 +92,8 @@ step can gate on it.
 | `byte-order-mark` | warning | a byte order mark at the start: Python's `json` and Go's `encoding/json` refuse it |
 
 `-o json` writes `file`, `line`, `column`, `severity`, `rule` and `message` for each.
+`--schema FILE` checks each document against a JSON Schema too ([Checking against a
+schema](#checking-against-a-schema), below).
 
 ## Merging
 
@@ -147,6 +150,7 @@ ldo yaml show deploy.yaml --json | jq .spec         # as JSON
 ldo yaml get deploy.yaml spec.template.spec.containers[].image
 ldo yaml get .github/workflows on                   # each workflow's triggers: a table
 ldo yaml check custom-detections/ --strict          # what Terraform would read differently
+ldo yaml check custom-detections/ --schema custom-detection.schema.json
 ```
 
 `show` writes what a YAML reader gets from the file: anchors and merges filled in, each value
@@ -225,4 +229,57 @@ what its author meant before it is planned.
 
 Each message says what each reader makes of the value, and how to write it so they all agree:
 quoting a value keeps it text everywhere. `-o json` writes `file`, `line`, `column`,
-`severity`, `rule` and `message`.
+`severity`, `rule` and `message`. `--schema FILE` checks each document against a JSON Schema
+too (below).
+
+## Checking against a schema
+
+`--schema FILE`, on `ldo json check` and `ldo yaml check`, checks each document against a
+JSON Schema as well, with nothing to install, and puts each problem in the same table at the
+key or value at fault, so an editor's red line and the build's agree on where it is:
+
+```bash
+ldo yaml check custom-detections/ --schema custom-detection.schema.json --strict
+ldo json check rules/ --schema rule.schema.json
+```
+
+```text
+FILE          LINE  COLUMN  SEVERITY  RULE                MESSAGE
+rule.yaml     3     1       error     schema-unknown-key  statuss: not a key here: did you mean status?
+rule.yaml     8     13      error     schema-enum         alert.severity: critical is not one of informational, low, medium or high
+rule.yaml     11    20      error     schema-pattern      alert.mitre[0].techniques[0]: T99 does not match ^T\d{4}(\.\d{3})?$
+```
+
+Each message starts with the path to the value, as the get commands read one, and ends with
+the schema's own `description` of it, when it has one. A key the schema does not have names
+the key it most likely meant, or lists those it has; a value not in an `enum` names the
+nearest choice; where a value may take one of several forms (`anyOf`, `oneOf`), the message
+is about the form that fits it best rather than every form, and forms that each name keys
+that are needed read as `needs one of accounts, hosts, mailboxes or ips`.
+
+| Rule | Severity | What it finds |
+| --- | --- | --- |
+| `schema-type` | error | a value of the wrong type (`type`) |
+| `schema-enum`, `schema-const` | error | a value that is not one of those allowed (`enum`, `const`) |
+| `schema-required` | error | a key that is needed and not there, at its map (`required`) |
+| `schema-unknown-key` | error | a key that is not allowed (`additionalProperties: false`) |
+| `schema-not-allowed` | error | a value where the schema allows none (`false`) |
+| `schema-length`, `schema-pattern` | error | text too short, too long, or not matching (`minLength`, `maxLength`, `pattern`) |
+| `schema-range` | error | a number out of range (`minimum`, `maximum`, the exclusive ones, `multipleOf`) |
+| `schema-count`, `schema-unique` | error | a list or map with too few or too many entries, or a list with an item twice (`minItems`, `maxItems`, `minProperties`, `maxProperties`, `uniqueItems`) |
+| `schema-any-of`, `schema-one-of`, `schema-not` | error | a value taking none of the forms it may, more than one where only one is allowed, or one it must not (`anyOf`, `oneOf`, `not`) |
+| `schema-deprecated` | warning | a key the schema marks `deprecated`, quoting why |
+
+It reads draft 7's keywords, and those later drafts share with it, including `allOf`,
+`if`, `then` and `else`, `patternProperties`, and `$ref` to `$defs` or `definitions` in the
+same file. A schema using what it cannot check is refused, naming the keyword and where it
+is, rather than half checked: a `$ref` to another file or a URL (nothing is fetched: copy
+what it names into `$defs`), `unevaluatedProperties`, `prefixItems`, `contains` and
+`dependentRequired`. Annotations such as `title`, `default` and `format` are passed over, as
+the specification says. A `pattern` is read as JSON Schema writes them (ECMA 262's): `\d` is
+0 to 9 only, and `$` is the end of the text.
+
+YAML's values are checked as YAML 1.2 reads them, as an editor's YAML extension does, so
+`severity: High` fails an `enum` of `high` even where a tool reading the file normalises the
+case. A key given twice is checked as readers keep it, the last. A file that is not JSON, or
+cannot be read as YAML, is not checked against the schema: its errors are listed instead.

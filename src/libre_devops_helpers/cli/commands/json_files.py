@@ -15,7 +15,7 @@ import typer
 
 from libre_devops_helpers.cli import documents, render
 from libre_devops_helpers.cli.exits import ATTENTION
-from libre_devops_helpers.cli.options import OutputOption, SortOption, UniqueOption
+from libre_devops_helpers.cli.options import OutputOption, SchemaOption, SortOption, UniqueOption
 from libre_devops_helpers.cli.render import Output
 from libre_devops_helpers.core import brand, field_paths, json_merge, json_text
 from libre_devops_helpers.core.errors import InputError
@@ -168,6 +168,7 @@ def check_command(
         ),
     ],
     strict: Annotated[bool, typer.Option("--strict", help="Warnings fail the check too.")] = False,
+    schema: SchemaOption = None,
     sort: SortOption = None,
     unique: UniqueOption = None,
     output: OutputOption = Output.TABLE,
@@ -181,10 +182,18 @@ def check_command(
     (PowerShell's ConvertFrom-Json refuses them), and a byte order mark (Python's json and
     Go's encoding/json refuse it).
 
-    Exits 3 on an error, or with --strict a warning, so a build step can gate on it.
+    With --schema, each document of valid JSON is checked against a JSON Schema too, and
+    each problem placed at the key or value at fault: a key the schema does not have
+    (naming the key meant, when one is close), a value it does not allow, a key it needs.
+    What the schema marks deprecated is a warning. A schema using what this cannot check (a
+    $ref to another file or a URL, unevaluatedProperties) is refused, naming it.
+
+    Exits 3 on an error, or with --strict a warning, so a build step can gate on it, e.g.
+    ldo json check rules/ --schema rule.schema.json --strict.
     """
     paths = _json_files(files)
-    found = [(path, note) for path in paths for note in json_text.check(_read(path))]
+    rules = documents.read_schema(schema)
+    found = [(path, note) for path in paths for note in json_text.check(_read(path), rules)]
     errors, warnings = documents.check_table(found, len(paths), output)
     fixable = sum(1 for _path, note in found if note.rule in json_text.REPAIRABLE)
     if fixable:

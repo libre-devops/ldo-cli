@@ -18,7 +18,7 @@ import typer
 
 from libre_devops_helpers.cli import render
 from libre_devops_helpers.cli.render import Output
-from libre_devops_helpers.core import brand, field_paths, yaml_text
+from libre_devops_helpers.core import brand, field_paths, json_schema, yaml_text
 from libre_devops_helpers.core import colour as core_colour
 from libre_devops_helpers.core.errors import InputError, NotFoundError
 from libre_devops_helpers.core.json_text import Note
@@ -44,6 +44,16 @@ def read_text(source: Path, *, what: str, hint: str) -> str:
         raise InputError(f"no such file: {source}") from None
     except (OSError, UnicodeDecodeError) as exc:
         raise InputError(f"cannot read {source}: {exc}") from None
+
+
+def read_schema(source: Path | None) -> json_schema.Schema | None:
+    """The JSON Schema in a file, for --schema; None when there is none."""
+    if source is None:
+        return None
+    text = read_text(
+        source, what="a JSON Schema", hint="name the schema's file, e.g. --schema rule.schema.json"
+    )
+    return json_schema.Schema.from_text(text, label(source))
 
 
 def files_under(sources: Sequence[Path], suffixes: Sequence[str]) -> list[Path]:

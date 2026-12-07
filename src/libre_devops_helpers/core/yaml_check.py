@@ -20,12 +20,19 @@ Rules, each a warning: ``boolean-word``, ``date`` (values and keys), ``number-fo
 an error, by the reader's rule (``not-yaml``, ``tag`` ...), and an input with no document
 is ``empty``. The reader stops at its first error, so a text has one at most.
 
+Given a schema (``core.json_schema``), each document read is checked against it too, and
+each problem placed at the key or value at fault: the rules are ``schema-required``,
+``schema-enum`` and the like. A text that cannot be read is not checked against it.
+
 Public API::
 
     from libre_devops_helpers.core import yaml_check
 
     for note in yaml_check.check(text):
         print(note.line, note.column, note.severity, note.rule, note.message)
+
+    schema = json_schema.Schema.from_text(schema_text, "rule.schema.json")
+    notes = yaml_check.check(text, schema)
 """
 
 from __future__ import annotations
@@ -34,7 +41,7 @@ import calendar
 import re
 from typing import Any, TypeVar
 
-from libre_devops_helpers.core import yaml_reader, yaml_text
+from libre_devops_helpers.core import json_schema, yaml_reader, yaml_text
 from libre_devops_helpers.core.json_text import Note
 
 # The words Terraform and YAML 1.1 read as booleans (PyYAML leaves y and n as text).
@@ -87,9 +94,10 @@ _TOO_BIG = 10**4300
 _NON_FINITE = re.compile(r"[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)")
 
 
-def check(text: str) -> list[Note]:
+def check(text: str, schema: json_schema.Schema | None = None) -> list[Note]:
     """What is wrong with ``text`` as YAML, in order: what stops it being read (an error,
-    the first only), and warnings where readers read it differently."""
+    the first only), warnings where readers read it differently, and with a ``schema``
+    what each document breaks of it."""
     found = yaml_reader.scan(text)
     notes = list(found.notes)
     for plain in found.plains:
@@ -98,6 +106,8 @@ def check(text: str) -> list[Note]:
             notes.append(note)
     if found.error is not None:
         notes.append(_error_note(found.error))
+    if schema is not None and found.places is not None:
+        notes += _schema_notes(schema, found.documents, found.places)
     return sorted(notes, key=lambda note: (note.line, note.column))
 
 
@@ -133,6 +143,17 @@ def _yaml11_whole(text: str) -> int:
 
 
 # Notes -------------------------------------------------------------------------------------
+
+
+def _schema_notes(
+    schema: json_schema.Schema, documents: list[Any], places: yaml_reader.Places
+) -> list[Note]:
+    notes = []
+    for number, document in enumerate(documents):
+        for problem in schema.check(document):
+            line, column = places.at(number, problem.path, key=problem.key)
+            notes.append(Note(line, column, problem.severity, problem.rule, problem.message))
+    return notes
 
 
 def _error_note(error: Exception) -> Note:

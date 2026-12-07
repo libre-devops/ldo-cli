@@ -11,6 +11,7 @@ here first, then copy the folder there. Each file's ``about`` says what its case
 - ``yaml-write.json``: ``core.yaml_text`` and ConvertTo-LdoYaml
 - ``yaml-read.json``: ``core.yaml_reader`` and LibreDevOpsHelpers' YAML reader
 - ``yaml-check.json``: ``core.yaml_check`` and Test-LdoYaml
+- ``json-schema.json``: ``core.json_schema`` and Test-LdoYaml and Test-LdoJson -SchemaPath
 """
 
 import json

@@ -49,6 +49,7 @@ from __future__ import annotations
 import bisect
 import math
 import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -202,14 +203,63 @@ class Plain:
     key: bool
 
 
+# Where a map's key was written, and its value (None when it has none), as offsets.
+_Written = tuple[int, int | None]
+
+
+class Places:
+    """Where each key and value in a scanned stream was written, as a line and column: for
+    a value inside an alias, where the anchor's node wrote it, and for a key a ``<<`` merged
+    in, where the map it came from wrote it."""
+
+    def __init__(
+        self,
+        documents: list[Any],
+        roots: list[int],
+        maps: dict[int, dict[str, _Written]],
+        lists: dict[int, list[int]],
+        place: Callable[[int], tuple[int, int]],
+    ) -> None:
+        self._documents = documents
+        self._roots = roots
+        self._maps = maps
+        self._lists = lists
+        self._place = place
+
+    def at(self, document: int, path: Sequence[str | int], *, key: bool = False) -> tuple[int, int]:
+        """Where the value ``path`` names in a document starts, or with ``key`` where its key
+        is (an item's place for a list). A value left empty is placed at its key."""
+        found = self._roots[document]
+        container = self._documents[document]
+        for number, step in enumerate(path):
+            last = number == len(path) - 1
+            found = self._offset(container, step, key=key and last, near=found)
+            if not last:
+                container = container[step]
+        return self._place(found)
+
+    def _offset(self, container: Any, step: str | int, *, key: bool, near: int) -> int:
+        if isinstance(container, dict):
+            written = self._maps.get(id(container), {}).get(str(step))
+            if written is None:
+                return near
+            key_at, value_at = written
+            return key_at if key or value_at is None else value_at
+        starts = self._lists.get(id(container), [])
+        return starts[step] if isinstance(step, int) and step < len(starts) else near
+
+
 @dataclass(frozen=True)
 class Scan:
     """What reading a stream found, up to its first error: the warnings, every plain key
-    and value with no tag, in order, and the error, if there was one."""
+    and value with no tag, in order, and the error, if there was one; and with no error,
+    the documents and where each of their keys and values was written."""
 
     notes: list[Note] = field(default_factory=list)
     plains: list[Plain] = field(default_factory=list)
     error: InputError | None = None
+    documents: list[Any] = field(default_factory=list)
+    places: Places | None = None
 
 
 def parse(text: str) -> Parsed:
@@ -237,13 +287,17 @@ def scan(text: str) -> Scan:
     except InputError as exc:  # empty, or a control character, found before reading
         return Scan(error=exc)
     error: InputError | None = None
+    documents: list[Any] = []
     try:
-        if not reader.read():
+        documents = reader.read()
+        if not documents:
             error = _no_document()
     except NotYamlError as exc:
         error = exc
     found = [Plain(text, *reader.place(at), key) for at, (text, key) in sorted(plains.items())]
-    return Scan(reader.notes, found, error)
+    if error is not None:
+        return Scan(reader.notes, found, error)
+    return Scan(reader.notes, found, None, documents, reader.places(documents))
 
 
 def _normalised(text: str) -> str:
@@ -415,35 +469,52 @@ class _Entries:
 
     def __init__(self, reader: _Reader) -> None:
         self._reader = reader
-        self._entries: list[tuple[str | None, Any]] = []  # a merge's key is None
+        # Each key (None for a merge), its value, and where the two were written.
+        self._entries: list[tuple[str | None, Any, int, int | None]] = []
         self._first: dict[str, int] = {}
 
-    def add(self, key: str, plain: bool, value: Any, at: int) -> None:
-        """Add ``key`` (written at ``at``), warning when it was given before."""
+    def add(self, key: str, plain: bool, value: Any, at: int, value_at: int | None) -> None:
+        """Add ``key`` (written at ``at``, its value at ``value_at``, or nowhere when it
+        has none), warning when it was given before."""
         if key in self._first:
             self._reader.duplicate(key, self._first[key], at)
         else:
             self._first[key] = at
         if plain and key == "<<":
-            self._entries.append((None, self._reader.merged(value, at)))
+            self._entries.append((None, self._reader.merged(value, at), at, value_at))
         else:
-            self._entries.append((key, value))
+            self._entries.append((key, value, at, value_at))
 
     def build(self) -> dict[str, Any]:
         """The map. A ``<<`` merge puts the keys of the maps it names where it stands,
         but not a key the map sets itself, wherever that is, nor one an earlier merge
         gave: the first map named wins."""
-        own = {key for key, _value in self._entries if key is not None}
+        own = {key for key, _value, _at, _value_at in self._entries if key is not None}
         mapping: dict[str, Any] = {}
-        for key, value in self._entries:
+        places: dict[str, _Written] = {}
+        for key, value, at, value_at in self._entries:
             if key is not None:
                 mapping[key] = value
-                continue
-            for source in value:
-                for merged_key, merged_value in source.items():
-                    if merged_key not in own and merged_key not in mapping:
-                        mapping[merged_key] = merged_value
+                places[key] = (at, value_at)
+            else:
+                self._merge(value, own, mapping, places, at)
+        self._reader.placed_map(mapping, places)
         return mapping
+
+    def _merge(
+        self,
+        sources: list[dict[str, Any]],
+        own: set[str],
+        mapping: dict[str, Any],
+        places: dict[str, _Written],
+        at: int,
+    ) -> None:
+        for source in sources:
+            written = self._reader.map_places(source)
+            for merged_key, merged_value in source.items():
+                if merged_key not in own and merged_key not in mapping:
+                    mapping[merged_key] = merged_value
+                    places[merged_key] = written.get(merged_key, (at, None))
 
 
 class _Reader:
@@ -461,6 +532,13 @@ class _Reader:
         self.notes: list[Note] = []
         # Each plain key and value with no tag, by where it starts, when checking (scan).
         self._plains = plains
+        # Where each map's keys and values, each list's items and each document start, by
+        # the map or list, when checking: the offsets each holds are its entries' own.
+        self._maps: dict[int, dict[str, _Written]] = {}
+        self._lists: dict[int, list[int]] = {}
+        self._roots: list[int] = []
+        # Where the node the last _value or _below read starts, or None when it was empty.
+        self._start: int | None = None
         self._starts = [0, *(found.end() for found in re.finditer("\n", text))]
         self._anchors: dict[str, Any] = {}
         self._open: set[str] = set()  # anchors whose node is still being read
@@ -491,13 +569,18 @@ class _Reader:
 
     def _document(self) -> Any:
         self._anchors = {}
+        start = self.pos
         if self._directives() or self._marker() == "---":
             if self._marker() != "---":
                 raise self._fail("not-yaml", "not YAML: directives with no --- after them")
+            start = self.pos  # the ---, unless a value follows it
             self.pos += 3
             value = self._value(-1, compact=True, in_map=False)
+            if self._start is not None:
+                start = self._start
         else:
             value = self._node(-1, compact=True, in_map=False)
+        self._roots.append(start)
         if self._next_content() and self._marker() != "---":
             if self._marker() != "...":
                 raise self._fail(
@@ -550,20 +633,28 @@ class _Reader:
         on the lines below if they are indented more than ``parent``; null if neither."""
         if self._line_ends():
             return self._below(parent, in_map=in_map)
-        return self._node(parent, compact=compact, in_map=in_map)
+        start = self.pos
+        value = self._node(parent, compact=compact, in_map=in_map)
+        self._start = start  # after reading, as the nodes inside set it too
+        return value
 
     def _below(self, parent: int, *, in_map: bool, held: _Props | None = None) -> Any:
         """The node on the lines below, if indented more than ``parent``. A key's value may
         also be a list at the key's own indent (``in_map``), as YAML allows. ``held`` is
         an anchor or tag written alone on the line before, for this node."""
+        start: int | None = None
         if not self._next_content() or self._marker():
-            return self._finish(held, _Scalar("", True, self.pos))
-        column = self._column()
-        if column > parent:
-            return self._node(parent, compact=True, in_map=False, held=held)
-        if column == parent and in_map and self._at_dash():
-            return self._finish(held, self._block_sequence(column, in_map=True))
-        return self._finish(held, _Scalar("", True, self.pos))
+            value = self._finish(held, _Scalar("", True, self.pos))
+        elif self._column() > parent:
+            start = self.pos
+            value = self._node(parent, compact=True, in_map=False, held=held)
+        elif self._column() == parent and in_map and self._at_dash():
+            start = self.pos
+            value = self._finish(held, self._block_sequence(self._column(), in_map=True))
+        else:
+            value = self._finish(held, _Scalar("", True, self.pos))
+        self._start = start
+        return value
 
     def _node(self, parent: int, *, compact: bool, in_map: bool, held: _Props | None = None) -> Any:
         """The node whose first character is here. ``compact`` lets a map or list start
@@ -641,7 +732,7 @@ class _Reader:
                 self._refuse_non_key()
                 key, plain = self._block_key()
                 value = self._value(indent, compact=False, in_map=True)
-            entries.add(key, plain, value, at)
+            entries.add(key, plain, value, at, self._start)
             if not self._next_at(indent):
                 break
         self._depth -= 1
@@ -670,6 +761,7 @@ class _Reader:
         question = self.pos
         self.pos += 1
         key, plain = self._explicit_key(indent, question)
+        self._start = None  # until a value is read
         if not self._next_content() or self._marker() or self._column() != indent:
             return key, plain, None
         if not self._colon_at(self.pos):
@@ -712,10 +804,13 @@ class _Reader:
         """A list in block style at ``indent``. ``in_map``: it is a key's value at the
         key's own indent, so a line there with no dash is the map's next key."""
         items: list[Any] = []
+        starts: list[int] = []
         self._enter()
         while True:
-            self.pos += 1  # the dash
+            dash = self.pos
+            self.pos += 1
             items.append(self._value(indent, compact=True, in_map=False))
+            starts.append(dash if self._start is None else self._start)
             if not self._next_at(indent):
                 break
             if not self._at_dash():
@@ -723,6 +818,7 @@ class _Reader:
                     break
                 raise self._fail("not-yaml", "not YAML: a line among a list's items with no -")
         self._depth -= 1
+        self.placed_list(items, starts)
         return items
 
     def _next_at(self, indent: int) -> bool:
@@ -1175,19 +1271,29 @@ class _Reader:
 
     def _flow_sequence(self, start: int) -> list[Any]:
         items: list[Any] = []
+        starts: list[int] = []
         while self._flow_more(start, "]"):
             at = self.pos
             node = self._flow_node(start, "]")
             if self._flow_colon(node, start, "]"):
                 key = self._flow_key(node, at)
                 self.pos += 1
-                items.append({key: self._flow_value(start, "]")})
+                items.append(self._pair(key, self._flow_value(start, "]"), at))
             elif node.explicit:
-                items.append({self._flow_key(node, at): None})
+                self._start = None
+                items.append(self._pair(self._flow_key(node, at), None, at))
             else:
                 items.append(node.value)
+            starts.append(at)
             self._flow_separator(start, "]")
+        self.placed_list(items, starts)
         return items
+
+    def _pair(self, key: str, value: Any, at: int) -> dict[str, Any]:
+        """A single key and value in a flow list, ``[a: 1]``: a map of its own."""
+        pair = {key: value}
+        self.placed_map(pair, {key: (at, self._start)})
+        return pair
 
     def _flow_mapping(self, start: int) -> dict[str, Any]:
         entries = _Entries(self)
@@ -1196,10 +1302,11 @@ class _Reader:
             node = self._flow_node(start, "}")
             key = self._flow_key(node, at)
             value = None
+            self._start = None
             if self._flow_colon(node, start, "}"):
                 self.pos += 1
                 value = self._flow_value(start, "}")
-            entries.add(key, node.plain, value, at)
+            entries.add(key, node.plain, value, at, self._start)
             self._flow_separator(start, "}")
         return entries.build()
 
@@ -1244,8 +1351,12 @@ class _Reader:
     def _flow_value(self, start: int, close: str) -> Any:
         self._flow_space(start, close)
         if self._peek() in (",", close):
+            self._start = None
             return None
-        return self._flow_node(start, close).value
+        at = self.pos
+        value = self._flow_node(start, close).value
+        self._start = at
+        return value
 
     def _flow_node(self, start: int, close: str) -> _Flow:
         at = self.pos
@@ -1306,6 +1417,24 @@ class _Reader:
         and keeping it again as a key at the same place replaces that."""
         if self._plains is not None and text:
             self._plains[at] = (text, key)
+
+    def placed_map(self, mapping: dict[str, Any], places: dict[str, _Written]) -> None:
+        """Keep where each of a map's keys and values was written, when checking."""
+        if self._plains is not None:
+            self._maps[id(mapping)] = places
+
+    def placed_list(self, items: list[Any], starts: list[int]) -> None:
+        """Keep where each of a list's items starts, when checking."""
+        if self._plains is not None:
+            self._lists[id(items)] = starts
+
+    def map_places(self, mapping: dict[str, Any]) -> dict[str, _Written]:
+        """Where a map's keys and values were written, as kept."""
+        return self._maps.get(id(mapping), {})
+
+    def places(self, documents: list[Any]) -> Places:
+        """Where each key and value in ``documents``, as read, was written."""
+        return Places(documents, self._roots, self._maps, self._lists, self.place)
 
     def place(self, at: int) -> tuple[int, int]:
         """``at`` as a line and column, from 1."""

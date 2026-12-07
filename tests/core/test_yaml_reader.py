@@ -318,3 +318,64 @@ def test_scan_reads_what_parse_reads():
     text = "a: 1\n---\n- [x, y]\n"
     assert yaml_reader.scan(text).error is None
     assert yaml_reader.parse(text).documents == [{"a": 1}, [["x", "y"]]]
+
+
+# Places ------------------------------------------------------------------------------------
+
+PLACED = """\
+base: &b {retry: 3, image: x}
+job:
+  <<: *b
+  name: build
+steps:
+  - one
+  - [a, {k: v}, x: y]
+  -
+empty:
+? long
+: value
+alias: *b
+"""
+
+
+@pytest.mark.parametrize(
+    ("path", "key", "expected"),
+    [
+        ((), False, (1, 1)),
+        (("base",), False, (1, 7)),  # the anchor, where the value starts
+        (("base",), True, (1, 1)),
+        (("base", "retry"), False, (1, 18)),
+        (("job", "retry"), True, (1, 11)),  # merged in: where the map it came from has it
+        (("job", "name"), False, (4, 9)),
+        (("steps", 0), False, (6, 5)),
+        (("steps", 0), True, (6, 5)),  # an item has no key: its own place
+        (("steps", 1, 1, "k"), False, (7, 13)),
+        (("steps", 1, 2, "x"), True, (7, 17)),  # a single pair in a flow list
+        (("steps", 1, 2, "x"), False, (7, 20)),
+        (("steps", 2), False, (8, 3)),  # an empty item: its dash
+        (("empty",), False, (9, 1)),  # an empty value: its key
+        (("long",), True, (10, 1)),
+        (("long",), False, (11, 3)),
+        (("alias", "image"), False, (1, 28)),  # an alias: where its anchor's node has it
+        (("missing",), False, (1, 1)),  # not there: the nearest place that is
+        (("steps", 9), False, (6, 3)),
+    ],
+    ids=str,
+)
+def test_places_give_where_each_key_and_value_was_written(path, key, expected):
+    places = yaml_reader.scan(PLACED).places
+    assert places is not None
+    assert places.at(0, path, key=key) == expected
+
+
+def test_places_start_each_document_where_its_node_does():
+    found = yaml_reader.scan("--- 5\n--- \na: 1\n---\n- x\n")
+    assert found.documents == [5, {"a": 1}, ["x"]]
+    assert found.places is not None
+    assert [found.places.at(number, ()) for number in range(3)] == [(1, 5), (3, 1), (5, 1)]
+    assert found.places.at(1, ("a",)) == (3, 4)
+
+
+def test_scan_gives_no_documents_or_places_with_an_error():
+    found = yaml_reader.scan("a: 1\nb: [\n")
+    assert (found.documents, found.places) == ([], None)

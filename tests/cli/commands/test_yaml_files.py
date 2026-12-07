@@ -236,3 +236,66 @@ def test_check_of_clean_yaml_says_so():
     result = runner.invoke(app, ["yaml", "check", "-"], input="a: 'yes'\nb: [1, 2]\n")
     assert result.exit_code == 0, result.output
     assert "1 file(s): 0 error(s), 0 warning(s)" in result.stderr
+
+
+SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["status"],
+    "properties": {
+        "status": {"enum": ["enabled", "disabled"]},
+        "owner": {"deprecated": True, "description": "Use owners."},
+    },
+}
+
+
+def test_check_with_a_schema_places_what_each_file_breaks_of_it(tmp_path):
+    schema = _write(tmp_path, "rule.schema.json", json.dumps(SCHEMA))
+    _write(tmp_path, "rules/a.yaml", "statuss: enabled\n")
+    _write(tmp_path, "rules/b.yaml", "status: Enabled\n")
+    _write(tmp_path, "rules/c.yaml", "status: [unclosed\n")
+    folder = str(tmp_path / "rules")
+    result = runner.invoke(app, ["yaml", "check", folder, "--schema", str(schema), "-o", "json"])
+    assert result.exit_code == 3, result.output
+    rows = [
+        (Path(row["file"]).name, row["line"], row["column"], row["rule"], row["message"])
+        for row in json.loads(result.stdout)
+    ]
+    assert rows == [
+        ("a.yaml", 1, 1, "schema-required", "the document: has no status, which it needs"),
+        ("a.yaml", 1, 1, "schema-unknown-key", "statuss: not a key here: did you mean status?"),
+        (
+            "b.yaml",
+            1,
+            9,
+            "schema-enum",
+            "status: Enabled is not one of enabled or disabled: did you mean enabled?",
+        ),
+        ("c.yaml", 1, 9, "not-yaml", "not YAML: the [ never closed by ]"),
+    ]
+
+
+def test_check_with_a_schema_passes_a_deprecated_key_unless_strict(tmp_path):
+    schema = str(_write(tmp_path, "rule.schema.json", json.dumps(SCHEMA)))
+    text = "status: enabled\nowner: soc\n"
+    lenient = runner.invoke(app, ["yaml", "check", "-", "--schema", schema], input=text)
+    assert lenient.exit_code == 0, lenient.output
+    assert "owner: is deprecated (Use owners)" in lenient.stdout
+    strict = runner.invoke(app, ["yaml", "check", "-", "--schema", schema, "--strict"], input=text)
+    assert strict.exit_code == 3
+
+
+def test_check_refuses_a_schema_it_cannot_use_before_reading_any_yaml(tmp_path):
+    schema = _write(tmp_path, "rule.schema.json", '{"$ref": "https://example.org/rule.json"}')
+    result = runner.invoke(
+        app, ["yaml", "check", str(tmp_path / "nowhere.yaml"), "--schema", str(schema)]
+    )
+    error = _error(result)
+    assert str(error).startswith(f"cannot use the schema {schema}: the reference https://")
+    assert error.hint == "copy what it names into this schema's $defs, and refer to it there"
+
+
+def test_check_refuses_a_schema_that_is_not_json(tmp_path):
+    schema = _write(tmp_path, "rule.schema.json", "type: object\n")
+    result = runner.invoke(app, ["yaml", "check", "-", "--schema", str(schema)], input="a: 1\n")
+    assert str(_error(result)).startswith(f"cannot read the schema {schema}: not JSON")

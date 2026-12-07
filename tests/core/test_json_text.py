@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from libre_devops_helpers.core import json_text
+from libre_devops_helpers.core import json_schema, json_text
 from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.core.json_text import NotJsonError, check, expand, parse
 
@@ -193,6 +193,13 @@ def test_keys_in_different_objects_or_in_arrays_are_not_duplicates():
 
 def test_an_empty_text_is_an_error_to_check():
     assert _rules(check("  ")) == [(1, 1, "not-json")]
+
+
+def test_a_schema_checks_each_document_of_valid_json_placing_each_problem():
+    schema = json_schema.Schema({"items": {"type": "object", "required": ["id"]}}, "s.json")
+    text = '[\n  {},\n  {"id": 1, "x": [[], {"y": {}}]},\n  5\n]\n"top"\n'
+    assert _rules(check(text, schema)) == [(2, 3, "schema-required"), (4, 3, "schema-type")]
+    assert _rules(check("[{},]", schema)) == [(1, 4, "trailing-comma")]
 
 
 def test_unbalanced_brackets_are_not_json_and_do_not_upset_the_walk():

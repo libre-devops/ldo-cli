@@ -11,7 +11,9 @@ where in the text as given.
 ``check`` reports all of that, and what valid JSON can still get wrong for the tools that
 read it: a key given twice (readers keep one, most often the last, and say nothing), keys
 that differ only in case (PowerShell's ``ConvertFrom-Json`` refuses them), and a byte order
-mark (Python's ``json`` and Go's ``encoding/json`` refuse it).
+mark (Python's ``json`` and Go's ``encoding/json`` refuse it). Given a schema
+(``core.json_schema``), it checks each document of valid JSON against it too, placing each
+problem at the key or value at fault.
 
 ``expand`` replaces each string that holds a JSON object or array with what it holds, as a
 Logic App's definition or an ARM property often arrives.
@@ -24,6 +26,7 @@ Public API::
     for note in parsed.notes:
         print(note.line, note.column, note.message)
     findings = json_text.check(text)
+    findings = json_text.check(text, json_schema.Schema.from_text(schema_text, "s.json"))
 """
 
 from __future__ import annotations
@@ -33,9 +36,12 @@ import json
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from libre_devops_helpers.core.errors import InputError
+
+if TYPE_CHECKING:  # json_schema reads its schema with this module, so it imports this one
+    from libre_devops_helpers.core.json_schema import Schema
 
 BOM = "\ufeff"
 
@@ -126,10 +132,11 @@ def parse(text: str, *, repair: bool = False) -> Parsed:
     return _parse_repaired(text) if repair else _parse_strict(text)
 
 
-def check(text: str) -> list[Note]:
+def check(text: str, schema: Schema | None = None) -> list[Note]:
     """What is wrong with ``text`` as JSON, in order: errors where it is not JSON (most of
-    which repairing fixes), and warnings where it is, but a reader may lose or refuse
-    part of it. Empty when there is nothing to say."""
+    which repairing fixes), warnings where it is, but a reader may lose or refuse part of
+    it, and with a ``schema``, what each document of valid JSON breaks of it. Empty when
+    there is nothing to say."""
     notes: list[Note] = []
     if text.startswith(BOM):
         notes.append(
@@ -148,7 +155,20 @@ def check(text: str) -> list[Note]:
     notes.extend(repair.problem() for repair in walk.repairs)
     notes.extend(_decode_problems(walk))
     notes.extend(walk.key_notes())
+    if schema is not None and not any(note.severity == "error" for note in notes):
+        notes.extend(_schema_notes(schema, text, walk))
     return sorted(notes, key=lambda note: (note.line, note.column))
+
+
+def _schema_notes(schema: Schema, text: str, walk: _Walk) -> list[Note]:
+    places = _Places(walk.tokens).found
+    notes = []
+    for number, document in enumerate(_parse_strict(text).documents):
+        for problem in schema.check(document):
+            key_at, value_at = places[(number, problem.path)]
+            line, column = walk.lines.at(key_at if problem.key else value_at)
+            notes.append(Note(line, column, problem.severity, problem.rule, problem.message))
+    return notes
 
 
 def expand(value: Any) -> tuple[Any, int]:
@@ -464,6 +484,60 @@ class _Walk:
     def _fix(self, token: _Token, rule: str, done: str, wrong: str) -> None:
         line, column = self.lines.at(token.offset)
         self.repairs.append(_Repair(line, column, rule, done, wrong))
+
+
+# The keys and item numbers from the top of a document to a value.
+_Path = tuple[str | int, ...]
+
+
+@dataclass
+class _Open:
+    """An object or array being read: where it is, and what of it has been read."""
+
+    path: _Path
+    is_object: bool
+    items: int = 0
+    key: str | None = None
+    key_at: int = 0
+
+
+class _Places:
+    """Where each key and value in valid JSON starts, by document and path, as offsets:
+    ``found[(document, path)]`` is the key's and the value's (for a list item or a
+    document, both its own). A key given twice is placed where it was given last, as the
+    value read is the last."""
+
+    def __init__(self, tokens: list[_Token]) -> None:
+        self.found: dict[tuple[int, _Path], tuple[int, int]] = {}
+        self._open: list[_Open] = []
+        self._document = -1
+        for token in tokens:
+            if token.kind != "space" and token.text not in (":", ","):
+                self._token(token)
+
+    def _token(self, token: _Token) -> None:
+        if token.text in ("}", "]"):
+            self._open.pop()
+            return
+        inside = self._open[-1] if self._open else None
+        if inside is not None and inside.is_object and inside.key is None:
+            inside.key, inside.key_at = json.loads(token.text), token.offset
+            return
+        path, key_at = self._value_path(inside, token.offset)
+        self.found[(self._document, path)] = (key_at, token.offset)
+        if token.text in ("{", "["):
+            self._open.append(_Open(path, token.text == "{"))
+
+    def _value_path(self, inside: _Open | None, offset: int) -> tuple[_Path, int]:
+        if inside is None:
+            self._document += 1
+            return (), offset
+        if inside.key is not None:
+            path, key_at = (*inside.path, inside.key), inside.key_at
+            inside.key = None
+            return path, key_at
+        inside.items += 1
+        return (*inside.path, inside.items - 1), offset
 
 
 def _is_scalar(token: _Token) -> bool:

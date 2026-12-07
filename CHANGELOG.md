@@ -34,9 +34,16 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   does: `yes`, `no`, `on`, `off`, `y` and `n` are booleans to it (keys too, so the keys `on`
   and `yes` are one key), a date is rewritten as `2026-09-24T00:00:00Z`, and `.nan` is
   refused. It flags numbers YAML 1.1 reads differently (`010` is 8 there) too.
+- `--schema FILE` on `ldo yaml check` and `ldo json check` checks each document against a
+  JSON Schema too, with nothing to install, placing each problem at its line and column: a key the schema does not
+  have names the key meant (`statuss: not a key here: did you mean status?`), a value not
+  allowed names the nearest choice, and `anyOf` and `oneOf` say what is wrong with the form
+  that fits best, or which keys are needed. A key marked `deprecated` is a warning. A schema
+  using what it cannot check, such as a `$ref` to a URL, is refused, naming it. Its rules are
+  a shared set of cases, for LibreDevOpsHelpers to check alike.
 - The library's `core.json_text` (read, repair, check, expand), `core.field_paths`,
   `core.json_merge`, `core.yaml_reader`, a YAML 1.2 reader on the standard library alone,
-  and `core.yaml_check`.
+  `core.yaml_check`, and `core.json_schema`, a JSON Schema checker on it too.
 
 ### Changed
 

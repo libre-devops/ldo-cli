@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from fakes.shared_cases import cases, ids
-from libre_devops_helpers.core import yaml_check
+from libre_devops_helpers.core import json_schema, yaml_check
 
 CHECK = cases("yaml-check")
 
@@ -111,3 +111,12 @@ def test_a_note_is_sorted_into_place_with_the_reader_s_own():
 
 def test_a_tagged_or_quoted_value_is_what_it_says_everywhere():
     assert yaml_check.check("a: !!str yes\nb: 'on'\nc: \"2026-09-24\"\nd: !!float 010\n") == []
+
+
+def test_a_schema_checks_each_document_and_its_notes_take_their_places():
+    schema = json_schema.Schema({"required": ["name"]}, "rule.schema.json")
+    notes = yaml_check.check("name: on\n---\nkind: x\n", schema)
+    assert [(note.line, note.column, note.rule) for note in notes] == [
+        (1, 7, "boolean-word"),
+        (3, 1, "schema-required"),
+    ]
