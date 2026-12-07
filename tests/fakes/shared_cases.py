@@ -10,6 +10,7 @@ here first, then copy the folder there. Each file's ``about`` says what its case
 - ``paths.json``: ``core.field_paths`` and Get-LdoJsonValue
 - ``yaml-write.json``: ``core.yaml_text`` and ConvertTo-LdoYaml
 - ``yaml-read.json``: ``core.yaml_reader`` and LibreDevOpsHelpers' YAML reader
+- ``yaml-check.json``: ``core.yaml_check`` and Test-LdoYaml
 """
 
 import json

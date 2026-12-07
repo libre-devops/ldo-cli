@@ -28,8 +28,15 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   `ldo json get`, and a folder gives a table of every `.yaml` and `.yml` file. A custom tag
   (`!Ref`, `!reference`) is refused with its line and column, rather than guessed at. Its
   rules are a shared set of cases, for LibreDevOpsHelpers to read alike.
+- `ldo yaml check` lists what stops YAML files being read, and where readers disagree on
+  what they hold, with each place's line and column, and exits 3 so a build can gate on it.
+  It names what Terraform's `yamldecode` does, since it reads YAML neither as 1.2 nor as 1.1
+  does: `yes`, `no`, `on`, `off`, `y` and `n` are booleans to it (keys too, so the keys `on`
+  and `yes` are one key), a date is rewritten as `2026-09-24T00:00:00Z`, and `.nan` is
+  refused. It flags numbers YAML 1.1 reads differently (`010` is 8 there) too.
 - The library's `core.json_text` (read, repair, check, expand), `core.field_paths`,
-  `core.json_merge` and `core.yaml_reader`, a YAML 1.2 reader on the standard library alone.
+  `core.json_merge`, `core.yaml_reader`, a YAML 1.2 reader on the standard library alone,
+  and `core.yaml_check`.
 
 ### Changed
 

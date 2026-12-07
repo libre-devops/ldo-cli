@@ -5,8 +5,8 @@
 `ldo json` works with JSON from anywhere: `az rest`, curl, a file, or a folder of them: it
 shows, gets values out of, checks and merges it. Each command reads one document, or several
 one after another (JSON Lines, or pretty-printed
-documents written back to back, as jq reads them). `ldo yaml` shows YAML and gets values out
-of it the same way ([YAML](#yaml), below). Nothing here touches the network.
+documents written back to back, as jq reads them). `ldo yaml` shows YAML, gets values out of
+it and checks it the same way ([YAML](#yaml), below). Nothing here touches the network.
 
 ```bash
 az rest --url "https://graph.microsoft.com/v1.0/me" | ldo json show
@@ -30,9 +30,9 @@ ldo json merge base.json prod.json --changes            # what each file changed
 have a colour, and brackets take the banner's rainbow by how deeply they nest. Piped on, it is
 plain JSON. `--yaml` writes YAML instead, quoting any string a YAML reader could take for
 something else (`yes`, `no`, `null`, `010`, `1.0`, `12:30`, `2026-09-24`, `@odata.context`),
-so YAML 1.1 readers (PyYAML, so yamllint and Ansible) and YAML 1.2 readers (yq, Terraform)
-read back exactly what the JSON held, and writing multi-line strings as blocks that keep
-their ending exactly.
+so YAML 1.1 readers (PyYAML, so yamllint and Ansible), YAML 1.2 readers (yq) and Terraform's
+`yamldecode` read back exactly what the JSON held, and writing multi-line strings as blocks
+that keep their ending exactly.
 
 ## Repairing
 
@@ -136,8 +136,8 @@ and `file`, `from` and `to` being the values themselves (null where there was no
 
 ## YAML
 
-`ldo yaml show` and `ldo yaml get` do for YAML what `json show` and `json get` do for JSON,
-with the same paths, the same table, and the same `-o json` (`file`, `path` and `value`). A
+`ldo yaml show`, `ldo yaml get` and `ldo yaml check` do for YAML what `json show`, `json get`
+and `json check` do for JSON, with the same paths, the same tables, and the same `-o json`. A
 folder stands for every `.yaml` and `.yml` file under it, and a file can hold several
 documents, each started with `---`.
 
@@ -146,6 +146,7 @@ ldo yaml show pipeline.yml                          # as a reader gets it: ancho
 ldo yaml show deploy.yaml --json | jq .spec         # as JSON
 ldo yaml get deploy.yaml spec.template.spec.containers[].image
 ldo yaml get .github/workflows on                   # each workflow's triggers: a table
+ldo yaml check custom-detections/ --strict          # what Terraform would read differently
 ```
 
 `show` writes what a YAML reader gets from the file: anchors and merges filled in, each value
@@ -155,20 +156,25 @@ under either; `--json` writes JSON instead, and `--compact` puts each document o
 
 ### What it reads
 
-YAML is read as YAML 1.2 reads it, with its core schema, as yq and Terraform's `yamldecode`
-read it. YAML 1.1, which PyYAML (so yamllint and Ansible) still reads, types more:
+YAML is read as YAML 1.2 reads it, with its core schema, as yq reads it. YAML 1.1, which
+PyYAML (so yamllint and Ansible) still reads, types more, and Terraform's `yamldecode` is a mix
+of the two:
 
-| Written | Here (YAML 1.2) | YAML 1.1 |
-| --- | --- | --- |
-| `true`, `True`, `TRUE`, `false`, `False`, `FALSE` | a boolean | a boolean |
-| `yes`, `no`, `on`, `off` | text | a boolean |
-| `null`, `Null`, `NULL`, `~`, or nothing | null | null |
-| `010` | 10 | 8 (octal) |
-| `0o17`, `0x1f` | 15, 31 | text, 31 |
-| `1_000` | text | 1000 |
-| `12:30` | text | 750 (minutes, in base 60) |
-| `2026-09-24` | text | a date |
-| `.inf`, `-.inf`, `.nan` | infinity, NaN | the same |
+| Written | Here (YAML 1.2) | YAML 1.1 | Terraform |
+| --- | --- | --- | --- |
+| `true`, `True`, `TRUE`, `false`, `False`, `FALSE` | a boolean | a boolean | a boolean |
+| `yes`, `no`, `on`, `off` | text | a boolean | a boolean |
+| `y`, `n` | text | a boolean (but text to PyYAML) | a boolean |
+| `null`, `Null`, `NULL`, `~`, or nothing | null | null | null |
+| `010` | 10 | 8 (octal) | 10 |
+| `0o17`, `0x1f` | 15, 31 | text, 31 | 15, 31 |
+| `1_000` | text | 1000 (yq too) | text |
+| `12:30` | text | 750 (minutes, in base 60) | text |
+| `2026-09-24` | text | a date | the text `2026-09-24T00:00:00Z` |
+| `.inf`, `-.inf`, `.nan` | infinity, NaN | the same | infinity, which a plan cannot hold; `.nan` is refused |
+
+Terraform reads a key the same way, so the keys `on` and `yes` are both `"true"` to it, and
+one replaces the other without a word. `check` (below) finds each of these.
 
 - An anchor (`&defaults`) and its aliases (`*defaults`) are the same value, and a `<<` key
   merges a map, or a list of maps, into the map it is in: keys the map sets itself win, then
@@ -198,3 +204,25 @@ Each is an error naming its line and column:
 JSON has no infinity or NaN, so `show --json`, and `get` but for one such value on its own
 (which it writes as YAML does, `.inf`), refuse a value of `.inf` or `.nan`, saying where it
 is.
+
+### Checking YAML
+
+`check` takes files, folders (every `.yaml` and `.yml` file under each) or `-`, and lists each
+problem with its line and column, as `json check` does. It exits 3 on an error, or with
+`--strict` on a warning, so a pipeline can stop a file Terraform would read differently from
+what its author meant before it is planned.
+
+| Rule | Severity | What it finds |
+| --- | --- | --- |
+| what is refused, above (`not-yaml`, `tag`, `tab-indent`, `complex-key` ...) | error | YAML that cannot be read: the first such place in a file, as reading stops there |
+| `empty` | error | a file with no document |
+| `boolean-word` | warning | `yes`, `no`, `on`, `off`, `y` or `n`, unquoted, as a value or a key: text here, a boolean to Terraform and YAML 1.1 |
+| `date` | warning | a date or time, unquoted, as a value or a key: Terraform rewrites it as RFC 3339 text (with no fraction of a second), and YAML 1.1 makes a date of it |
+| `number-form` | warning | a number YAML 1.1 reads differently: `010`, `08`, `0o17`, `1e3`, `12:30`, `1_000`, `0b101` |
+| `non-finite` | warning | `.inf` (a Terraform plan cannot hold it) and `.nan` (Terraform refuses it) |
+| `duplicate-key` | warning | a key given twice in one map: Terraform keeps the last, without a word |
+| `yaml-version` | warning | a `%YAML` directive for a version other than 1.2 |
+
+Each message says what each reader makes of the value, and how to write it so they all agree:
+quoting a value keeps it text everywhere. `-o json` writes `file`, `line`, `column`,
+`severity`, `rule` and `message`.

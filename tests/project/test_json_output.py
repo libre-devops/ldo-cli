@@ -79,6 +79,7 @@ COMMANDS: dict[str, list[str]] = {
     "json get": ["json", "get", "{messy}", "a", "--repair"],
     "json merge": ["json", "merge", "{messy}", "{overlay}", "--repair", "--changes"],
     "yaml get": ["yaml", "get", "{pipeline}", "jobs[].name"],
+    "yaml check": ["yaml", "check", "{surprises}"],
     "jira issue": ["jira", "issue", "OPS-1"],
     "jira issues": ["jira", "issues", "--project", "OPS"],
     "jira projects": ["jira", "projects"],
@@ -217,6 +218,7 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "messy": _messy(folder / "messy.json"),
         "overlay": _overlay(folder / "overlay.json"),
         "pipeline": _pipeline(folder / "pipeline.yml"),
+        "surprises": _surprises(folder / "surprises.yaml"),
         "workflows": tiers,
         "out": folder / "exported",
         "analyzer": write_windows_zip(folder),
@@ -241,6 +243,12 @@ def _pipeline(path: Path) -> Path:
         "base: &base {image: alpine}\njobs:\n  - name: build\n    <<: *base\n  - name: test\n",
         encoding="utf-8",
     )
+    return path
+
+
+def _surprises(path: Path) -> Path:
+    """YAML Terraform reads differently (a warning), and then is not YAML (an error)."""
+    path.write_text("status: on\nquery: [unclosed\n", encoding="utf-8")
     return path
 
 

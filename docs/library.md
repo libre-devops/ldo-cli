@@ -85,7 +85,9 @@ for match in field_paths.resolve(parsed.documents[0], field_paths.parse("alert.m
 `core.yaml_reader.parse(text)` reads YAML as YAML 1.2 reads it, into the same plain values
 (anchors and `<<` merges filled in), with a `Note` for each key given twice; what it cannot or
 will not read, such as a custom tag, raises `NotYamlError`, an `InputError` with `line`,
-`column` and `rule`. `core.yaml_text.dumps(value)` writes YAML back.
+`column` and `rule`. `core.yaml_text.dumps(value)` writes YAML back. `core.yaml_check.check(text)`
+gives a `Note` for each problem, as `json_text.check` does: what the reader refuses, and where
+Terraform's `yamldecode` or YAML 1.1 reads a value differently.
 
 `core.json_merge.merge(documents)` lays each document over the ones before it, deeply or
 (`patch=True`) as RFC 7396 says, with `lists=Lists.parse("by-key=name")` and `strict=True` as

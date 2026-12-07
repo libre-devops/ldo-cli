@@ -12,12 +12,13 @@ It reads what people write for configuration and pipelines:
 What it gives is what JSON holds, so the json tools work on it: maps with text keys,
 lists, strings, whole numbers, floats, booleans and null.
 
-Values are typed by YAML 1.2's core schema, as yq, Go and Terraform read them. ``true``,
+Values are typed by YAML 1.2's core schema, as yq reads them. ``true``,
 ``false``, ``null`` and ``~`` are what they say, in lower, title or upper case. Whole numbers
 are written ``12``, ``0o14`` or ``0xC``, and floats ``1.5``, ``1e3``, ``.inf`` or ``.nan``.
 Everything else is a string. So ``yes``, ``on``, ``12:30`` and ``2026-09-24`` stay
 strings, where YAML 1.1 (PyYAML, Ansible) makes a boolean, a number and a date of them, and
-``010`` is ten, where 1.1 makes it eight.
+``010`` is ten, where 1.1 makes it eight. Terraform's ``yamldecode`` agrees with neither:
+it reads ``yes`` and ``on`` as YAML 1.1 does, and rewrites dates (``core.yaml_check``).
 
 A key is its text as written, so ``1: a`` and ``0x10: b`` have the keys ``"1"`` and
 ``"0x10"``. A key given twice is warned of, and the last value is kept.
@@ -38,6 +39,8 @@ Public API::
     for note in parsed.notes:
         print(note.line, note.column, note.message)
 
+    found = yaml_reader.scan(text)  # for checking: never raises, and keeps plain values
+
 The cases it must meet, with LibreDevOpsHelpers' reader, are ``tests/fakes/shared/yaml-read.json``.
 """
 
@@ -46,7 +49,7 @@ from __future__ import annotations
 import bisect
 import math
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from libre_devops_helpers.core.errors import InputError
@@ -165,16 +168,46 @@ class NotYamlError(InputError):
     ``rule`` is ``not-yaml`` for text that is not YAML, or names what was refused:
     ``tab-indent``, ``unclosed-quote``, ``control-character``, ``directive``, ``tag``,
     ``tag-value``, ``complex-key``, ``unknown-alias``, ``recursive-alias``,
-    ``alias-limit``, ``too-deep``, ``merge`` or ``number``.
+    ``alias-limit``, ``too-deep``, ``merge`` or ``number``. ``detail`` is the message
+    without its line and column: what was found, and why.
     """
 
     def __init__(
-        self, message: str, *, line: int, column: int, rule: str, hint: str | None = None
+        self,
+        message: str,
+        *,
+        line: int,
+        column: int,
+        rule: str,
+        hint: str | None = None,
+        detail: str = "",
     ) -> None:
         super().__init__(message, hint=hint)
         self.line = line
         self.column = column
         self.rule = rule
+        self.detail = detail or message
+
+
+@dataclass(frozen=True)
+class Plain:
+    """A plain (unquoted) key or value with no tag, as written, and where it starts: what
+    readers other than this one may type differently."""
+
+    text: str
+    line: int
+    column: int
+    key: bool
+
+
+@dataclass(frozen=True)
+class Scan:
+    """What reading a stream found, up to its first error: the warnings, every plain key
+    and value with no tag, in order, and the error, if there was one."""
+
+    notes: list[Note] = field(default_factory=list)
+    plains: list[Plain] = field(default_factory=list)
+    error: InputError | None = None
 
 
 def parse(text: str) -> Parsed:
@@ -184,14 +217,40 @@ def parse(text: str) -> Parsed:
     A byte order mark is dropped, and a line may end CR LF or CR. Raises ``NotYamlError``
     saying where the text cannot be read, and an ``InputError`` when it holds no document.
     """
-    text = text.removeprefix(BOM).replace("\r\n", "\n").replace("\r", "\n")
-    if not text.strip(" \t\n"):
-        raise InputError("the input is empty")
+    text = _normalised(text)
     reader = _Reader(text)
     documents = reader.read()
     if not documents:
-        raise InputError("the input holds no document, only comments")
+        raise _no_document()
     return Parsed(documents, reader.notes)
+
+
+def scan(text: str) -> Scan:
+    """Read ``text`` as ``parse`` does, for checking it: never raising for what is wrong
+    with it, but giving the error (a ``NotYamlError``, or an ``InputError`` for no
+    document) with all found before it, and keeping every plain key and value."""
+    plains: dict[int, tuple[str, bool]] = {}
+    try:
+        reader = _Reader(_normalised(text), plains=plains)
+    except InputError as exc:  # empty, or a control character, found before reading
+        return Scan(error=exc)
+    error: InputError | None = None
+    try:
+        if not reader.read():
+            error = _no_document()
+    except NotYamlError as exc:
+        error = exc
+    found = [Plain(text, *reader.place(at), key) for at, (text, key) in sorted(plains.items())]
+    return Scan(reader.notes, found, error)
+
+
+def _normalised(text: str) -> str:
+    """``text`` with no byte order mark, and every line ending a line feed."""
+    return text.removeprefix(BOM).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _no_document() -> InputError:
+    return InputError("the input holds no document, only comments")
 
 
 def core_value(text: str) -> Any:
@@ -338,6 +397,7 @@ class _Flow:
     json_like: bool = False
     why: str = ""
     explicit: bool = False
+    at: int = 0  # where a scalar starts
 
 
 class _Entries:
@@ -383,10 +443,14 @@ class _Reader:
     its lines below its first must be indented more than that.
     """
 
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, *, plains: dict[int, tuple[str, bool]] | None = None) -> None:
+        if not text.strip(" \t\n"):
+            raise InputError("the input is empty")
         self.text = text
         self.pos = 0
         self.notes: list[Note] = []
+        # Each plain key and value with no tag, by where it starts, when checking (scan).
+        self._plains = plains
         self._starts = [0, *(found.end() for found in re.finditer("\n", text))]
         self._anchors: dict[str, Any] = {}
         self._open: set[str] = set()  # anchors whose node is still being read
@@ -581,6 +645,7 @@ class _Reader:
         else:
             end = self._end_of(_PLAIN_BLOCK, self.pos)
             key, plain = self.text[self.pos : end].rstrip(" \t"), True
+            self._seen(key, self.pos, key=True)
             self.pos = end
         self._skip_spaces()
         self.pos += 1  # the colon
@@ -619,6 +684,7 @@ class _Reader:
             key, plain = self._block_scalar(indent).text, False
         else:
             key, plain = self._plain(indent, flow=False), True
+            self._seen(key, start, key=True)
         self._line_done("an explicit key", start)
         return key, plain
 
@@ -818,6 +884,7 @@ class _Reader:
                 "number", f"a number of more than {_MAX_DIGITS} digits", at=scalar.at
             ) from None
         if props is None or not tag:
+            self._seen(scalar.text, scalar.at, key=False)
             return value
         # An empty value has no place of its own, so an error about one points at its tag.
         given, at = (repr(scalar.text), scalar.at) if scalar.text else ("nothing", props.at)
@@ -842,7 +909,7 @@ class _Reader:
 
     def duplicate(self, key: str, first: int, at: int) -> None:
         """Warn of ``key`` given again at ``at``, first given at ``first``."""
-        line, column = self._place(first)
+        line, column = self.place(first)
         self._note(
             at,
             "warning",
@@ -1160,6 +1227,8 @@ class _Reader:
     def _flow_key(self, node: _Flow, at: int) -> str:
         if node.key is None:
             raise self._fail("complex-key", node.why, at=at, why=_KEY_WHY)
+        if node.plain:
+            self._seen(node.key, node.at, key=True)  # in place of the value it was read as
         return node.key
 
     def _flow_value(self, start: int, close: str) -> Any:
@@ -1200,7 +1269,7 @@ class _Reader:
             scalar = _Scalar(self._plain(-1, flow=True), True, at)
         key = scalar.text if props is None else None
         value = self._finish(props, scalar)
-        return _Flow(value, key, scalar.plain, quoted, "an anchor or tag on a key")
+        return _Flow(value, key, scalar.plain, quoted, "an anchor or tag on a key", at=scalar.at)
 
     # Where reading is --------------------------------------------------------------------
 
@@ -1222,7 +1291,13 @@ class _Reader:
         offset = self.pos if at is None else at
         return offset - self._starts[bisect.bisect_right(self._starts, offset) - 1]
 
-    def _place(self, at: int) -> tuple[int, int]:
+    def _seen(self, text: str, at: int, *, key: bool) -> None:
+        """Keep a plain key or value, when checking. A flow key is read as a value first,
+        and keeping it again as a key at the same place replaces that."""
+        if self._plains is not None and text:
+            self._plains[at] = (text, key)
+
+    def place(self, at: int) -> tuple[int, int]:
         """``at`` as a line and column, from 1."""
         line = bisect.bisect_right(self._starts, at)
         return line, at - self._starts[line - 1] + 1
@@ -1305,7 +1380,7 @@ class _Reader:
         return name
 
     def _note(self, at: int, severity: str, rule: str, message: str) -> None:
-        line, column = self._place(at)
+        line, column = self.place(at)
         self.notes.append(Note(line, column, severity, rule, message))
 
     def _fail(
@@ -1318,6 +1393,7 @@ class _Reader:
         hint: str | None = None,
     ) -> NotYamlError:
         """The error for ``what``, at ``at`` (or where reading has reached)."""
-        line, column = self._place(self.pos if at is None else at)
+        line, column = self.place(self.pos if at is None else at)
         message = f"{what} at line {line}, column {column}" + (f": {why}" if why else "")
-        return NotYamlError(message, line=line, column=column, rule=rule, hint=hint)
+        detail = what + (f": {why}" if why else "")
+        return NotYamlError(message, line=line, column=column, rule=rule, hint=hint, detail=detail)

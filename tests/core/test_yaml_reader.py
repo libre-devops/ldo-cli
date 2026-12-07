@@ -260,3 +260,61 @@ def test_what_the_writer_writes_the_reader_reads_back():
         "nested": [{"a": [], "b": {}}, [[None, True]]],
     }
     assert _read(yaml_text.dumps(data)) == data
+
+
+# Scanning, for checking ---------------------------------------------------------------------
+
+
+def _plains(text):
+    return [
+        (plain.text, plain.line, plain.column, plain.key) for plain in yaml_reader.scan(text).plains
+    ]
+
+
+def test_scan_keeps_each_plain_key_and_value_once_in_order():
+    text = "on: [n, {y: 2026-09-24}]\n? off\n: &a 12:30\nq: 'yes'\nt: !!str no\nu: |\n  yes\nv:\n"
+    assert _plains(text) == [
+        ("on", 1, 1, True),
+        ("n", 1, 6, False),
+        ("y", 1, 10, True),  # a flow key, read as a value first
+        ("2026-09-24", 1, 13, False),
+        ("off", 2, 3, True),
+        ("12:30", 3, 6, False),  # an anchor is no tag
+        ("q", 4, 1, True),
+        ("t", 5, 1, True),
+        ("u", 6, 1, True),
+        ("v", 8, 1, True),
+    ]
+
+
+def test_scan_gives_the_error_and_what_came_before_it():
+    found = yaml_reader.scan("a: 1\na: on\nb: !Ref x\nc: yes\n")
+    assert [note.rule for note in found.notes] == ["duplicate-key"]
+    assert [plain.text for plain in found.plains] == ["a", "1", "a", "on", "b"]
+    assert isinstance(found.error, yaml_reader.NotYamlError)
+    assert (found.error.rule, found.error.line, found.error.column) == ("tag", 3, 4)
+    assert found.error.detail == "the tag !Ref: YAML 1.2's core schema has no such type"
+    assert str(found.error) == f"the tag !Ref at line 3, column 4: {found.error.detail[14:]}"
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("", "the input is empty"),
+        ("# only this\n", "the input holds no document, only comments"),
+        (
+            "a: \x07\n",
+            "not YAML: a control character (U+0007) at line 1, column 4: "
+            "YAML allows none in a file",
+        ),
+    ],
+)
+def test_scan_gives_an_input_with_no_document_or_a_control_character_as_its_error(text, message):
+    found = yaml_reader.scan(text)
+    assert (found.notes, found.plains, str(found.error)) == ([], [], message)
+
+
+def test_scan_reads_what_parse_reads():
+    text = "a: 1\n---\n- [x, y]\n"
+    assert yaml_reader.scan(text).error is None
+    assert yaml_reader.parse(text).documents == [{"a": 1}, [["x", "y"]]]

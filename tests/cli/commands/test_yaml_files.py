@@ -195,3 +195,44 @@ def test_a_table_writes_infinity_as_yaml_but_json_refuses_it():
 def test_a_path_that_cannot_be_read_says_where():
     result = runner.invoke(app, ["yaml", "get", "-", "a["], input="a: 1\n")
     assert str(_error(result)) == "cannot read the field path 'a[' at character 2"
+
+
+# check -----------------------------------------------------------------------------------
+
+
+def test_check_lists_each_problem_with_its_place_and_exits_3_on_an_error(tmp_path):
+    _write(tmp_path, "rules/legacy.yaml", "status: on\nreview_by: 2027-01-31\n")
+    _write(tmp_path, "rules/broken.yml", "display_name: [unclosed\n")
+    _write(tmp_path, "rules/clean.yaml", "status: enabled\n")
+    result = runner.invoke(app, ["yaml", "check", str(tmp_path / "rules"), "-o", "json"])
+    assert result.exit_code == 3, result.output
+    rows = json.loads(result.stdout)
+    assert [(Path(row["file"]).name, row["line"], row["rule"]) for row in rows] == [
+        ("broken.yml", 1, "not-yaml"),
+        ("legacy.yaml", 1, "boolean-word"),
+        ("legacy.yaml", 2, "date"),
+    ]
+    assert rows[0] == {
+        "file": str(tmp_path / "rules" / "broken.yml"),
+        "line": 1,
+        "column": 15,
+        "severity": "error",
+        "rule": "not-yaml",
+        "message": "not YAML: the [ never closed by ]",
+    }
+    assert "2027-01-31T00:00:00Z" in rows[2]["message"]
+    assert "3 file(s): 1 error(s), 2 warning(s)" in result.stderr
+
+
+def test_check_passes_warnings_unless_strict():
+    lenient = runner.invoke(app, ["yaml", "check", "-"], input="on: push\n")
+    assert lenient.exit_code == 0, lenient.output
+    assert "boolean-word" in lenient.stdout
+    strict = runner.invoke(app, ["yaml", "check", "-", "--strict"], input="on: push\n")
+    assert strict.exit_code == 3
+
+
+def test_check_of_clean_yaml_says_so():
+    result = runner.invoke(app, ["yaml", "check", "-"], input="a: 'yes'\nb: [1, 2]\n")
+    assert result.exit_code == 0, result.output
+    assert "1 file(s): 0 error(s), 0 warning(s)" in result.stderr

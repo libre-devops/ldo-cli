@@ -1845,6 +1845,16 @@
       "severity": "string"
     }
   ],
+  "yaml check": [
+    {
+      "column": "number",
+      "file": "string",
+      "line": "number",
+      "message": "string",
+      "rule": "string",
+      "severity": "string"
+    }
+  ],
   "yaml get": [
     {
       "file": "string",

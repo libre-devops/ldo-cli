@@ -1,10 +1,11 @@
-"""The yaml commands: show YAML tidy or as JSON, and get values out of it.
+"""The yaml commands: show YAML tidy or as JSON, get values out of it, and check it.
 
 For YAML from anywhere: a pipeline, a Kubernetes manifest, a config file, a folder of them.
 It is read as YAML 1.2 reads it (core.yaml_reader), so yes, on, 12:30 and 2026-09-24 stay
-text, as they do for yq and Terraform; anchors and merges are filled in; and a custom tag,
-such as GitLab's !reference, is refused rather than guessed at. Paths are
-core.field_paths', as the json commands' are.
+text, as they do for yq; anchors and merges are filled in; and a custom tag, such as
+GitLab's !reference, is refused rather than guessed at. Paths are core.field_paths', as the
+json commands' are. check (core.yaml_check) says where other readers, Terraform's
+yamldecode above all, read it differently.
 """
 
 from pathlib import Path
@@ -13,15 +14,16 @@ from typing import Annotated, Any
 import typer
 
 from libre_devops_helpers.cli import documents, render
-from libre_devops_helpers.cli.options import SortOption, UniqueOption
+from libre_devops_helpers.cli.exits import ATTENTION
+from libre_devops_helpers.cli.options import OutputOption, SortOption, UniqueOption
 from libre_devops_helpers.cli.render import Output
-from libre_devops_helpers.core import brand, field_paths, yaml_reader
+from libre_devops_helpers.core import brand, field_paths, yaml_check, yaml_reader
 from libre_devops_helpers.core.errors import InputError
 
 yaml_app = typer.Typer(
     rich_markup_mode="markdown",
     name="yaml",
-    help="YAML from anywhere: show it tidy or as JSON, and get values out of it.",
+    help="YAML from anywhere: show it tidy or as JSON, get values out of it, and check it.",
     no_args_is_help=True,
 )
 
@@ -30,7 +32,7 @@ SUFFIXES = (".yaml", ".yml")
 
 
 def register(app: typer.Typer) -> None:
-    """Add the ``yaml`` group to ``app``: ``show`` and ``get``."""
+    """Add the ``yaml`` group to ``app``: ``show``, ``get`` and ``check``."""
     app.add_typer(yaml_app)
 
 
@@ -133,6 +135,42 @@ def get(
         documents.get_table(files, steps, _load_file, output or Output.TABLE)
         return
     documents.print_values(documents.matches(_load(source, _read(source)), steps), source)
+
+
+@yaml_app.command("check")
+def check(
+    files: Annotated[
+        list[Path],
+        typer.Argument(
+            help="YAML files, folders (every .yaml and .yml file under each), or - for stdin.",
+            show_default=False,
+        ),
+    ],
+    strict: Annotated[bool, typer.Option("--strict", help="Warnings fail the check too.")] = False,
+    sort: SortOption = None,
+    unique: UniqueOption = None,
+    output: OutputOption = Output.TABLE,
+) -> None:
+    """Check YAML for what stops it being read, and for what its readers read differently.
+
+    Errors: what is not YAML, or is refused (a custom tag such as !Ref, a tab in the
+    indentation, a key that is not text), with its line and column. A file has one at
+    most: reading stops there.
+
+    Warnings, each naming what the readers make of it. Terraform's yamldecode reads yes,
+    no, on, off, y and n as booleans (keys too, so on and yes are one key), rewrites the
+    date 2026-09-24 as 2026-09-24T00:00:00Z, and refuses .nan. YAML 1.1 (PyYAML, Ansible)
+    reads 010 as 8 and 12:30 as 750. A key given twice is kept once. Quoting a value keeps
+    it text everywhere.
+
+    Exits 3 on an error, or with --strict a warning, so a build step can gate on it, e.g.
+    ldo yaml check custom-detections/ --strict.
+    """
+    paths = documents.files_under(files, SUFFIXES)
+    found = [(path, note) for path in paths for note in yaml_check.check(_read(path))]
+    errors, warnings = documents.check_table(found, len(paths), output)
+    if errors or (strict and warnings):
+        raise typer.Exit(ATTENTION)
 
 
 def _read(source: Path) -> str:

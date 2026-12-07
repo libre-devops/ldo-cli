@@ -33,7 +33,6 @@ def register(app: typer.Typer) -> None:
     app.add_typer(json_app)
 
 
-_SEVERITY_COLOURS = {"error": "red", "warning": "yellow"}
 _CHANGE_COLOURS = {"added": "green", "changed": "yellow", "removed": "red"}
 
 RepairOption = Annotated[
@@ -186,25 +185,7 @@ def check_command(
     """
     paths = _json_files(files)
     found = [(path, note) for path in paths for note in json_text.check(_read(path))]
-    render.emit(
-        output,
-        ["FILE", "LINE", "COLUMN", "SEVERITY", "RULE", "MESSAGE"],
-        [
-            [
-                _label(path),
-                str(note.line),
-                str(note.column),
-                (note.severity, _SEVERITY_COLOURS.get(note.severity)),
-                note.rule,
-                note.message,
-            ]
-            for path, note in found
-        ],
-        [{"file": _label(path), **_record(note)} for path, note in found],
-    )
-    errors = sum(1 for _path, note in found if note.severity == "error")
-    warnings = len(found) - errors
-    render.note(f"{len(paths)} file(s): {errors} error(s), {warnings} warning(s)")
+    errors, warnings = documents.check_table(found, len(paths), output)
     fixable = sum(1 for _path, note in found if note.rule in json_text.REPAIRABLE)
     if fixable:
         render.note(f"{brand.command('json show --repair')} fixes {fixable} of the errors")
@@ -434,13 +415,3 @@ def _show_changes(changes: list[json_merge.Change], labels: list[str], output: O
     )
     counts = {kind: sum(1 for change in changes if change.kind == kind) for kind in _CHANGE_COLOURS}
     render.note(", ".join(f"{count} {kind}" for kind, count in counts.items()))
-
-
-def _record(note: json_text.Note) -> dict[str, Any]:
-    return {
-        "line": note.line,
-        "column": note.column,
-        "severity": note.severity,
-        "rule": note.rule,
-        "message": note.message,
-    }

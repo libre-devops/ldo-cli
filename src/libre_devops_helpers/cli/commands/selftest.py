@@ -82,6 +82,7 @@ CASES = (
     Case(("yaml", "show"), stdin=_YAML_SAMPLE),
     Case(("yaml", "show", "--json"), stdin=_YAML_SAMPLE),
     Case(("yaml", "get", "-", "jobs[].name"), stdin=_YAML_SAMPLE),
+    Case(("yaml", "check", "-"), stdin=_YAML_SAMPLE),
     Case(("entra", "token", "graph")),
     Case(("entra", "token", "mde")),
     Case(("entra", "token", "arm")),

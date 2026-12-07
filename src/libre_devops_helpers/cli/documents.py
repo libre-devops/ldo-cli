@@ -1,5 +1,6 @@
 """What the json and yaml commands share: reading a file or stdin, finding files under a
-folder, writing documents as JSON or YAML, and getting values out of them by path.
+folder, writing documents as JSON or YAML, getting values out of them by path, and listing
+what a check found.
 
 Each command reads its own format (core.json_text, core.yaml_reader) into the same plain
 values, so everything after the reading is here, and both behave alike.
@@ -20,6 +21,9 @@ from libre_devops_helpers.cli.render import Output
 from libre_devops_helpers.core import brand, field_paths, yaml_text
 from libre_devops_helpers.core import colour as core_colour
 from libre_devops_helpers.core.errors import InputError, NotFoundError
+from libre_devops_helpers.core.json_text import Note
+
+_SEVERITY_COLOURS = {"error": "red", "warning": "yellow"}
 
 # JSON has no infinity or NaN, so a YAML value holding one cannot be written as JSON.
 NON_FINITE_HINT = f"YAML can hold it: {brand.command('yaml show')} writes it as YAML"
@@ -222,3 +226,42 @@ def get_table(
     )
     if without:
         render.note(f"nothing at {where} in {len(without)} file(s): {', '.join(without)}")
+
+
+# Checking -----------------------------------------------------------------------------------
+
+
+def check_table(found: list[tuple[Path, Note]], files: int, output: Output) -> tuple[int, int]:
+    """Write what a check found in ``files`` files: each note as a row of FILE, LINE,
+    COLUMN, SEVERITY, RULE and MESSAGE, and the count on stderr. Gives the errors and the
+    warnings."""
+    render.emit(
+        output,
+        ["FILE", "LINE", "COLUMN", "SEVERITY", "RULE", "MESSAGE"],
+        [
+            [
+                label(path),
+                str(note.line),
+                str(note.column),
+                (note.severity, _SEVERITY_COLOURS.get(note.severity)),
+                note.rule,
+                note.message,
+            ]
+            for path, note in found
+        ],
+        [{"file": label(path), **_note_record(note)} for path, note in found],
+    )
+    errors = sum(1 for _path, note in found if note.severity == "error")
+    warnings = len(found) - errors
+    render.note(f"{files} file(s): {errors} error(s), {warnings} warning(s)")
+    return errors, warnings
+
+
+def _note_record(note: Note) -> dict[str, Any]:
+    return {
+        "line": note.line,
+        "column": note.column,
+        "severity": note.severity,
+        "rule": note.rule,
+        "message": note.message,
+    }
