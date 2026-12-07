@@ -301,7 +301,7 @@ class _Checker:
         if node is True:
             return []
         if node is False:
-            return [_problem(path, "schema-not-allowed", "not allowed here", key=True)]
+            return [_not_allowed(path)]
         marker = (id(node), path)
         if marker in self._active:
             return []
@@ -476,6 +476,8 @@ class _Checker:
             for n, names in enumerate(types)
             if names is None or any(_admits(name, value) for name in names)
         ]
+        if not fitting and not any(types):  # every form is false: nothing is allowed
+            return [_not_allowed(path)]
         if not fitting:
             names: list[str] = []
             for each in types:
@@ -506,6 +508,10 @@ class _Checker:
 # Problems ----------------------------------------------------------------------------------
 
 
+def _not_allowed(path: _Path) -> Problem:
+    return _problem(path, "schema-not-allowed", "not allowed here", key=True)
+
+
 def _problem(
     path: _Path,
     rule: str,
@@ -532,6 +538,8 @@ def _wrong_type(node: dict[str, Any], names: list[str], value: Any, path: _Path)
 
 def _not_one_of(node: dict[str, Any], value: Any, path: _Path) -> Problem:
     choices = node["enum"]
+    if not choices:
+        return _not_allowed(path)
     if len(choices) == 1:
         message = f"should be {_shown(choices[0])}, but is {_what(value)}"
     else:

@@ -1269,12 +1269,41 @@
       }
     },
     {
+      "name": "merge-from-keys-named-keys-values-and-count",
+      "text": "base: &b {Keys: 1, Values: 2, Count: 3}\njob:\n  <<: *b\n  name: x\n",
+      "documents": [
+        {
+          "base": {
+            "Keys": 1,
+            "Values": 2,
+            "Count": 3
+          },
+          "job": {
+            "Keys": 1,
+            "Values": 2,
+            "Count": 3,
+            "name": "x"
+          }
+        }
+      ],
+      "notes": []
+    },
+    {
       "name": "alias-bomb",
       "text": "a: &a [x,x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e,*e]\n",
       "error": {
         "rule": "alias-limit",
         "line": 6,
         "column": 29
+      }
+    },
+    {
+      "name": "alias-bomb-of-maps-with-a-key-named-values",
+      "text": "a: &a {Values: 0, k: [x,x,x,x,x,x,x,x,x,x]}\nb: &b {Values: 0, k: [*a,*a,*a,*a,*a,*a,*a,*a,*a,*a]}\nc: &c {Values: 0, k: [*b,*b,*b,*b,*b,*b,*b,*b,*b,*b]}\nd: &d {Values: 0, k: [*c,*c,*c,*c,*c,*c,*c,*c,*c,*c]}\ne: &e {Values: 0, k: [*d,*d,*d,*d,*d,*d,*d,*d,*d,*d]}\nf: &f {Values: 0, k: [*e,*e,*e,*e,*e,*e,*e,*e,*e,*e]}\n",
+      "error": {
+        "rule": "alias-limit",
+        "line": 6,
+        "column": 41
       }
     },
     {

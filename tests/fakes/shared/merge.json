@@ -135,6 +135,9 @@
     {"name": "lists-by-key-strict-allows-a-new-item", "mode": "deep", "lists": "by-key=name", "strict": true, "documents": [{"l": []}, {"l": [{"name": "z"}]}], "result": {"l": [{"name": "z"}]}},
     {"name": "lists-a-mode-that-does-not-exist", "mode": "deep", "lists": "sideways", "documents": [{}, {}], "error": "bad-lists"},
     {"name": "lists-by-key-without-a-field", "mode": "deep", "lists": "by-key", "documents": [{}, {}], "error": "bad-lists"},
-    {"name": "lists-by-key-with-an-empty-field", "mode": "deep", "lists": "by-key=", "documents": [{}, {}], "error": "bad-lists"}
+    {"name": "lists-by-key-with-an-empty-field", "mode": "deep", "lists": "by-key=", "documents": [{}, {}], "error": "bad-lists"},
+    {"name": "deep-keys-named-keys-values-and-count", "mode": "deep", "documents": [{"a": {"Keys": 1, "Count": 2}}, {"a": {"Values": 3, "Count": 4}}], "result": {"a": {"Keys": 1, "Count": 4, "Values": 3}}, "changes": [{"path": "a.Values", "change": "added", "from": null, "to": 3, "document": 2}, {"path": "a.Count", "change": "changed", "from": 2, "to": 4, "document": 2}]},
+    {"name": "patch-keys-named-keys-values-and-count", "mode": "patch", "documents": [{"a": {"Keys": 1, "Count": 2}}, {"a": {"Count": null, "Values": {"Keys": null, "x": 1}}}], "result": {"a": {"Keys": 1, "Values": {"x": 1}}}, "changes": [{"path": "a.Count", "change": "removed", "from": 2, "to": null, "document": 2}, {"path": "a.Values", "change": "added", "from": null, "to": {"x": 1}, "document": 2}]},
+    {"name": "lists-unique-maps-with-keys-named-keys-and-count", "mode": "deep", "lists": "unique", "documents": [{"l": [{"Keys": 1, "Count": 2}]}, {"l": [{"Count": 2, "Keys": 1}, {"Keys": 1, "Count": 3}]}], "result": {"l": [{"Keys": 1, "Count": 2}, {"Keys": 1, "Count": 3}]}, "changes": [{"path": "l", "change": "changed", "from": [{"Keys": 1, "Count": 2}], "to": [{"Keys": 1, "Count": 2}, {"Keys": 1, "Count": 3}], "document": 2}]}
   ]
 }

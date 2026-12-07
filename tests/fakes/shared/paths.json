@@ -342,6 +342,32 @@
       "display": "x[]"
     },
     {
+      "name": "each-value-of-keys-named-keys-values-and-count",
+      "document": {
+        "x": {
+          "Keys": 1,
+          "Values": 2,
+          "Count": 3
+        }
+      },
+      "path": "x[]",
+      "matches": [
+        {
+          "path": "x.Keys",
+          "value": 1
+        },
+        {
+          "path": "x.Values",
+          "value": 2
+        },
+        {
+          "path": "x.Count",
+          "value": 3
+        }
+      ],
+      "display": "x[]"
+    },
+    {
       "name": "a-double-quoted-key",
       "document": {
         "display_name": "Certutil download",
@@ -677,6 +703,22 @@
         "kind": "not-found",
         "message": "nothing at alert.sev",
         "hint": "alert is an object with: severity, mitre"
+      }
+    },
+    {
+      "name": "a-missing-key-beside-keys-named-keys-values-and-count",
+      "document": {
+        "x": {
+          "Keys": 1,
+          "Values": 2,
+          "Count": 3
+        }
+      },
+      "path": "x.y",
+      "error": {
+        "kind": "not-found",
+        "message": "nothing at x.y",
+        "hint": "x is an object with: Keys, Values, Count"
       }
     },
     {

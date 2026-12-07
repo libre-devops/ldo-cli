@@ -299,6 +299,32 @@
         }
       }
     },
+    "allows-nothing": {
+      "properties": {
+        "a": {
+          "enum": []
+        },
+        "b": {
+          "anyOf": [
+            false,
+            false
+          ]
+        },
+        "c": {
+          "oneOf": [
+            false
+          ]
+        },
+        "d": {
+          "anyOf": [
+            false,
+            {
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
     "by-id": {
       "$id": "https://example.org/schemas/thing.json",
       "type": "object",
@@ -1121,6 +1147,41 @@
           "error",
           "schema-type",
           "size: should be a whole number, but is the text big"
+        ]
+      ]
+    },
+    {
+      "name": "forms-that-allow-nothing",
+      "schema": "allows-nothing",
+      "yaml": "a: 1\nb: 2\nc: 3\nd: 4\n",
+      "notes": [
+        [
+          1,
+          1,
+          "error",
+          "schema-not-allowed",
+          "a: not allowed here"
+        ],
+        [
+          2,
+          1,
+          "error",
+          "schema-not-allowed",
+          "b: not allowed here"
+        ],
+        [
+          3,
+          1,
+          "error",
+          "schema-not-allowed",
+          "c: not allowed here"
+        ],
+        [
+          4,
+          4,
+          "error",
+          "schema-type",
+          "d: should be text, but is the number 4"
         ]
       ]
     },

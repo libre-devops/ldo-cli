@@ -1475,6 +1475,23 @@
       "count": 2
     },
     {
+      "name": "expand-keys-named-keys-values-and-count",
+      "kind": "expand",
+      "value": {
+        "Keys": "{\"Count\": \"{\\\"Values\\\": 1}\"}",
+        "Values": 2
+      },
+      "expanded": {
+        "Keys": {
+          "Count": {
+            "Values": 1
+          }
+        },
+        "Values": 2
+      },
+      "count": 2
+    },
+    {
       "name": "expand-padded",
       "kind": "expand",
       "value": {

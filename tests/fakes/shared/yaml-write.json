@@ -96,6 +96,11 @@
       "name": "a-query",
       "json": "{\"query\": \"DeviceRegistryEvents\\n| where RegistryKey has @\\\"Image File Execution Options\\\"\\n| project Timestamp, DeviceName\"}",
       "yaml": "query: |-\n  DeviceRegistryEvents\n  | where RegistryKey has @\"Image File Execution Options\"\n  | project Timestamp, DeviceName\n"
+    },
+    {
+      "name": "keys-named-keys-values-and-count",
+      "json": "{\"Keys\": 1, \"Values\": [2], \"Count\": {\"Keys\": 3, \"Values\": {}}}",
+      "yaml": "Keys: 1\nValues:\n  - 2\nCount:\n  Keys: 3\n  Values: {}\n"
     }
   ]
 }
