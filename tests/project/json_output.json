@@ -1591,6 +1591,17 @@
     },
     "status": "string"
   },
+  "xdr detections test": [
+    {
+      "case": "null | string",
+      "count": "null | number",
+      "detail": "null | string",
+      "expect": "null | string",
+      "passed": "boolean",
+      "rows": "null | number",
+      "rule": "string"
+    }
+  ],
   "xdr hunt": [
     {
       "DeviceName": "string",

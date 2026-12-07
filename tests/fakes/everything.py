@@ -19,6 +19,7 @@ from fakes.detections import rule as detection_rule
 from fakes.http import fake_session, json_body
 from fakes.ids import CLIENT_ID, SUBSCRIPTION, TENANT
 from fakes.incidents import incident
+from fakes.kusto import FakeKusto
 from fakes.logicapps import CODE_VIEW
 from fakes.pim import RULES
 from fakes.planner import FakePlanner
@@ -74,6 +75,7 @@ class Everything:
         self.instance = FakeInstance()
         self.site = FakeSite()
         self.planner = FakePlanner()
+        self.kusto = FakeKusto()
         self.requests: list = []
 
     def __call__(self, request):
@@ -83,6 +85,8 @@ class Everything:
         query = {key: values[0] for key, values in parse_qs(parts.query).items()}
         if host == urlsplit(INSTANCE).netloc:
             return self.instance(request)
+        if host == "localhost:8080":
+            return self.kusto(request)
         if host == urlsplit(ATLASSIAN_SITE).netloc:
             return self.site(request)
         planner_paths = ("/v1.0/admin/serviceAnnouncement", "/v1.0/me/planner", "/v1.0/planner/")

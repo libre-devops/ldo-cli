@@ -15,6 +15,7 @@ import ipaddress
 import json
 import logging
 import random
+import re
 import time
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
@@ -372,10 +373,14 @@ def _error_fields(body: object) -> tuple[str | None, str | None, str | None]:
     Graph, Defender, ARM and Key Vault send ``{"error": {"code", "message"}}``; the Entra
     token endpoint ``{"error": "<code>", "error_description": "..."}``; Jira
     ``{"errorMessages": [...]}``, and Confluence ``{"errors": [{"title", "detail"}]}``.
+    Kusto and Log Analytics nest the specific reason in ``innererror``, which is taken
+    instead (``_kusto_fields``).
     """
     if not isinstance(body, dict):
         return None, None, None
     error = body.get("error")
+    if isinstance(error, dict) and isinstance(error.get("innererror"), dict):
+        return _kusto_fields(error)
     if isinstance(error, dict):
         code = error.get("code") if isinstance(error.get("code"), str) else None
         message = error.get("message") if isinstance(error.get("message"), str) else None
@@ -388,6 +393,25 @@ def _error_fields(body: object) -> tuple[str | None, str | None, str | None]:
         text = description.strip().splitlines()[0] if isinstance(description, str) else ""
         return error, text or None, None
     return None, _atlassian_message(body), None
+
+
+_KUSTO_PLACE = re.compile(r"\[line:position=(\d+):(\d+)\]")
+
+
+def _kusto_fields(error: Mapping[str, Any]) -> tuple[str | None, str | None, str | None]:
+    """(code, message, None) from a Kusto error: the innermost ``innererror``'s, since the
+    outer ones only say the request failed ("Request is invalid and cannot be executed"),
+    with the line and position of a syntax error, which only its ``@message`` gives."""
+    inner = error
+    while isinstance(inner.get("innererror"), dict):
+        inner = inner["innererror"]
+    code = inner.get("code") if isinstance(inner.get("code"), str) else None
+    message = inner.get("message") if isinstance(inner.get("message"), str) else None
+    full = inner.get("@message")
+    place = _KUSTO_PLACE.search(full) if isinstance(full, str) else None
+    if message and place:
+        message = f"{message} (line {place[1]}, position {place[2]})"
+    return code, message, None
 
 
 def _atlassian_message(body: Mapping[str, Any]) -> str | None:

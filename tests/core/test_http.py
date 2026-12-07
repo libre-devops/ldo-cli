@@ -419,3 +419,57 @@ def test_a_hint_can_go_by_status_for_errors_with_no_code():
     with pytest.raises(ApiError) as caught:
         api.get("/x")
     assert caught.value.hint == "check it"
+
+
+def test_a_kusto_error_gives_its_innermost_reason():
+    # The Kusto emulator's shape: the outer errors only say the request was refused.
+    inner = {
+        "code": "SEM0100",
+        "message": "'where' operator: Failed to resolve column 'y'",
+        "@message": "Semantic error: SEM0100: 'where' operator: Failed to resolve column 'y'",
+    }
+    body = {
+        "error": {
+            "code": "General_BadRequest",
+            "message": "Request is invalid and cannot be executed.",
+            "innererror": inner,
+        }
+    }
+    api, _, _ = client(lambda request: (400, body))
+    with pytest.raises(ApiError) as caught:
+        api.get("/x")
+    assert caught.value.code == "SEM0100"
+    assert str(caught.value) == (
+        "API: HTTP 400 SEM0100: 'where' operator: Failed to resolve column 'y'"
+    )
+
+
+def test_a_kusto_syntax_error_says_where_it_is():
+    inner = {
+        "code": "SYN0002",
+        "message": "Query operator expected.",
+        "@message": "Syntax error: SYN0002: Query operator expected. [line:position=2:3]",
+    }
+    body = {"error": {"code": "General_BadRequest", "message": "x", "innererror": inner}}
+    api, _, _ = client(lambda request: (400, body))
+    with pytest.raises(ApiError) as caught:
+        api.get("/x")
+    assert str(caught.value).endswith("SYN0002: Query operator expected. (line 2, position 3)")
+
+
+def test_log_analytics_nested_errors_give_the_deepest_reason():
+    body = {
+        "error": {
+            "code": "BadArgumentError",
+            "message": "The request had some invalid properties",
+            "innererror": {
+                "code": "SemanticError",
+                "message": "A semantic error occurred.",
+                "innererror": {"code": "SEM0100", "message": "Failed to resolve 'y'"},
+            },
+        }
+    }
+    api, _, _ = client(lambda request: (400, body))
+    with pytest.raises(ApiError) as caught:
+        api.get("/x")
+    assert str(caught.value) == "API: HTTP 400 SEM0100: Failed to resolve 'y'"

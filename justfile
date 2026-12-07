@@ -35,6 +35,12 @@ ai:
 wdl *args:
     uv run --no-sync python scripts/wdl_corrections.py {{ args }}
 
+# Write Defender XDR's table schemas from Microsoft's in third_party, or with --check say
+# whether the ones shipped are current
+[group('setup')]
+defender-tables *args:
+    uv run --no-sync python scripts/defender_tables.py {{ args }}
+
 # Run ldo from the working tree, e.g. just run devices check web01
 [group('run')]
 run *args:

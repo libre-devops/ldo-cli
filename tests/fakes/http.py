@@ -65,10 +65,12 @@ def _content(body: Any) -> bytes:
 
 
 def fake_session(handler: Handler) -> tuple[requests.Session, FakeAdapter]:
-    """A requests session whose https traffic goes to ``handler``."""
+    """A requests session whose traffic goes to ``handler``: plain http too, which only a
+    local engine (the Kusto emulator, a managed identity endpoint) is sent."""
     session = requests.Session()
     adapter = FakeAdapter(handler)
     session.mount("https://", adapter)
+    session.mount("http://", adapter)
     return session, adapter
 
 

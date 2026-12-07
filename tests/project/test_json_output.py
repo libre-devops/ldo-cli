@@ -21,6 +21,7 @@ import pytest
 from fakes.analyzer import write_windows_zip
 from fakes.everything import CONFIG, Everything, invoke
 from fakes.ids import SUBSCRIPTION
+from fakes.kusto import TESTS, write_suite
 from fakes.logicapps import (
     CODE_VIEW,
     CREATED_RESULT,
@@ -147,6 +148,7 @@ COMMANDS: dict[str, list[str]] = {
     "xdr detections export": ["xdr", "detections", "export", "{out}"],
     "xdr detections list": ["xdr", "detections", "list"],
     "xdr detections show": ["xdr", "detections", "show", "7506"],
+    "xdr detections test": ["xdr", "detections", "test", "{rules}", "--tests", "{detection_tests}"],
     "xdr hunt": ["xdr", "hunt", "DeviceInfo | take 1"],
     "xdr incidents latest": ["xdr", "incidents", "latest"],
     "xdr incidents list": ["xdr", "incidents", "list"],
@@ -246,12 +248,19 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "out": folder / "exported",
         "analyzer": write_windows_zip(folder),
         "terraform": write_module(folder / "module"),
+        **_detection_suite(folder / "detections"),
         "subscription": SUBSCRIPTION,
         "subnet": f"{_GROUP}/providers/Microsoft.Network/virtualNetworks/vnet1/subnets/snet-app",
         "lock": "/providers/Microsoft.Authorization/locks/no-delete",
         "policy": "/providers/Microsoft.Management/managementGroups/mg-corp"
         "/providers/Microsoft.Authorization/policyAssignments/pa-tags",
     }
+
+
+def _detection_suite(folder: Path) -> dict[str, Path]:
+    """A rule with tests that pass, and one case that cannot be read: every key, filled."""
+    rules, tests = write_suite(folder, tests=TESTS + "  - name: broken\n    expect: maybe\n")
+    return {"rules": rules, "detection_tests": tests}
 
 
 def _overlay(path: Path) -> Path:

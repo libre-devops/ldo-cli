@@ -3,6 +3,25 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo xdr detections test` tests custom detection rules offline, in Microsoft's Kusto
+  emulator on your own machine: each rule (in the layout of
+  terraform-msgraph-xdr-custom-detection-rules) runs against the rows its test file gives,
+  case by case, and passes when it alerts, or stays quiet, as the case says, with the
+  columns Defender needs and those the rule maps in its result. Problems in a test file are
+  reported with their line and column, and a rule with no tests fails. Defender's 41
+  advanced hunting tables ship with ldo, from the schemas Microsoft publishes for testing
+  Sentinel's KQL; `--tables` adds your own.
+
+### Changed
+
+- An error from Kusto or Log Analytics now gives its specific reason (such as
+  `SEM0100: 'where' operator: Failed to resolve column ...`, and a syntax error's line and
+  position) rather than "Request is invalid and cannot be executed".
+
 ## 0.10.0
 
 ### Added

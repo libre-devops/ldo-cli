@@ -158,6 +158,81 @@ use a profile with [your own app registration](authentication.md#your-own-app-re
 or have an admin consent the delegated permission for the Azure CLI's own app
 (`04b07795-8ddb-461a-bbee-02f9e1bf7b46`).
 
+## Testing custom detections offline
+
+```bash
+docker run -d -e ACCEPT_EULA=Y -p 8080:8080 mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest
+ldo xdr detections test                          # every rule in rules/, with its tests in tests/
+ldo xdr detections test rules/endpoint --case "Word launches encoded PowerShell"
+ldo xdr detections test --tables tables.json -o json
+```
+
+`test` runs custom detection rules, in the layout of
+[terraform-msgraph-xdr-custom-detection-rules](https://github.com/libre-devops/terraform-msgraph-xdr-custom-detection-rules),
+against rows a test file gives, in Microsoft's
+[Kusto emulator](https://learn.microsoft.com/en-us/azure/data-explorer/kusto-emulator-overview):
+the Kusto engine in a container on your own machine. No tenant is needed, so a rule can be
+proved to fire, and to stay quiet, before it is deployed, in CI as well as at your desk.
+Starting the emulator accepts Microsoft's licence for it (`ACCEPT_EULA=Y`); Podman works as
+Docker does.
+
+**Test files.** Each rule's tests are a YAML file of the same name anywhere under `tests/`
+(`--tests` names another folder): Terraform names a rule by its file name, so the names are
+unique. A file holds cases, each with the rows, by table, that the rule runs on:
+
+```yaml
+cases:
+  - name: Word launches encoded PowerShell
+    description: The phishing pattern the rule is for.
+    expect: alert                 # or no_alert
+    count: 1                      # optional: exactly this many rows
+    rows:
+      DeviceProcessEvents:
+        - Timestamp: -10m         # ten minutes before the run; or now, or 2026-12-01T10:00:00Z
+          ReportId: 101
+          DeviceId: device-1
+          DeviceName: finance-pc-07
+          InitiatingProcessFileName: WINWORD.EXE
+          FileName: powershell.exe
+          ProcessCommandLine: powershell.exe -NoP -enc SQBFAFgA
+  - name: An admin runs encoded PowerShell from a terminal
+    expect: no_alert
+    rows:
+      DeviceProcessEvents:
+        - Timestamp: -5m
+          InitiatingProcessFileName: WindowsTerminal.exe
+          FileName: pwsh.exe
+          ProcessCommandLine: pwsh -enc SQBFAFgA
+```
+
+A column a row leaves out is empty. Write a good case and a lookalike that must not alert
+for every rule: the lookalike is what keeps a rule quiet in a real estate.
+
+**What passes.** Each case runs alone in a scratch database, which is dropped at the end: its
+rows are loaded, the rule's query runs, and the case passes when it alerts (or not) as
+expected and its result has the columns Defender needs to raise the alert and every column
+the rule maps. Defender needs `Timestamp` always, with `DeviceId` and `ReportId` for a
+Device table, nothing more for an Alert table, and `ReportId` for any other. A rule with no
+tests fails, and so does anything wrong in a test file, each problem with its line and
+column: a table or column that does not exist (with the name you probably meant), a value
+of the wrong type (a quoted number, a time that is not one), a key a case does not have.
+The query's own errors come from the engine, such as `SEM0100: 'where' operator: Failed to
+resolve column or scalar expression named 'ProcesCommandLine'`.
+
+**Tables.** The emulator holds Defender's tables as advanced hunting has them: 41 of them,
+from the schemas Microsoft publishes for testing Sentinel's KQL (`third_party/azure-sentinel`),
+without the columns a Log Analytics workspace adds (`TimeGenerated`, `TenantId` and the
+like), since a rule reading those runs only where Sentinel keeps a copy. A table it does not
+have, or one of your own, goes in a file given with `--tables`:
+
+```json
+{"tables": {"MyTable": {"Timestamp": "datetime", "ReportId": "long", "Detail": "string"}}}
+```
+
+`--engine` (or `LDO_KUSTO_ENGINE`) gives the emulator's address, `http://localhost:8080` by
+default; it must be on this machine, since the tests make and drop a database there.
+`test` exits 3 when a case fails, and 1 when the emulator cannot be reached.
+
 ## MDE Client Analyzer results
 
 Microsoft's [MDE Client Analyzer](https://learn.microsoft.com/defender-endpoint/overview-client-analyzer)
