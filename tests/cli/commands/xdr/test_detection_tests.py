@@ -32,6 +32,7 @@ def test_a_failing_case_or_a_problem_exits_3(config_file, tmp_path):
     result = run(config_file, kusto, args(rules, tests, "-o", "json"))
     assert result.exit_code == 3, result.output
     records = json.loads(result.stdout)
+    written = tests / "endpoint" / "office-powershell.yaml"
     assert records[0] == {
         "rule": "office-powershell",
         "case": None,
@@ -39,7 +40,7 @@ def test_a_failing_case_or_a_problem_exits_3(config_file, tmp_path):
         "count": None,
         "rows": None,
         "passed": False,
-        "detail": f"{tests}/endpoint/office-powershell.yaml:25:13: expect is alert or no_alert",
+        "detail": f"{written}:25:13: expect is alert or no_alert",
     }
     assert records[1]["case"] == "Word launches PowerShell"
     assert records[1]["count"] == 1

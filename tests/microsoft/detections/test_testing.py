@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -32,7 +33,7 @@ def suite_of(folder: Path, **texts: str) -> list[testing.RuleTests]:
 def problems_of(folder: Path, tests: str) -> list[str]:
     """Each problem with ``tests``, without the folder it was written in."""
     (rule,) = suite_of(folder, tests=tests)
-    return [problem.replace(f"{folder}/", "") for problem in rule.problems]
+    return [problem.replace(f"{folder}{os.sep}", "") for problem in rule.problems]
 
 
 def ran(kusto: FakeKusto, suite: list[testing.RuleTests]) -> list[CaseResult]:
@@ -208,7 +209,8 @@ ALERTS = ("expect: alert", "rows:")
 def test_each_problem_in_a_test_file_is_said_with_where_it_is(tmp_path, tests, problem):
     found = problems_of(tmp_path, tests)
     assert any(problem in f"{item}\n" for item in found), found
-    assert all(item.startswith("tests/endpoint/office-powershell.yaml") for item in found)
+    written = str(Path("tests", "endpoint", "office-powershell.yaml"))
+    assert all(item.startswith(written) for item in found)
 
 
 def test_every_problem_in_a_test_file_is_found_at_once(tmp_path):
