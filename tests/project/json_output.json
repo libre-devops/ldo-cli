@@ -1470,6 +1470,16 @@
       "warnings": "number"
     }
   ],
+  "xdr detections check": [
+    {
+      "column": "number",
+      "file": "string",
+      "line": "number",
+      "message": "string",
+      "rule": "string",
+      "severity": "string"
+    }
+  ],
   "xdr detections export": [
     {
       "file": "string",

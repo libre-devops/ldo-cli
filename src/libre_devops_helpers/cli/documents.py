@@ -246,10 +246,13 @@ def get_table(
 # Checking -----------------------------------------------------------------------------------
 
 
-def check_table(found: list[tuple[Path, Note]], files: int, output: Output) -> tuple[int, int]:
+def check_table(
+    found: list[tuple[Path, Note]], files: int, output: Output, *, counted: str = ""
+) -> tuple[int, int]:
     """Write what a check found in ``files`` files: each note as a row of FILE, LINE,
-    COLUMN, SEVERITY, RULE and MESSAGE, and the count on stderr. Gives the errors and the
-    warnings."""
+    COLUMN, SEVERITY, RULE and MESSAGE, and the count on stderr, which ``counted`` (such
+    as "12 rule file(s), 3 continuous") words instead of the files. Gives the errors and
+    the warnings."""
     render.emit(
         output,
         ["FILE", "LINE", "COLUMN", "SEVERITY", "RULE", "MESSAGE"],
@@ -268,7 +271,7 @@ def check_table(found: list[tuple[Path, Note]], files: int, output: Output) -> t
     )
     errors = sum(1 for _path, note in found if note.severity == "error")
     warnings = len(found) - errors
-    render.note(f"{files} file(s): {errors} error(s), {warnings} warning(s)")
+    render.note(f"{counted or f'{files} file(s)'}: {errors} error(s), {warnings} warning(s)")
     return errors, warnings
 
 

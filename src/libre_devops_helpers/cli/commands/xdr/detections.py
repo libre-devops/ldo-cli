@@ -1,9 +1,11 @@
-"""Defender XDR custom detection rules: list them, show one, export them as YAML, test them.
+"""Defender XDR custom detection rules: list them, show one, export them as YAML, check and
+test them.
 
 Custom detection rules are where detections live in the Defender portal, Sentinel's
 included once it runs there. The export writes the analyst YAML layout of the Terraform
 module terraform-msgraph-xdr-custom-detection-rules, so hand-made rules can be brought
-under code; ``test`` (detection_tests.py) runs rules in that layout offline.
+under code; ``check`` (detection_checks.py) and ``test`` (detection_tests.py) read and run
+rules in that layout offline.
 """
 
 from pathlib import Path
@@ -12,7 +14,7 @@ from typing import Annotated, Any
 import typer
 
 from libre_devops_helpers.cli import render
-from libre_devops_helpers.cli.commands.xdr import detection_tests
+from libre_devops_helpers.cli.commands.xdr import detection_checks, detection_tests
 from libre_devops_helpers.cli.exits import ATTENTION
 from libre_devops_helpers.cli.options import (
     OutputOption,
@@ -36,7 +38,7 @@ detections_app = typer.Typer(
     rich_markup_mode="markdown",
     name="detections",
     help="Custom detection rules: list them, show one, export them as YAML for Terraform, "
-    "and test them offline.",
+    "and check and test them offline.",
     no_args_is_help=True,
 )
 _STATUS_COLOURS = {"enabled": "green", "disabled": "yellow", "autodisabled": "red"}
@@ -286,4 +288,5 @@ def _export_notes(results: list[Written], folder: Path) -> None:
 
 
 # After list, show and export, so the help lists them first.
+detection_checks.register(detections_app)
 detection_tests.register(detections_app)

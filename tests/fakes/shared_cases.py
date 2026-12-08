@@ -15,6 +15,8 @@ here first, then copy the folder there. Each file's ``about`` says what its case
 - ``json-patch.json``: ``core.json_patch`` and Invoke-LdoJsonPatch
 - ``wdl-expressions.json``: ``microsoft.logicapps.expressions`` and the LogicApps module's
   expression reader
+- ``detection-continuous.json``: ``microsoft.detections.continuous`` and
+  Test-LdoDetectionRule, which reads each query with Kusto.Language
 """
 
 import json

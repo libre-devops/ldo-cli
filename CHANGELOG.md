@@ -15,6 +15,13 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   reported with their line and column, and a rule with no tests fails. Defender's 41
   advanced hunting tables ship with ldo, from the schemas Microsoft publishes for testing
   Sentinel's KQL; `--tables` adds your own.
+- `ldo xdr detections check` checks each continuous (NRT, `frequency: PT0S`) rule offline
+  against the limits Defender runs a rule continuously within: one table from Microsoft's
+  list, only the operators and functions of Azure Monitor's transformations (with what to
+  write instead of `has_any`, `has_all`, `in~` or `between`), no comments, regular
+  expressions as quoted strings, and not `EmailEvents`' latest delivery columns. Each
+  problem is placed at its line and column in the rule's file, and it exits 3 on one. It
+  needs neither a tenant nor the emulator.
 - A rule's query that the emulator refuses is one failure for the rule, at its line and
   column in the rule's file (`rules/endpoint/x.yaml:14:5: the query failed: SYN0002: Query
   operator expected.`), with the column or table meant for a misspelt name, and its cases do

@@ -158,6 +158,44 @@ use a profile with [your own app registration](authentication.md#your-own-app-re
 or have an admin consent the delegated permission for the Azure CLI's own app
 (`04b07795-8ddb-461a-bbee-02f9e1bf7b46`).
 
+## Checking continuous rules offline
+
+```bash
+ldo xdr detections check                         # every rule in rules/
+ldo xdr detections check rules/email -o json
+```
+
+A rule whose `frequency` is `PT0S` runs continuously: Defender checks each event as it arrives,
+in near real time, rather than querying on a schedule. It runs one only when the query works on
+one event at a time, within the limits Microsoft lists in
+[Create and manage custom detection rules](https://learn.microsoft.com/defender-xdr/custom-detection-rules):
+
+- one table from its list, read first, as the Terraform module also requires, so no `let`
+  before it (`IdentityInfo` is not on the list);
+- only the operators `where`, `extend`, `project`, `parse`, `parse-kv`, `project-away` and
+  `project-rename`, and the functions
+  [Azure Monitor's transformations](https://learn.microsoft.com/azure/azure-monitor/essentials/data-collection-transformations-structure)
+  allow: no `summarize`, `join`, `union` or `mv-expand`, and no `has_any`, `has_all`, `in~`
+  or `between`, for each of which the message says what to write instead;
+- no comments;
+- a regular expression written in the query as a quoted string, each backslash doubled
+  (`"\\d"` for `\d`), not verbatim (`@"\d"`);
+- not `EmailEvents`' `LatestDeliveryLocation` or `LatestDeliveryAction`.
+
+`check` names each problem at its line and column in the rule's file, in the same table as
+`ldo yaml check`'s, and exits 3 when there is one:
+
+```text
+FILE                                   LINE  COLUMN  SEVERITY  RULE                 MESSAGE
+rules/endpoint/event-log-cleared.yaml  15    20      error     continuous-operator  in~ is not one of the operators a continuous rule may use: write =~ ... or =~ ..., or tolower(...) in (...) instead
+```
+
+A rule on a schedule may use all of KQL, and is not checked. Nothing signs in and the emulator
+is not needed: the query is read by ldo itself. Where Microsoft's pages disagree (the custom
+detections page shows a `summarize` as fit to run continuously, which the list it links to
+rules out), `check` follows the list. LibreDevOpsHelpers' `Test-LdoDetectionRule` checks the
+same, reading the query with Kusto.Language, and the two agree case for case.
+
 ## Testing custom detections offline
 
 ```bash

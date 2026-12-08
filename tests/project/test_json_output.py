@@ -21,7 +21,7 @@ import pytest
 from fakes.analyzer import write_windows_zip
 from fakes.everything import CONFIG, Everything, invoke
 from fakes.ids import SUBSCRIPTION
-from fakes.kusto import TESTS, write_suite
+from fakes.kusto import RULE, TESTS, write_suite
 from fakes.logicapps import (
     CODE_VIEW,
     CREATED_RESULT,
@@ -148,6 +148,7 @@ COMMANDS: dict[str, list[str]] = {
     "xdr detections export": ["xdr", "detections", "export", "{out}"],
     "xdr detections list": ["xdr", "detections", "list"],
     "xdr detections show": ["xdr", "detections", "show", "7506"],
+    "xdr detections check": ["xdr", "detections", "check", "{continuous_rules}"],
     "xdr detections test": ["xdr", "detections", "test", "{rules}", "--tests", "{detection_tests}"],
     "xdr hunt": ["xdr", "hunt", "DeviceInfo | take 1"],
     "xdr incidents latest": ["xdr", "incidents", "latest"],
@@ -258,9 +259,11 @@ def _workflow_files(folder: Path) -> dict[str, object]:
 
 
 def _detection_suite(folder: Path) -> dict[str, Path]:
-    """A rule with tests that pass, and one case that cannot be read: every key, filled."""
+    """A rule with tests that pass, and one case that cannot be read: every key, filled; and
+    the rule run continuously, which Defender would refuse."""
     rules, tests = write_suite(folder, tests=TESTS + "  - name: broken\n    expect: maybe\n")
-    return {"rules": rules, "detection_tests": tests}
+    continuous, _tests = write_suite(folder / "continuous", rule=RULE.replace("PT1H", "PT0S"))
+    return {"rules": rules, "detection_tests": tests, "continuous_rules": continuous}
 
 
 def _overlay(path: Path) -> Path:
