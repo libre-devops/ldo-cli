@@ -2,7 +2,7 @@
 
 No KQL runs here: the fake keeps the rows loaded into it, and answers each query with a
 function a test gives it, of the query and those rows. ``office_powershell`` stands in for
-the rule ``write_suite`` writes.
+the rule ``write_suite`` writes, and ``rare_parents`` for the hunt ``write_hunts`` writes.
 """
 
 import json
@@ -151,3 +151,60 @@ def write_suite(folder: Path, *, rule: str = RULE, tests: str = TESTS) -> tuple[
         (root / "endpoint").mkdir(parents=True)
         (root / "endpoint" / "office-powershell.yaml").write_text(text, encoding="utf-8")
     return rules, cases
+
+
+HUNT = """\
+title: Shells started by rare parents
+question: Which processes start a shell that almost nothing else in the estate does?
+query: |
+  DeviceProcessEvents
+  | where FileName in~ ("cmd.exe", "powershell.exe")
+  | summarize Devices = dcount(DeviceId) by InitiatingProcessFileName
+  | where Devices <= 2
+"""
+
+HUNT_TESTS = """\
+cases:
+  - name: A parent seen on one device
+    expect: rows
+    count: 1
+    columns: [InitiatingProcessFileName, Devices]
+    rows:
+      DeviceProcessEvents:
+        - Timestamp: -1h
+          DeviceId: device-1
+          InitiatingProcessFileName: updater.exe
+          FileName: cmd.exe
+  - name: Nothing starts a shell
+    expect: no_rows
+    rows:
+      DeviceProcessEvents:
+        - Timestamp: -1h
+          DeviceId: device-1
+          InitiatingProcessFileName: explorer.exe
+          FileName: notepad.exe
+"""
+
+
+def rare_parents(query: str, tables: Tables) -> tuple[list[str], list[list[Any]]]:
+    """What the hunt ``write_hunts`` writes returns: each process that started a shell on
+    two devices or fewer, with on how many."""
+    devices: dict[str, set[str]] = {}
+    for row in tables.get("DeviceProcessEvents", []):
+        if str(row.get("FileName", "")).lower() in ("cmd.exe", "powershell.exe"):
+            parent = str(row.get("InitiatingProcessFileName"))
+            devices.setdefault(parent, set()).add(str(row.get("DeviceId")))
+    rows: list[list[Any]] = [
+        [parent, len(seen)] for parent, seen in devices.items() if len(seen) <= 2
+    ]
+    return ["InitiatingProcessFileName", "Devices"], rows
+
+
+def write_hunts(folder: Path, *, hunt: str = HUNT, tests: str = HUNT_TESTS) -> tuple[Path, Path]:
+    """A hunts folder and a tests folder under ``folder``, holding one hunt and its tests,
+    each in an endpoint folder: (hunts, tests)."""
+    hunts, cases = folder / "hunts", folder / "tests" / "hunts"
+    for root, text in ((hunts, hunt), (cases, tests)):
+        (root / "endpoint").mkdir(parents=True)
+        (root / "endpoint" / "rare-parent-of-shell.yaml").write_text(text, encoding="utf-8")
+    return hunts, folder / "tests"

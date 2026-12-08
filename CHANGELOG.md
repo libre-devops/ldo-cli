@@ -3,6 +3,17 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo xdr hunts test` tests hunting queries kept as YAML files offline, in the Kusto
+  emulator, as `ldo xdr detections test` does rules: each hunt's `query` runs against the
+  rows its test file gives, case by case. A case expects `rows` or `no_rows`, optionally
+  with a `count` and the `columns` the result must have; and since a hunt may summarise, its
+  result need not have the columns Defender needs to raise an alert. Its JSON names each
+  record's `hunt`.
+
 ## 0.11.0
 
 ### Added

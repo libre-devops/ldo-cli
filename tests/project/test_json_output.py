@@ -21,7 +21,7 @@ import pytest
 from fakes.analyzer import write_windows_zip
 from fakes.everything import CONFIG, Everything, invoke
 from fakes.ids import SUBSCRIPTION
-from fakes.kusto import RULE, TESTS, write_suite
+from fakes.kusto import HUNT_TESTS, RULE, TESTS, write_hunts, write_suite
 from fakes.logicapps import (
     CODE_VIEW,
     CREATED_RESULT,
@@ -151,6 +151,7 @@ COMMANDS: dict[str, list[str]] = {
     "xdr detections check": ["xdr", "detections", "check", "{continuous_rules}"],
     "xdr detections test": ["xdr", "detections", "test", "{rules}", "--tests", "{detection_tests}"],
     "xdr hunt": ["xdr", "hunt", "DeviceInfo | take 1"],
+    "xdr hunts test": ["xdr", "hunts", "test", "{hunts}", "--tests", "{hunt_tests}"],
     "xdr incidents latest": ["xdr", "incidents", "latest"],
     "xdr incidents list": ["xdr", "incidents", "list"],
     "xdr incidents show": ["xdr", "incidents", "show", "1"],
@@ -259,11 +260,18 @@ def _workflow_files(folder: Path) -> dict[str, object]:
 
 
 def _detection_suite(folder: Path) -> dict[str, Path]:
-    """A rule with tests that pass, and one case that cannot be read: every key, filled; and
-    the rule run continuously, which Defender would refuse."""
+    """A rule with tests that pass, and one case that cannot be read: every key, filled; the
+    rule run continuously, which Defender would refuse; and a hunt with the same."""
     rules, tests = write_suite(folder, tests=TESTS + "  - name: broken\n    expect: maybe\n")
     continuous, _tests = write_suite(folder / "continuous", rule=RULE.replace("PT1H", "PT0S"))
-    return {"rules": rules, "detection_tests": tests, "continuous_rules": continuous}
+    hunts, hunt_tests = write_hunts(folder / "hunting", tests=HUNT_TESTS + "  - expect: maybe\n")
+    return {
+        "rules": rules,
+        "detection_tests": tests,
+        "continuous_rules": continuous,
+        "hunts": hunts,
+        "hunt_tests": hunt_tests,
+    }
 
 
 def _overlay(path: Path) -> Path:

@@ -26,6 +26,37 @@ def register(app: typer.Typer) -> None:
     app.command("test")(run_tests)
 
 
+SuiteFolderOption = Annotated[
+    Path,
+    typer.Option(
+        "--tests",
+        help="The folder of test files: each one's is the file of its name, at any depth.",
+        file_okay=False,
+    ),
+]
+TablesOption = Annotated[
+    list[Path] | None,
+    typer.Option(
+        "--tables",
+        help="Tables of your own, or replacing one of Defender's: a JSON file such as "
+        '{"tables": {"MyTable": {"Timestamp": "datetime"}}}. Repeatable.',
+        dir_okay=False,
+    ),
+]
+CaseOption = Annotated[
+    list[str] | None,
+    typer.Option("--case", help="Only the cases of this name. Repeatable."),
+]
+EngineOption = Annotated[
+    str,
+    typer.Option(
+        "--engine",
+        envvar=brand.env_var("KUSTO_ENGINE"),
+        help="The Kusto emulator's address. It must be on this machine.",
+    ),
+]
+
+
 def run_tests(
     ctx: typer.Context,
     paths: Annotated[
@@ -36,35 +67,10 @@ def run_tests(
             show_default=False,
         ),
     ] = None,
-    tests_folder: Annotated[
-        Path,
-        typer.Option(
-            "--tests",
-            help="The folder of test files: each rule's is the file of its name, at any depth.",
-            file_okay=False,
-        ),
-    ] = Path("tests"),
-    table_files: Annotated[
-        list[Path] | None,
-        typer.Option(
-            "--tables",
-            help="Tables of your own, or replacing one of Defender's: a JSON file such as "
-            '{"tables": {"MyTable": {"Timestamp": "datetime"}}}. Repeatable.',
-            dir_okay=False,
-        ),
-    ] = None,
-    case_names: Annotated[
-        list[str] | None,
-        typer.Option("--case", help="Only the cases of this name. Repeatable."),
-    ] = None,
-    engine: Annotated[
-        str,
-        typer.Option(
-            "--engine",
-            envvar=brand.env_var("KUSTO_ENGINE"),
-            help="The Kusto emulator's address. It must be on this machine.",
-        ),
-    ] = DEFAULT_ENGINE,
+    tests_folder: SuiteFolderOption = Path("tests"),
+    table_files: TablesOption = None,
+    case_names: CaseOption = None,
+    engine: EngineOption = DEFAULT_ENGINE,
     sort: SortOption = None,
     unique: UniqueOption = None,
     output: OutputOption = Output.TABLE,
@@ -87,24 +93,51 @@ def run_tests(
 
     Exits 3 when a case fails, and 1 when the emulator cannot be reached.
     """
+    run_suite(
+        ctx,
+        testing.DETECTION,
+        paths or [Path("rules")],
+        tests_folder,
+        table_files or [],
+        case_names or [],
+        engine,
+        output,
+    )
+
+
+def run_suite(
+    ctx: typer.Context,
+    kind: testing.Kind,
+    paths: list[Path],
+    tests_folder: Path,
+    table_files: list[Path],
+    case_names: list[str],
+    engine: str,
+    output: Output,
+) -> None:
+    """Run the tests of the files ``paths`` names, rules or hunts as ``kind`` says, in the
+    emulator at ``engine``, and show how each case went: exits 3 when one failed."""
     known = tables.defender_tables()
-    for path in table_files or []:
+    for path in table_files:
         known |= tables.read_tables(path)
-    rule_paths = testing.find_rules(paths or [Path("rules")])
-    if not rule_paths:
-        raise InputError("there are no rule files to test", hint="name rule files or a folder")
-    suite = testing.load(rule_paths, tests_folder, known, cases=case_names or ())
+    found = testing.find_rules(paths)
+    if not found:
+        raise InputError(
+            f"there are no {kind.noun} files to test", hint=f"name {kind.noun} files or a folder"
+        )
+    suite = testing.load(found, tests_folder, known, cases=case_names, kind=kind)
     with KustoEmulator.create(engine, session=get_runtime(ctx).session) as emulator:
         emulator.version()
         results = list(testing.run(emulator, suite, known, now=datetime.now(UTC)))
     render.emit(
         output,
-        ["RULE", "CASE", "EXPECT", "ROWS", "RESULT", "DETAIL"],
+        [kind.noun.upper(), "CASE", "EXPECT", "ROWS", "RESULT", "DETAIL"],
         [_row(result) for result in results],
-        [_record(result) for result in results],
+        [_record(kind, result) for result in results],
     )
     failed = [result for result in results if not result.passed]
-    render.note(f"{len(suite)} rules: {len(results) - len(failed)} passed, {len(failed)} failed")
+    passed = len(results) - len(failed)
+    render.note(f"{len(suite)} {kind.noun}s: {passed} passed, {len(failed)} failed")
     if failed:
         raise typer.Exit(ATTENTION)
 
@@ -123,9 +156,9 @@ def _row(result: testing.CaseResult) -> list[Cell]:
     ]
 
 
-def _record(result: testing.CaseResult) -> dict[str, object]:
+def _record(kind: testing.Kind, result: testing.CaseResult) -> dict[str, object]:
     return {
-        "rule": result.rule,
+        kind.noun: result.rule,
         "case": result.case or None,
         "expect": result.expect or None,
         "count": result.count,

@@ -287,6 +287,61 @@ have, or one of your own, goes in a file given with `--tables`:
 default; it must be on this machine, since the tests make and drop a database there.
 `test` exits 3 when a case fails, and 1 when the emulator cannot be reached.
 
+## Testing hunting queries offline
+
+```bash
+ldo xdr hunts test                               # every hunt in hunts/, with its tests in tests/
+ldo xdr hunts test hunts/endpoint --case "A parent seen on one device"
+ldo yaml get hunts/endpoint/rare-parent-of-shell.yaml query | ldo xdr hunt   # run one in the tenant
+```
+
+A hunt is a hunting query kept as a YAML file, so a team can review, reuse and test it like a
+rule. `hunts test` reads only its `query`; anything else in the file (the question it answers,
+its ATT&CK techniques, what to do with its rows) is yours to keep, and to check with
+`ldo yaml check --schema` against a schema of your own:
+
+```yaml
+title: Shells started by rare parents
+query: |
+  DeviceProcessEvents
+  | where FileName in~ ("cmd.exe", "powershell.exe")
+  | summarize Devices = dcount(DeviceId) by Parent = tolower(InitiatingProcessFileName)
+  | where Devices <= 2
+```
+
+Its tests run in the Kusto emulator as a rule's do (see
+[Testing custom detections offline](#testing-custom-detections-offline): the same test file
+layout, rows, times and `--tables`), with two differences. A case expects `rows` or `no_rows`,
+not an alert, and may name the `columns` its result must have. And a hunt may summarise, so
+its result need not have the columns Defender needs to raise an alert:
+
+```yaml
+cases:
+  - name: A parent seen on one device
+    expect: rows                  # or no_rows
+    count: 1                      # optional: exactly this many rows
+    columns: [Parent, Devices]    # optional: the result has these
+    rows:
+      DeviceProcessEvents:
+        - Timestamp: -1h
+          DeviceId: device-1
+          InitiatingProcessFileName: updater.exe
+          FileName: cmd.exe
+  - name: The same parent in any case is one parent
+    expect: no_rows
+    rows:
+      DeviceProcessEvents:
+        - {Timestamp: -1h, DeviceId: d1, InitiatingProcessFileName: excel.exe, FileName: cmd.exe}
+        - {Timestamp: -1h, DeviceId: d2, InitiatingProcessFileName: excel.exe, FileName: cmd.exe}
+        - {Timestamp: -1h, DeviceId: d3, InitiatingProcessFileName: EXCEL.EXE, FileName: cmd.exe}
+```
+
+The second case is the kind worth writing: without `tolower`, `summarize` counts `excel.exe`
+and `EXCEL.EXE` as two parents, each rare, and the hunt reports both. Only the real engine
+shows that, which is why hunts are tested in it. A hunt with no tests, anything wrong in a
+test file and a query the engine refuses fail, each at its line and column, and `hunts test`
+exits 3 when a case fails, and 1 when the emulator cannot be reached.
+
 ## MDE Client Analyzer results
 
 Microsoft's [MDE Client Analyzer](https://learn.microsoft.com/defender-endpoint/overview-client-analyzer)

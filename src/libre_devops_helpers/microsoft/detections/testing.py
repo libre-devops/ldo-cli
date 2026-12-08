@@ -56,13 +56,54 @@ from libre_devops_helpers.microsoft.detections.query_errors import QuerySource
 
 ALERT = "alert"
 NO_ALERT = "no_alert"
+ROWS = "rows"
+NO_ROWS = "no_rows"
 SUFFIXES = (".yaml", ".yml")
 CASE_KEYS = ("name", "description", "expect", "count", "rows")
+HUNT_CASE_KEYS = ("name", "description", "expect", "count", "columns", "rows")
 _GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 _TIMESPAN = re.compile(r"-?(?:\d+\.)?\d{1,2}:\d{2}:\d{2}(?:\.\d{1,7})?")
 _TIME_HINT = (
     "write now, an offset back from now such as -10m, -2h or -1h30m, or a time with its "
     "zone such as 2026-12-01T10:00:00Z"
+)
+
+
+@dataclass(frozen=True)
+class Kind:
+    """What the files under test are: detection rules, whose result must let Defender raise
+    an alert, or hunting queries, which only return rows. Each case expects ``found`` or
+    ``nothing``; ``alerts`` says whether Defender's alert columns and the columns a rule
+    maps are required of the result."""
+
+    noun: str
+    found: str
+    nothing: str
+    case_keys: tuple[str, ...]
+    alerts: bool
+    # Why two files of one name cannot both be tested.
+    named_by: str
+    # What a case's count counts.
+    counted: str
+
+
+DETECTION = Kind(
+    "rule",
+    ALERT,
+    NO_ALERT,
+    CASE_KEYS,
+    alerts=True,
+    named_by="Terraform names a rule by its file name",
+    counted="how many rows the alert has",
+)
+HUNT = Kind(
+    "hunt",
+    ROWS,
+    NO_ROWS,
+    HUNT_CASE_KEYS,
+    alerts=False,
+    named_by="a hunt's tests are found by its file name",
+    counted="how many rows the hunt returns",
 )
 
 
@@ -81,22 +122,25 @@ class When:
 
 @dataclass(frozen=True)
 class Case:
-    """One test of a rule: what it should do, and the rows, by table, it runs on."""
+    """One test of a rule: what it should do, and the rows, by table, it runs on.
+    ``columns`` are those a hunt's result must have."""
 
     name: str
     expect: str
     count: int | None
     rows: dict[str, list[dict[str, Any]]]
+    columns: tuple[str, ...] = ()
 
 
 @dataclass
 class RuleTests:
-    """A rule and its tests, as read: ``problems`` says what is wrong with either, each on
-    its own, and the cases are those that could be read. ``source`` is where the query is
-    in the rule's file."""
+    """A rule (or a hunt) and its tests, as read: ``problems`` says what is wrong with
+    either, each on its own, and the cases are those that could be read. ``source`` is
+    where the query is in the rule's file."""
 
     name: str
     path: Path
+    kind: Kind = DETECTION
     tests: Path | None = None
     query: str = ""
     source: QuerySource | None = None
@@ -156,18 +200,19 @@ def load(
     known: schemas.Tables,
     *,
     cases: Collection[str] = (),
+    kind: Kind = DETECTION,
 ) -> list[RuleTests]:
     """Each rule in ``rule_paths`` with its tests from ``tests_folder``, read and checked
-    against the tables ``known``; with ``cases``, only the cases of those names."""
+    against the tables ``known``; with ``cases``, only the cases of those names. ``kind``
+    says whether they are detection rules or hunts."""
     tests = find_tests(tests_folder)
     names = Counter(path.stem for path in rule_paths)
     suite: list[RuleTests] = []
     for path in rule_paths:
-        rule = RuleTests(path.stem, path)
+        rule = RuleTests(path.stem, path, kind)
         if names[path.stem] > 1:
             rule.problems.append(
-                f"{path}: another rule file is named {path.stem} too, and Terraform names a "
-                "rule by its file name"
+                f"{path}: another {kind.noun} file is named {path.stem} too, and {kind.named_by}"
             )
         _read_rule(rule)
         _read_tests(rule, tests.get(path.stem, []), tests_folder, known)
@@ -190,11 +235,12 @@ def _read_rule(rule: RuleTests) -> None:
     spec = fields.mapping(scanned.documents[0])
     query = spec.get("query")
     if not isinstance(query, str) or not query.strip():
-        rule.problems.append(f"{rule.path}: the rule has no query")
+        rule.problems.append(f"{rule.path}: the {rule.kind.noun} has no query")
         return
     rule.query = query
     rule.source = query_errors.source_of(rule.path, text, *scanned.places.at(0, ["query"]), query)
-    rule.mapped = mapped_columns(spec)
+    if rule.kind.alerts:
+        rule.mapped = mapped_columns(spec)
 
 
 def mapped_columns(spec: Mapping[str, Any]) -> list[str]:
@@ -233,7 +279,7 @@ def _read_tests(rule: RuleTests, paths: list[Path], folder: Path, known: schemas
         rule.problems.append(f"{rule.path}: {len(paths)} test files are named for it: {named}")
         return
     rule.tests = paths[0]
-    reader = _TestFile(paths[0], known)
+    reader = _TestFile(paths[0], known, rule.kind)
     rule.cases = reader.cases()
     rule.problems.extend(reader.problems)
 
@@ -241,9 +287,10 @@ def _read_tests(rule: RuleTests, paths: list[Path], folder: Path, known: schemas
 class _TestFile:
     """Reads one test file, saying where each problem in it is."""
 
-    def __init__(self, path: Path, known: schemas.Tables) -> None:
+    def __init__(self, path: Path, known: schemas.Tables, kind: Kind = DETECTION) -> None:
         self.path = path
         self.known = known
+        self.kind = kind
         self.problems: list[str] = []
         self.scan = yaml_reader.scan(read_text(path).text)
 
@@ -281,19 +328,25 @@ class _TestFile:
         name = raw.get("name")
         if not isinstance(name, str) or not name.strip():
             self._problem(where, "a case needs a name")
-        expect = raw.get("expect")
-        if expect not in (ALERT, NO_ALERT):
-            self._problem([*where, "expect"], "expect is alert or no_alert")
+        expect = self._expect(where, raw)
         count = self._count(where, raw, expect)
+        columns = self._columns([*where, "columns"], raw.get("columns"))
         rows = self._tables([*where, "rows"], raw.get("rows"))
         if len(self.problems) > before:
             return None
-        return Case(str(name), str(expect), count, rows)
+        return Case(str(name), str(expect), count, rows, columns)
+
+    def _expect(self, where: list[str | int], raw: dict[str, Any]) -> Any:
+        expect = raw.get("expect")
+        if expect not in (self.kind.found, self.kind.nothing):
+            self._problem([*where, "expect"], f"expect is {self.kind.found} or {self.kind.nothing}")
+        return expect
 
     def _case_keys(self, where: list[str | int], raw: dict[str, Any]) -> None:
+        keys = self.kind.case_keys
         for key in raw:
-            if key not in CASE_KEYS:
-                guess = util.closest(key, CASE_KEYS)
+            if key not in keys:
+                guess = util.closest(key, keys)
                 meant = f"; did you mean {guess}?" if guess else ""
                 self._problem([*where, key], f"{key} is not a case's key{meant}", key=True)
 
@@ -302,11 +355,21 @@ class _TestFile:
         if count is None:
             return None
         if isinstance(count, bool) or not isinstance(count, int) or count < 1:
-            self._problem([*where, "count"], "count is how many rows the alert has: 1 or more")
+            self._problem([*where, "count"], f"count is {self.kind.counted}: 1 or more")
             return None
-        if expect != ALERT:
-            self._problem([*where, "count"], "count goes with expect: alert")
+        if expect != self.kind.found:
+            self._problem([*where, "count"], f"count goes with expect: {self.kind.found}")
         return count
+
+    def _columns(self, where: list[str | int], raw: Any) -> tuple[str, ...]:
+        """The columns a hunt's case says its result must have."""
+        if raw is None or "columns" not in self.kind.case_keys:
+            return ()
+        listed = raw if isinstance(raw, list) else []
+        if not listed or not all(isinstance(item, str) and item.strip() for item in listed):
+            self._problem(where, "columns is a list of the columns the result must have")
+            return ()
+        return tuple(listed)
 
     def _tables(self, where: list[str | int], raw: Any) -> dict[str, list[dict[str, Any]]]:
         if raw is None:
@@ -465,7 +528,7 @@ def run(
             if refused:
                 yield CaseResult(rule.name, "", "", None, None, False, refused)
                 continue
-            required = schemas.required_columns(rule.query, known)
+            required = schemas.required_columns(rule.query, known) if rule.kind.alerts else []
             for case in rule.cases:
                 yield _run_case(emulator, database, rule, case, required, loaded, now, known)
 
@@ -567,7 +630,8 @@ def verdict(
     case: Case, required: list[str], mapped: list[str], columns: list[str], rows: int
 ) -> tuple[bool, str]:
     """Whether a case passed, given the columns and number of rows its query returned, and
-    why not. ``required`` are the columns Defender needs; ``mapped`` those the rule maps."""
+    why not. ``required`` are the columns Defender needs; ``mapped`` those the rule maps;
+    and the case's own ``columns`` those a hunt's result must have."""
     problems = [
         f"the result has no {column}, which Defender needs to raise the alert"
         for column in required
@@ -578,6 +642,11 @@ def verdict(
         for column in mapped
         if column not in columns and column not in required
     ]
+    problems += [
+        f"the result has no {column}, which the case expects"
+        for column in case.columns
+        if column not in columns
+    ]
     expected = _expected(case, rows)
     if expected:
         problems.insert(0, expected)
@@ -585,10 +654,14 @@ def verdict(
 
 
 def _expected(case: Case, rows: int) -> str:
+    """What was wrong with how many rows the query returned, or nothing."""
     if case.expect == NO_ALERT:
         return f"it alerted: the query returned {_rows(rows)}" if rows else ""
+    if case.expect == NO_ROWS:
+        return f"the query returned {_rows(rows)}, where the test expects none" if rows else ""
     if not rows:
-        return "no alert: the query returned no rows"
+        alerted = "no alert: " if case.expect == ALERT else ""
+        return f"{alerted}the query returned no rows"
     if case.count is not None and rows != case.count:
         return f"the query returned {_rows(rows)}, where the test expects {case.count}"
     return ""

@@ -11,11 +11,15 @@ import requests
 from fakes.http import fake_session
 from fakes.kusto import (
     ENGINE,
+    HUNT,
+    HUNT_TESTS,
     RULE,
     TESTS,
     FakeKusto,
     kusto_error,
     office_powershell,
+    rare_parents,
+    write_hunts,
     write_suite,
 )
 from libre_devops_helpers.core.errors import ApiError, InputError
@@ -24,6 +28,8 @@ from libre_devops_helpers.microsoft.detections.emulator import KustoEmulator
 from libre_devops_helpers.microsoft.detections.testing import (
     ALERT,
     NO_ALERT,
+    NO_ROWS,
+    ROWS,
     Case,
     CaseResult,
     When,
@@ -538,3 +544,129 @@ def test_problems_come_before_the_cases_that_could_run(tmp_path):
         ("An admin runs PowerShell from a terminal", True),
     ]
     assert results[0].detail.endswith(":25:13: expect is alert or no_alert")
+
+
+# Hunts -------------------------------------------------------------------------------
+
+
+def hunts_of(folder: Path, *, hunt: str = HUNT, tests: str = HUNT_TESTS) -> list[testing.RuleTests]:
+    hunts, folder_of_tests = write_hunts(folder, hunt=hunt, tests=tests)
+    return testing.load(testing.find_rules([hunts]), folder_of_tests, KNOWN, kind=testing.HUNT)
+
+
+def hunt_problems(folder: Path, tests: str) -> list[str]:
+    """Each problem with a hunt's ``tests``, without the folder it was written in."""
+    (hunt,) = hunts_of(folder, tests=tests)
+    return [problem.replace(f"{folder}{os.sep}", "") for problem in hunt.problems]
+
+
+def test_a_hunt_is_read_with_its_cases_and_maps_no_columns(tmp_path):
+    (hunt,) = hunts_of(tmp_path, hunt=HUNT + "alert:\n  custom_details:\n    Parent: Parent\n")
+    assert (hunt.name, hunt.kind, hunt.problems, hunt.mapped) == (
+        "rare-parent-of-shell",
+        testing.HUNT,
+        [],
+        [],
+    )
+    assert [(case.name, case.expect, case.count, case.columns) for case in hunt.cases] == [
+        ("A parent seen on one device", ROWS, 1, ("InitiatingProcessFileName", "Devices")),
+        ("Nothing starts a shell", NO_ROWS, None, ()),
+    ]
+
+
+def test_a_hunts_result_needs_none_of_the_columns_an_alert_needs(tmp_path):
+    results = ran(FakeKusto(rare_parents), hunts_of(tmp_path))
+    assert [(result.case, result.rows, result.passed, result.detail) for result in results] == [
+        ("A parent seen on one device", 1, True, ""),
+        ("Nothing starts a shell", 0, True, ""),
+    ]
+
+
+HUNT_CASE = "cases:\n  - name: c\n    rows: {}\n"
+
+
+@pytest.mark.parametrize(
+    ("case", "problem"),
+    [
+        (
+            "    expect: alert\n",
+            "tests/hunts/endpoint/rare-parent-of-shell.yaml:4:13: expect is rows or no_rows",
+        ),
+        (
+            "    expect: no_rows\n    count: 2\n",
+            "tests/hunts/endpoint/rare-parent-of-shell.yaml:5:12: count goes with expect: rows",
+        ),
+        (
+            "    expect: rows\n    count: 0\n",
+            "tests/hunts/endpoint/rare-parent-of-shell.yaml:5:12: count is how many rows the "
+            "hunt returns: 1 or more",
+        ),
+        (
+            "    expect: rows\n    columns: Devices\n",
+            "tests/hunts/endpoint/rare-parent-of-shell.yaml:5:14: columns is a list of the "
+            "columns the result must have",
+        ),
+        (
+            "    expect: rows\n    columns: [Devices, 3]\n",
+            "tests/hunts/endpoint/rare-parent-of-shell.yaml:5:14: columns is a list of the "
+            "columns the result must have",
+        ),
+    ],
+    ids=["alert", "count-quiet", "count-zero", "columns-text", "columns-number"],
+)
+def test_each_problem_in_a_hunts_test_file_is_said_with_where_it_is(tmp_path, case, problem):
+    problems = hunt_problems(tmp_path, HUNT_CASE + case)
+    assert problems == [problem.replace("/", os.sep)]
+
+
+def test_columns_are_a_hunts_case_key_and_not_a_rules(tmp_path):
+    tests = TESTS.replace("    count: 1\n", "    count: 1\n    columns: [DeviceId]\n")
+    (problem,) = problems_of(tmp_path, tests)
+    assert problem.startswith(os.path.join("tests", "endpoint", "office-powershell.yaml:6:5: "))
+    assert problem.endswith("columns is not a case's key")
+
+
+def test_two_hunts_of_one_name_are_a_problem(tmp_path):
+    hunts, tests = write_hunts(tmp_path)
+    (hunts / "email").mkdir()
+    (hunts / "email" / "rare-parent-of-shell.yaml").write_text(HUNT, encoding="utf-8")
+    suite = testing.load(testing.find_rules([hunts]), tests, KNOWN, kind=testing.HUNT)
+    assert (
+        suite[0]
+        .problems[0]
+        .endswith(
+            "another hunt file is named rare-parent-of-shell too, and a hunt's tests are found by "
+            "its file name"
+        )
+    )
+
+
+def test_a_hunt_with_no_query_is_a_problem(tmp_path):
+    (hunt,) = hunts_of(tmp_path, hunt="title: nothing to run\n")
+    assert hunt.problems == [f"{hunt.path}: the hunt has no query"]
+
+
+@pytest.mark.parametrize(
+    ("case", "columns", "rows", "detail"),
+    [
+        (Case("c", ROWS, None, {}), ["A"], 2, ""),
+        (Case("c", ROWS, None, {}), ["A"], 0, "the query returned no rows"),
+        (Case("c", NO_ROWS, None, {}), ["A"], 0, ""),
+        (
+            Case("c", NO_ROWS, None, {}),
+            ["A"],
+            2,
+            "the query returned 2 rows, where the test expects none",
+        ),
+        (Case("c", ROWS, 3, {}), ["A"], 1, "the query returned 1 row, where the test expects 3"),
+        (
+            Case("c", ROWS, None, {}, ("A", "Devices")),
+            ["A"],
+            1,
+            "the result has no Devices, which the case expects",
+        ),
+    ],
+    ids=["rows", "none", "quiet", "noisy", "count", "columns"],
+)
+def test_a_hunts_case_passes_when_it_returns_what_the_case_says(case, columns, rows, detail):
+    assert testing.verdict(case, [], [], columns, rows) == (detail == "", detail)

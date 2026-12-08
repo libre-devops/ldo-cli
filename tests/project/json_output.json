@@ -1618,6 +1618,17 @@
       "Timestamp": "string"
     }
   ],
+  "xdr hunts test": [
+    {
+      "case": "null | string",
+      "count": "null | number",
+      "detail": "null | string",
+      "expect": "null | string",
+      "hunt": "string",
+      "passed": "boolean",
+      "rows": "null | number"
+    }
+  ],
   "xdr incidents latest": [
     {
       "alerts": [
