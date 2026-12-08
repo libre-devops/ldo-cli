@@ -77,6 +77,10 @@ def run_tests(
     expected and its result has the columns Defender needs and the rule maps. A rule with
     no tests, and anything wrong in a test file (with its line and column), fail too.
 
+    Each rule's query runs once on empty tables before its cases. A query the engine
+    refuses is one failure for its rule, at its line and column in the rule's file (with
+    the column or table meant, for a misspelt one), and its cases do not run.
+
     The emulator is Microsoft's Kusto engine in a container. Starting it accepts
     Microsoft's licence for it: `docker run -d -e ACCEPT_EULA=Y -p 8080:8080
     mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest` (or podman run).

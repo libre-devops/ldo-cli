@@ -8,7 +8,12 @@ import requests
 
 from fakes.http import fake_session, json_body
 from libre_devops_helpers.core.errors import ApiError
-from libre_devops_helpers.core.http import ApiClient, retry_after_seconds
+from libre_devops_helpers.core.http import (
+    ApiClient,
+    _kusto_fields,
+    kusto_place,
+    retry_after_seconds,
+)
 
 BASE = "https://graph.microsoft.com"
 
@@ -473,3 +478,33 @@ def test_log_analytics_nested_errors_give_the_deepest_reason():
     with pytest.raises(ApiError) as caught:
         api.get("/x")
     assert str(caught.value) == "API: HTTP 400 SEM0100: Failed to resolve 'y'"
+
+
+@pytest.mark.parametrize(
+    ("message", "found"),
+    [
+        (
+            "SYN0002: Query operator expected. (line 2, position 3)",
+            ("SYN0002: Query operator expected.", 2, 3),
+        ),
+        ("SEM0100: f(x) failed (line 10, position 41)", ("SEM0100: f(x) failed", 10, 41)),
+        ("SEM0100: Failed to resolve 'FileNme'", None),
+        ("SYN0002: (line 2, position 3) is not at the end", None),
+    ],
+    ids=["syntax", "brackets-before", "no-place", "not-at-the-end"],
+)
+def test_the_place_a_kusto_error_names_is_read_back_from_its_message(message, found):
+    assert kusto_place(message) == found
+
+
+def test_a_kusto_syntax_errors_place_round_trips_through_the_message():
+    code, message, _ = _kusto_fields(
+        {
+            "innererror": {
+                "code": "SYN0002",
+                "message": "Query operator expected.",
+                "@message": "Syntax error: [line:position=2:3]",
+            }
+        }
+    )
+    assert kusto_place(f"{code}: {message}") == ("SYN0002: Query operator expected.", 2, 3)

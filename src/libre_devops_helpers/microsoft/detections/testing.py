@@ -49,8 +49,10 @@ from typing import Any
 from libre_devops_helpers.core import fields, util, yaml_reader
 from libre_devops_helpers.core.errors import ApiError, InputError
 from libre_devops_helpers.core.text_files import read_text
+from libre_devops_helpers.microsoft.detections import query_errors
 from libre_devops_helpers.microsoft.detections import tables as schemas
 from libre_devops_helpers.microsoft.detections.emulator import KustoEmulator
+from libre_devops_helpers.microsoft.detections.query_errors import QuerySource
 
 ALERT = "alert"
 NO_ALERT = "no_alert"
@@ -90,12 +92,14 @@ class Case:
 @dataclass
 class RuleTests:
     """A rule and its tests, as read: ``problems`` says what is wrong with either, each on
-    its own, and the cases are those that could be read."""
+    its own, and the cases are those that could be read. ``source`` is where the query is
+    in the rule's file."""
 
     name: str
     path: Path
     tests: Path | None = None
     query: str = ""
+    source: QuerySource | None = None
     mapped: list[str] = field(default_factory=list)
     cases: list[Case] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
@@ -175,16 +179,21 @@ def load(
 
 def _read_rule(rule: RuleTests) -> None:
     try:
-        documents = yaml_reader.parse(read_text(rule.path).text).documents
+        text = read_text(rule.path).text
     except InputError as exc:
         rule.problems.append(f"{rule.path}: {exc}")
         return
-    spec = fields.mapping(documents[0])
+    scanned = yaml_reader.scan(text)
+    if scanned.error is not None or scanned.places is None:
+        rule.problems.append(f"{rule.path}: {scanned.error}")
+        return
+    spec = fields.mapping(scanned.documents[0])
     query = spec.get("query")
     if not isinstance(query, str) or not query.strip():
         rule.problems.append(f"{rule.path}: the rule has no query")
         return
     rule.query = query
+    rule.source = query_errors.source_of(rule.path, text, *scanned.places.at(0, ["query"]), query)
     rule.mapped = mapped_columns(spec)
 
 
@@ -450,11 +459,15 @@ def run(
         for rule in suite:
             for problem in rule.problems:
                 yield CaseResult(rule.name, "", "", None, None, False, problem)
-            if not rule.query:
+            if not rule.query or not rule.cases:
+                continue
+            refused = _refused(emulator, database, rule, known, loaded)
+            if refused:
+                yield CaseResult(rule.name, "", "", None, None, False, refused)
                 continue
             required = schemas.required_columns(rule.query, known)
             for case in rule.cases:
-                yield _run_case(emulator, database, rule, case, required, loaded, now)
+                yield _run_case(emulator, database, rule, case, required, loaded, now, known)
 
 
 def _create_tables(known: schemas.Tables) -> str:
@@ -465,6 +478,32 @@ def _create_tables(known: schemas.Tables) -> str:
     return ".create tables " + ", ".join(tables)
 
 
+def _refused(
+    emulator: KustoEmulator,
+    database: str,
+    rule: RuleTests,
+    known: schemas.Tables,
+    loaded: set[str],
+) -> str:
+    """Why the engine will not run a rule's query, tried on empty tables, or nothing. A
+    mistake in the query fails every case alike, so it is said once, where it is in the
+    rule's file, and the cases do not run."""
+    _clear(emulator, database, loaded)
+    try:
+        emulator.query(rule.query, database)
+    except ApiError as exc:
+        if exc.status is None:
+            raise
+        return _query_failed(rule, exc, known)
+    return ""
+
+
+def _query_failed(rule: RuleTests, error: ApiError, known: schemas.Tables) -> str:
+    """The engine's reason for refusing a rule's query, placed in the rule's file."""
+    source = rule.source or QuerySource(rule.path, 1, 1)
+    return query_errors.explain(source, rule.query, error, known)
+
+
 def _run_case(
     emulator: KustoEmulator,
     database: str,
@@ -473,6 +512,7 @@ def _run_case(
     required: list[str],
     loaded: set[str],
     now: datetime,
+    known: schemas.Tables,
 ) -> CaseResult:
     def failed(detail: str) -> CaseResult:
         return CaseResult(rule.name, case.name, case.expect, case.count, None, False, detail)
@@ -482,13 +522,13 @@ def _run_case(
     except ApiError as exc:
         if exc.status is None:
             raise
-        return failed(f"the rows could not be loaded: {_reason(exc)}")
+        return failed(f"the rows could not be loaded: {query_errors.reason(exc)}")
     try:
         result = emulator.query(rule.query, database)
     except ApiError as exc:
         if exc.status is None:
             raise
-        return failed(f"the query failed: {_reason(exc)}")
+        return failed(_query_failed(rule, exc, known))
     passed, detail = verdict(case, required, rule.mapped, result.columns, len(result.rows))
     return CaseResult(
         rule.name, case.name, case.expect, case.count, len(result.rows), passed, detail
@@ -499,9 +539,7 @@ def _load(
     emulator: KustoEmulator, database: str, case: Case, loaded: set[str], now: datetime
 ) -> None:
     """Empty the tables an earlier case filled, then load this case's rows."""
-    for table in sorted(loaded):
-        emulator.command(f".clear table {table} data", database)
-    loaded.clear()
+    _clear(emulator, database, loaded)
     for table, rows in case.rows.items():
         if not rows:
             continue
@@ -512,17 +550,17 @@ def _load(
         loaded.add(table)
 
 
+def _clear(emulator: KustoEmulator, database: str, loaded: set[str]) -> None:
+    """Empty the tables an earlier case filled."""
+    for table in sorted(loaded):
+        emulator.command(f".clear table {table} data", database)
+    loaded.clear()
+
+
 def _ingested(row: Mapping[str, Any], now: datetime) -> dict[str, Any]:
     return {
         column: value.at(now) if isinstance(value, When) else value for column, value in row.items()
     }
-
-
-def _reason(exc: ApiError) -> str:
-    """The engine's reason, without the name and status every one of them starts with."""
-    text = str(exc)
-    marker = f"HTTP {exc.status} "
-    return text.split(marker, 1)[1] if marker in text else text
 
 
 def verdict(

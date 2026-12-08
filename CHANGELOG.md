@@ -15,6 +15,10 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   reported with their line and column, and a rule with no tests fails. Defender's 41
   advanced hunting tables ship with ldo, from the schemas Microsoft publishes for testing
   Sentinel's KQL; `--tables` adds your own.
+- A rule's query that the emulator refuses is one failure for the rule, at its line and
+  column in the rule's file (`rules/endpoint/x.yaml:14:5: the query failed: SYN0002: Query
+  operator expected.`), with the column or table meant for a misspelt name, and its cases do
+  not run. Each query runs once on empty tables before its cases to find this.
 
 ### Changed
 

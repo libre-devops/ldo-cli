@@ -216,8 +216,20 @@ Device table, nothing more for an Alert table, and `ReportId` for any other. A r
 tests fails, and so does anything wrong in a test file, each problem with its line and
 column: a table or column that does not exist (with the name you probably meant), a value
 of the wrong type (a quoted number, a time that is not one), a key a case does not have.
-The query's own errors come from the engine, such as `SEM0100: 'where' operator: Failed to
-resolve column or scalar expression named 'ProcesCommandLine'`.
+
+**A query the engine refuses.** Each rule's query runs once on empty tables before its cases.
+If the engine refuses it, that is one failure for the rule, at the line and column in the rule's
+file, and its cases do not run, since they would all fail alike:
+
+```text
+rules/endpoint/event-log-cleared.yaml:14:5: the query failed: SYN0002: Query operator expected.
+rules/endpoint/shadow-copies-deleted.yaml:14:43: the query failed: SEM0100: 'where' operator: Failed to resolve table or column or scalar or graph expression named 'ProcessCommandLin'; did you mean ProcessCommandLine?
+```
+
+The engine places a syntax error by its line in the query, which a `query: |` block keeps as
+lines of the file; a query written another way (`>`, or quoted) is placed at its start, with
+the place in the query said beside it. A name the engine cannot resolve is placed where the
+query first writes it, with the table or column you probably meant.
 
 **Tables.** The emulator holds Defender's tables as advanced hunting has them: 41 of them,
 from the schemas Microsoft publishes for testing Sentinel's KQL (`third_party/azure-sentinel`),

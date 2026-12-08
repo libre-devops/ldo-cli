@@ -396,6 +396,19 @@ def _error_fields(body: object) -> tuple[str | None, str | None, str | None]:
 
 
 _KUSTO_PLACE = re.compile(r"\[line:position=(\d+):(\d+)\]")
+_KUSTO_PLACE_SAID = re.compile(
+    r"(?P<text>.*) \(line (?P<line>\d+), position (?P<position>\d+)\)", re.S
+)
+
+
+def kusto_place(message: str) -> tuple[str, int, int] | None:
+    """A Kusto error's message split from the place in the query it names, as
+    ``_kusto_fields`` writes it: (the message, the line, the position on that line), each
+    counted from 1; None when it names no place."""
+    said = _KUSTO_PLACE_SAID.fullmatch(message)
+    if said is None:
+        return None
+    return said["text"], int(said["line"]), int(said["position"])
 
 
 def _kusto_fields(error: Mapping[str, Any]) -> tuple[str | None, str | None, str | None]:

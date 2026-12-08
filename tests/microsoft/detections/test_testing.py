@@ -9,7 +9,15 @@ import pytest
 import requests
 
 from fakes.http import fake_session
-from fakes.kusto import ENGINE, RULE, TESTS, FakeKusto, kusto_error, write_suite
+from fakes.kusto import (
+    ENGINE,
+    RULE,
+    TESTS,
+    FakeKusto,
+    kusto_error,
+    office_powershell,
+    write_suite,
+)
 from libre_devops_helpers.core.errors import ApiError, InputError
 from libre_devops_helpers.microsoft.detections import tables, testing
 from libre_devops_helpers.microsoft.detections.emulator import KustoEmulator
@@ -332,9 +340,10 @@ def test_each_case_runs_alone_in_a_scratch_database(tmp_path):
     assert commands[3] == ".clear table DeviceProcessEvents data"
     assert commands[4].startswith(".ingest inline into table DeviceProcessEvents")
     assert commands[5] == f".drop database {database}"
+    # Once on empty tables, to check the query runs at all, then once a case.
     assert [query for _, query in kusto.queries] == [
         RULE.split("query: |\n")[1].split("alert:")[0].replace("\n  ", "\n").removeprefix("  ")
-    ] * 2
+    ] * 3
 
 
 def test_rows_are_loaded_as_json_with_their_times_set(tmp_path):
@@ -406,16 +415,79 @@ def test_a_case_passes_only_when_it_alerts_as_expected_with_the_columns_needed(
     assert (passed, said) == (detail == "", detail)
 
 
-def test_a_query_the_engine_refuses_fails_its_cases_with_the_engines_reason(tmp_path):
-    def refuse(query, loaded):
-        return kusto_error("SEM0100", "'where' operator: Failed to resolve 'FileNme'")
+def test_a_query_the_engine_refuses_is_one_failure_where_it_is_and_its_cases_do_not_run(
+    tmp_path,
+):
+    kusto = FakeKusto(
+        lambda query, loaded: kusto_error("SYN0002", "Query operator expected.", (2, 3))
+    )
+    (result,) = ran(kusto, suite_of(tmp_path))
+    rule = Path("rules", "endpoint", "office-powershell.yaml")
+    assert result == CaseResult(
+        "office-powershell",
+        "",
+        "",
+        None,
+        None,
+        False,
+        f"{tmp_path / rule}:6:5: the query failed: SYN0002: Query operator expected.",
+    )
+    assert len(kusto.queries) == 1
+    assert not any(text.startswith(".ingest") for _, text in kusto.commands)
 
-    results = ran(FakeKusto(refuse), suite_of(tmp_path))
-    assert [result.detail for result in results] == [
-        "the query failed: SEM0100: 'where' operator: Failed to resolve 'FileNme'"
-    ] * 2
-    assert not any(result.passed for result in results)
+
+def test_a_name_the_engine_cannot_resolve_is_placed_with_the_name_meant(tmp_path):
+    def refuse(query, loaded):
+        return kusto_error(
+            "SEM0100",
+            "'where' operator: Failed to resolve table or column or scalar or graph expression "
+            "named 'FileNme'",
+        )
+
+    rule = RULE.replace(
+        '| where FileName == "powershell.exe"', '| where FileNme == "powershell.exe"'
+    )
+    (result,) = ran(FakeKusto(refuse), suite_of(tmp_path, rule=rule))
+    assert result.detail.endswith(
+        "office-powershell.yaml:7:11: the query failed: SEM0100: 'where' operator: Failed to "
+        "resolve table or column or scalar or graph expression named 'FileNme'; did you mean "
+        "FileName?"
+    )
+
+
+def test_a_query_that_fails_only_on_a_cases_rows_fails_that_case_where_it_is(tmp_path):
+    def answer(query, loaded):
+        if loaded.get("DeviceProcessEvents"):
+            return kusto_error("SEM0001", "division by zero", (4, 12))
+        return ["Timestamp"], []
+
+    results = ran(FakeKusto(answer), suite_of(tmp_path))
+    assert [(result.case, result.passed) for result in results] == [
+        ("Word launches PowerShell", False),
+        ("An admin runs PowerShell from a terminal", False),
+    ]
+    assert results[0].detail.endswith(
+        "office-powershell.yaml:8:14: the query failed: SEM0001: division by zero"
+    )
     assert results[0].rows is None
+
+
+def test_each_rules_query_is_checked_on_tables_emptied_of_the_last_rules_rows(tmp_path):
+    rules, tests = write_suite(tmp_path)
+    for name in ("second", "third"):
+        (rules / "endpoint" / f"{name}.yaml").write_text(RULE, encoding="utf-8")
+        (tests / "endpoint" / f"{name}.yaml").write_text(TESTS, encoding="utf-8")
+    suite = testing.load(testing.find_rules([rules]), tests, KNOWN)
+    seen = []
+
+    def answer(query, loaded):
+        seen.append(sum(len(rows) for rows in loaded.values()))
+        return office_powershell(query, loaded)
+
+    results = ran(FakeKusto(answer), suite)
+    assert all(result.passed for result in results)
+    # Each rule's check (every third query) sees no rows, after the last rule's case had one.
+    assert seen == [0, 1, 1] * 3
 
 
 def test_rows_the_engine_will_not_load_fail_the_case(tmp_path):
@@ -425,7 +497,7 @@ def test_rows_the_engine_will_not_load_fail_the_case(tmp_path):
     assert [result.detail for result in results] == [
         "the rows could not be loaded: BadRequest_InvalidData: cannot parse the row"
     ] * 2
-    assert kusto.queries == []
+    assert len(kusto.queries) == 1  # the query's check, before any rows
 
 
 def test_an_emulator_that_stops_answering_ends_the_run(tmp_path):
@@ -436,6 +508,25 @@ def test_an_emulator_that_stops_answering_ends_the_run(tmp_path):
     gone = FakeKusto(lambda query, loaded: requests.ConnectionError("gone"))
     with pytest.raises(ApiError):
         ran(gone, suite_of(tmp_path / "again"))
+
+
+def test_a_rule_file_that_is_not_utf8_is_a_problem(tmp_path):
+    rules, tests = write_suite(tmp_path)
+    (rules / "endpoint" / "office-powershell.yaml").write_bytes(b"query: caf\xe9\n")
+    (rule,) = testing.load(testing.find_rules([rules]), tests, KNOWN)
+    assert len(rule.problems) == 1
+    assert "UTF-8" in rule.problems[0]
+    assert rule.query == ""
+
+
+def test_an_emulator_that_stops_answering_during_a_case_ends_the_run(tmp_path):
+    def answer(query, loaded):
+        if loaded.get("DeviceProcessEvents"):
+            return requests.ConnectionError("gone")
+        return office_powershell(query, loaded)
+
+    with pytest.raises(ApiError):
+        ran(FakeKusto(answer), suite_of(tmp_path))
 
 
 def test_problems_come_before_the_cases_that_could_run(tmp_path):

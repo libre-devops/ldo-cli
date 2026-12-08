@@ -136,16 +136,25 @@ def test_an_emulator_that_is_not_running_exits_1_saying_how_to_start_one(config_
     assert str(result.exception).endswith("is the Kusto emulator running?")
 
 
-def test_a_query_the_engine_refuses_is_a_failed_case(config_file, tmp_path):
+def test_a_query_the_engine_refuses_is_one_failure_at_its_place_in_the_rule(config_file, tmp_path):
     rules, tests = write_suite(tmp_path)
     kusto = FakeKusto(
         lambda query, loaded: kusto_error("SYN0002", "Query operator expected.", (2, 3))
     )
     result = run(config_file, kusto, args(rules, tests, "-o", "json"))
     assert result.exit_code == 3
-    assert {record["detail"] for record in json.loads(result.stdout)} == {
-        "the query failed: SYN0002: Query operator expected. (line 2, position 3)"
-    }
+    rule = rules / "endpoint" / "office-powershell.yaml"
+    assert json.loads(result.stdout) == [
+        {
+            "rule": "office-powershell",
+            "case": None,
+            "expect": None,
+            "count": None,
+            "rows": None,
+            "passed": False,
+            "detail": f"{rule}:6:5: the query failed: SYN0002: Query operator expected.",
+        }
+    ]
 
 
 def test_an_unknown_option_is_a_usage_error(config_file, tmp_path):
