@@ -1,6 +1,6 @@
 [project]
 name = "libre-devops-helpers"
-version = "0.10.0"
+version = "0.11.0"
 description = "Libre DevOps Helpers: a fast, read-only CLI and importable helpers for Entra ID, Defender XDR, Intune, Azure, Graph, PIM, Logic Apps, ServiceNow, Jira and Confluence, also shipped as a container image."
 # The README, for PyPI with its relative links made absolute; see fancy-pypi-readme below.
 dynamic = ["readme"]
