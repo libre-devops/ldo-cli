@@ -187,7 +187,11 @@ one event at a time, within the limits Microsoft lists in
 
 ```text
 FILE                                   LINE  COLUMN  SEVERITY  RULE                 MESSAGE
+-------------------------------------  ----  ------  --------  -------------------  -------------------------------------------------------------------------------------------------------------------
+rules/endpoint/event-log-cleared.yaml  14    62      error     continuous-operator  has_any is not one of the operators a continuous rule may use: write has ... or has ... instead
 rules/endpoint/event-log-cleared.yaml  15    20      error     continuous-operator  in~ is not one of the operators a continuous rule may use: write =~ ... or =~ ..., or tolower(...) in (...) instead
+rules/endpoint/event-log-cleared.yaml  16    34      error     continuous-operator  has_any is not one of the operators a continuous rule may use: write has ... or has ... instead
+1 rule file(s), 1 continuous: 3 error(s), 0 warning(s)
 ```
 
 A rule on a schedule may use all of KQL, and is not checked. Nothing signs in and the emulator

@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from fakes.kusto import RULE, write_suite
 from fakes.tenant import run
@@ -42,7 +43,8 @@ def test_the_rules_folder_is_the_default(config_file, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     result = run(config_file, None, args("-o", "csv"))
     assert result.exit_code == 3, result.output
-    assert result.stdout.splitlines()[1].startswith("rules/endpoint/office-powershell.yaml,6,37,")
+    written = Path("rules", "endpoint", "office-powershell.yaml")
+    assert result.stdout.splitlines()[1].startswith(f"{written},6,37,")
 
 
 def test_no_rule_files_is_an_error(config_file, tmp_path):
