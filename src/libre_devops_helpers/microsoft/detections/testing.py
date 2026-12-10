@@ -140,13 +140,15 @@ class Case:
 class RuleTests:
     """A rule (or a hunt) and its tests, as read: ``problems`` says what is wrong with
     either, each on its own, and the cases are those that could be read. ``source`` is
-    where the query is in the rule's file."""
+    where the query is in the rule's file, ``written`` the query as it is there, and
+    ``query`` the one that runs: with ``excluded``, the line its exclusions append."""
 
     name: str
     path: Path
     kind: Kind = DETECTION
     tests: Path | None = None
     query: str = ""
+    written: str = ""
     source: QuerySource | None = None
     mapped: list[str] = field(default_factory=list)
     excluded: str = ""
@@ -248,7 +250,7 @@ def _read_rule(rule: RuleTests, excluded: Sequence[exclusions.Exclusion], today:
     if not isinstance(query, str) or not query.strip():
         rule.problems.append(f"{rule.path}: the {rule.kind.noun} has no query")
         return
-    rule.query = query
+    rule.query = rule.written = query
     rule.source = query_errors.source_of(rule.path, text, *scanned.places.at(0, ["query"]), query)
     if rule.kind.alerts:
         rule.mapped = mapped_columns(spec)
@@ -567,19 +569,35 @@ def _refused(
     mistake in the query fails every case alike, so it is said once, where it is in the
     rule's file, and the cases do not run."""
     _clear(emulator, database, loaded)
+    error = _failure(emulator, database, rule.query)
+    if error is None:
+        return ""
+    if rule.excluded:
+        # Which is at fault, the query or the line added to it? The query alone says.
+        written = _failure(emulator, database, rule.written)
+        if written is None:
+            source = rule.source or QuerySource(rule.path, 1, 1)
+            return query_errors.explain_appended(source, rule.excluded, error)
+        error = written
+    return _query_failed(rule, error, known)
+
+
+def _failure(emulator: KustoEmulator, database: str, query: str) -> ApiError | None:
+    """The engine's refusal of ``query``, or nothing when it runs."""
     try:
-        emulator.query(rule.query, database)
+        emulator.query(query, database)
     except ApiError as exc:
         if exc.status is None:
             raise
-        return _query_failed(rule, exc, known)
-    return ""
+        return exc
+    return None
 
 
 def _query_failed(rule: RuleTests, error: ApiError, known: schemas.Tables) -> str:
-    """The engine's reason for refusing a rule's query, placed in the rule's file."""
+    """The engine's reason for refusing a rule's query, placed in the rule's file: by the
+    query as it is written there, which the line its exclusions append comes after."""
     source = rule.source or QuerySource(rule.path, 1, 1)
-    return query_errors.explain(source, rule.query, error, known)
+    return query_errors.explain(source, rule.written or rule.query, error, known)
 
 
 def _run_case(

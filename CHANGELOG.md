@@ -3,6 +3,28 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- `ldo xdr detections check --action-types` no longer reports an empty value as an unknown
+  action type: `ActionType != ""` asks whether there is one. A character written by its code
+  in a compared string (`\u0043`, `\x43`) is read as Kusto reads it.
+- A value an exclusion leaves out is lowered as Kusto's `tolower` lowers it, which is what
+  the appended line compares it with: the dotted capital I (U+0130) is kept, and a capital
+  sigma at a word's end is the same small sigma as anywhere else. Lowered as Python does, a
+  value with either never matched.
+- `ldo xdr detections test --exclusions`: when a rule's query runs alone but not with the
+  line its exclusions append (it no longer returns a column one compares, say), the failure
+  says so and shows the line, where it had pointed at a line of the rule's file past its
+  query.
+- `ldo xdr detections check --exclusions`: a name that is one rule's id and another's file
+  name is judged by both, as it is applied to both, and not by the first alone; and a second
+  YAML document in an exclusions file is an error, where it had been ignored: Terraform
+  refuses the file. An unquoted `yes`, `no`, `on` or `off` (or `y`, `n`) among an
+  exclusion's `values`, `rules` or `columns` is an error too: Terraform reads it as true or
+  false, so the module was leaving out `true` where `ldo` tested `yes`, and now refuses it.
+
 ## 0.13.0
 
 ### Added

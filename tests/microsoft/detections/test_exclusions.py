@@ -185,6 +185,49 @@ def test_a_file_that_is_not_one_of_exclusions_is_one_problem(tmp_path, text, mes
     assert message in row[3]
 
 
+@pytest.mark.parametrize(
+    ("written", "notes"),
+    [
+        (
+            "values: [yes, 'yes', \"on\", Off]",
+            [
+                [3, 14, "error", "yes is true to Terraform's yamldecode, not text: quote it"],
+                [3, 32, "error", "Off is false to Terraform's yamldecode, not text: quote it"],
+            ],
+        ),
+        (
+            "values:\n      - n\n      - nobody@contoso.com",
+            [[4, 9, "error", "n is false to Terraform's yamldecode, not text: quote it"]],
+        ),
+        (
+            "values: [svc-backup@contoso.com]\n    columns: [ON]",
+            [[4, 15, "error", "ON is true to Terraform's yamldecode, not text: quote it"]],
+        ),
+        ("values: [yEs, 'no', True-ish]", []),
+    ],
+    ids=["flow", "block", "columns", "text-to-both"],
+)
+def test_a_word_terraform_reads_as_true_or_false_is_to_be_quoted(tmp_path, written, notes):
+    # The module is given true or false by yamldecode, and refuses it.
+    loaded = _load(tmp_path, ENTRY.replace("values: [svc-backup@contoso.com]", written))
+    assert _rows(loaded.notes) == notes
+    assert len(loaded.exclusions) == (0 if notes else 1)
+
+
+def test_a_second_document_is_refused_as_terraform_refuses_the_file(tmp_path):
+    loaded = _load(tmp_path, ENTRY + "---\n" + ENTRY)
+    assert loaded.exclusions == []
+    assert _rows(loaded.notes) == [
+        [
+            8,
+            1,
+            "error",
+            "an exclusions file holds one document, and Terraform refuses a second: move its "
+            "entries into the list above, or a file of their own",
+        ]
+    ]
+
+
 def test_a_file_that_cannot_be_read_is_one_problem(tmp_path):
     path = tmp_path / "binary.yaml"
     path.write_bytes(b"\xff\xfe\x00bad")
@@ -316,6 +359,17 @@ def test_a_rule_named_that_there_is_not_is_an_error_with_the_nearest(tmp_path):
     ]
 
 
+def test_a_name_two_rules_share_is_fine_when_either_maps_the_kind(tmp_path):
+    # remote-desktop is one rule's id, and here another's file name: the exclusion is applied
+    # to both, so it is only a problem when neither maps an account.
+    loaded = _load(tmp_path, ENTRY.replace("[group-added]", "[remote-desktop]"))
+    assert "does not map" in _rows(exclusions.check(loaded, RULES, TODAY))[0][3]
+    other = {"alert": {"entity_mappings": {"accounts": [{"upn_column": "AccountUpn"}]}}}
+    both = [*RULES, (Path("rules", "identity", "remote-desktop.yaml"), other)]
+    assert exclusions.check(loaded, both, TODAY) == []
+    assert exclusions.check(loaded, both[::-1], TODAY) == []
+
+
 def test_every_rule_needs_one_rule_that_maps_the_kind(tmp_path):
     text = ENTRY.replace("kind: accounts", "kind: urls").replace("[group-added]", '["*"]')
     assert _checked(tmp_path, text) == [
@@ -343,6 +397,14 @@ def test_columns_must_be_mapped_by_a_rule_it_applies_to(tmp_path):
     assert _checked(tmp_path, text) == [
         [4, 12, "error", "no rule maps DeviceName as one of its accounts"]
     ]
+
+
+def test_a_value_is_lowered_as_kusto_lowers_it():
+    # Asked of the Kusto emulator: tolower keeps the dotted capital I, and writes a capital
+    # sigma as the same small sigma at a word's end. Python's lower() does neither.
+    written = "\u0130STANBUL \u039f\u0394\u039f\u03a3 STRA\u1e9eE"
+    assert exclusions.lowered(written) == "\u0130stanbul \u03bf\u03b4\u03bf\u03c3 stra\u00dfe"
+    assert written.lower() != exclusions.lowered(written)
 
 
 def test_without_exclusions_a_query_is_unchanged():

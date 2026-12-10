@@ -177,6 +177,24 @@
       "name": "strings-and-comments-elsewhere",
       "query": "DeviceNetworkEvents\n// ActionType == \"NotOne\"\n| where ActionType == \"ConnectionSuccess\" and RemoteUrl == \"ActionType\"",
       "notes": []
+    },
+    {
+      "name": "an-empty-value-is-not-one-meant",
+      "query": "DeviceProcessEvents\n| where ActionType != \"\" and ActionType in (\"\", \"ProcessCreated\")\n| where ActionType !~ '' or ActionType startswith \"\"",
+      "notes": []
+    },
+    {
+      "name": "a-character-written-by-its-code",
+      "query": "DeviceProcessEvents\n| where ActionType == \"Process\\u0043reated\" or ActionType == \"\\x50rocessCreated\"\n| where ActionType == \"Process\\u0043reate\"",
+      "notes": [
+        [
+          3,
+          23,
+          "error",
+          "action-type",
+          "\"ProcessCreate\" is not an action type of DeviceProcessEvents, as Defender's schema lists them: did you mean \"ProcessCreated\"?"
+        ]
+      ]
     }
   ]
 }

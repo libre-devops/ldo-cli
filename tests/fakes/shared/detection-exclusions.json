@@ -1,5 +1,5 @@
 {
-  "about": "Applying exclusions to custom detection rules: the Python package's microsoft.detections.exclusions (xdr detections test and check --exclusions) and the Terraform module terraform-msgraph-xdr-custom-detection-rules (its exclusions variable), which must append the same line to the same rules. kinds are the entity mapping groups an exclusion may name. Each case gives the day it is applied on (today, UTC), the rules, each with its file under the rules folder and what it holds, the exclusions, and each rule's query as it is deployed, by the rule's id as the module keys it (its id field, or else its file name).",
+  "about": "Applying exclusions to custom detection rules: the Python package's microsoft.detections.exclusions (xdr detections test and check --exclusions) and the Terraform module terraform-msgraph-xdr-custom-detection-rules (its exclusions variable), which must append the same line to the same rules. kinds are the entity mapping groups an exclusion may name. Each case gives the day it is applied on (today, UTC), the rules, each with its file under the rules folder and what it holds, the exclusions, and each rule's query as it is deployed, by the rule's id as the module keys it (its id field, or else its file name). A value is lowered as Kusto's tolower lowers it, since that is what the line compares it with: each character on its own (a capital sigma is the same small sigma wherever it stands) and the dotted capital I, U+0130, kept; and a column's values are listed in order of code point.",
   "version": 1,
   "kinds": [
     "accounts",
@@ -612,6 +612,107 @@
       ],
       "queries": {
         "rdp": "DeviceNetworkEvents\n| where RemotePort == 3389\n| project Timestamp, ReportId, DeviceId, DeviceName\n| where tolower(tostring(DeviceId)) !in (@\"jump01\") and tolower(tostring(DeviceName)) !in (@\"jump01\")"
+      }
+    },
+    {
+      "name": "letters-lowered-as-kusto-lowers-them",
+      "today": "2027-01-15",
+      "rules": [
+        {
+          "file": "endpoint/scripts.yaml",
+          "rule": {
+            "display_name": "Scripts",
+            "frequency": "PT1H",
+            "query": "DeviceProcessEvents\n| project Timestamp, ReportId, DeviceId, DeviceName\n",
+            "alert": {
+              "severity": "low",
+              "mitre": [
+                {
+                  "tactic": "Execution",
+                  "techniques": [
+                    "T1059"
+                  ]
+                }
+              ],
+              "entity_mappings": {
+                "hosts": [
+                  {
+                    "name_column": "DeviceName"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "exclusions": [
+        {
+          "kind": "hosts",
+          "values": [
+            "İSTANBUL-PC",
+            "ΟΔΟΣ",
+            "STRAẞE",
+            "ÉCOLE-01"
+          ],
+          "rules": [
+            "scripts"
+          ],
+          "reason": "Expected behaviour.",
+          "expires": "2027-06-30"
+        }
+      ],
+      "queries": {
+        "scripts": "DeviceProcessEvents\n| project Timestamp, ReportId, DeviceId, DeviceName\n| where tolower(tostring(DeviceName)) !in (@\"straße\", @\"école-01\", @\"İstanbul-pc\", @\"οδοσ\")"
+      }
+    },
+    {
+      "name": "values-in-order-of-code-point",
+      "today": "2027-01-15",
+      "rules": [
+        {
+          "file": "endpoint/scripts.yaml",
+          "rule": {
+            "display_name": "Scripts",
+            "frequency": "PT1H",
+            "query": "DeviceProcessEvents\n| project Timestamp, ReportId, DeviceId, DeviceName\n",
+            "alert": {
+              "severity": "low",
+              "mitre": [
+                {
+                  "tactic": "Execution",
+                  "techniques": [
+                    "T1059"
+                  ]
+                }
+              ],
+              "entity_mappings": {
+                "hosts": [
+                  {
+                    "name_column": "DeviceName"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "exclusions": [
+        {
+          "kind": "hosts",
+          "values": [
+            "ａbc",
+            "😀",
+            "zebra"
+          ],
+          "rules": [
+            "scripts"
+          ],
+          "reason": "Expected behaviour.",
+          "expires": "2027-06-30"
+        }
+      ],
+      "queries": {
+        "scripts": "DeviceProcessEvents\n| project Timestamp, ReportId, DeviceId, DeviceName\n| where tolower(tostring(DeviceName)) !in (@\"zebra\", @\"ａbc\", @\"😀\")"
       }
     }
   ]

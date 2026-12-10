@@ -94,8 +94,12 @@ def test_a_file_that_cannot_be_read_is_an_input_error(tmp_path, name, text, mess
         ('H"hidden"', "hidden"),
         ("```multi\nline```", "multi\nline"),
         ('"\\q"', "q"),
+        ('"\\u00e9\\x41\\a\\0\\u12"', "\u00e9A\a\0u12"),
     ],
-    ids=["escapes", "single", "verbatim", "hidden-verbatim", "hidden", "fenced", "unknown"],
+    ids=[
+        *("escapes", "single", "verbatim", "hidden-verbatim", "hidden", "fenced", "unknown"),
+        "by-its-code",
+    ],
 )
 def test_a_string_literal_is_read_as_kusto_reads_it(written, value):
     assert action_types._literal(written) == value

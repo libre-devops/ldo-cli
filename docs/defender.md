@@ -346,7 +346,8 @@ Each value is compared, in any case, with every column the rule maps for that ki
 service account that adds members is the account making the change, not the one changed, and
 leaving out the account changed would hide an attacker adding that account to a group. The
 exclusions that apply to a rule become one `where` on the end of its query, which a continuous
-rule may use too:
+rule may use too. A value is text: quote a number, and `yes`, `no`, `on` or `off`, which
+Terraform reads as true or false:
 
 ```text
 | where tolower(tostring(TargetAccountUpn)) !in (@"svc-backup@contoso.com")

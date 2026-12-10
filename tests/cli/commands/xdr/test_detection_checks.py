@@ -1,9 +1,10 @@
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 from fakes.kusto import RULE, write_suite
 from fakes.tenant import run
+from libre_devops_helpers.cli.commands.xdr import detection_checks
 from libre_devops_helpers.core.errors import InputError
 
 CONTINUOUS = RULE.replace("frequency: PT1H", "frequency: PT0S")
@@ -140,10 +141,18 @@ def test_an_expired_exclusion_or_an_unknown_rule_exits_3(config_file, tmp_path):
     ]
 
 
-def test_an_exclusion_near_its_date_is_a_warning(config_file, tmp_path):
+class _Noon(datetime):
+    """The command's clock, held at one moment, so that no test reads the real one."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2027, 1, 15, 12, tzinfo=tz)
+
+
+def test_an_exclusion_near_its_date_is_a_warning(config_file, tmp_path, monkeypatch):
+    monkeypatch.setattr(detection_checks, "datetime", _Noon)
     rules, _tests = write_suite(tmp_path, rule=RULE.replace("in~", "in"))
-    soon = datetime.now(UTC).date() + timedelta(days=10)
-    folder = _exclusions(tmp_path, soon.isoformat())
+    folder = _exclusions(tmp_path, "2027-01-25")
     result = run(config_file, None, args(str(rules), "--exclusions", str(folder), "-o", "csv"))
     assert result.exit_code == 0, result.output
     assert ',warning,exclusion,"expires in 10 day(s)' in result.stdout

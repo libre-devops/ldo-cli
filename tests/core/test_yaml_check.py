@@ -101,6 +101,15 @@ def test_dates_are_rewritten_as_terraform_rewrites_them(text, expected):
     assert (None if rewritten == text else rewritten) == (None if expected == text else expected)
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("yes", True), ("On", True), ("Y", True), ("OFF", False), ("n", False)]
+    + [(text, None) for text in ("true", "yEs", "nope", "", "0")],
+)
+def test_a_word_is_a_boolean_as_terraform_takes_it(text, expected):
+    assert yaml_check.terraform_boolean(text) is expected
+
+
 # What the cases do not reach ----------------------------------------------------------------
 
 

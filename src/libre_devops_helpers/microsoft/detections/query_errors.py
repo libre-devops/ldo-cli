@@ -92,6 +92,20 @@ def explain(
     return f"{source.path}:{line_at}:{column_at}: the query failed: {text}{meant}"
 
 
+def explain_appended(source: QuerySource, appended: str, error: ApiError) -> str:
+    """What the engine said of ``appended``, the line a rule's exclusions add to its query,
+    when the query runs without it: placed at the query, since the line is in no file, and
+    shown, since it is what must change (the query returns a column no longer, say)."""
+    text = reason(error)
+    found = kusto_place(text)
+    if found is not None:
+        text = found[0]
+    return (
+        f"{source.path}:{source.line}:{source.column}: the query runs, but not with the line "
+        f"its exclusions append, {appended}: {text}"
+    )
+
+
 def reason(error: ApiError) -> str:
     """The engine's reason, without the name and status every one of them starts with."""
     text = str(error)

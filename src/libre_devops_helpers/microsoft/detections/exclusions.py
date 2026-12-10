@@ -43,7 +43,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from libre_devops_helpers.core import fields, util, yaml_reader
+from libre_devops_helpers.core import fields, util, yaml_check, yaml_reader
 from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.core.json_text import Note
 from libre_devops_helpers.core.text_files import read_text
@@ -66,6 +66,8 @@ _COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SHAPE = "write exclusions: followed by a list of entries, each with " + ", ".join(REQUIRED)
 # The whitespace the Terraform module's regular expression (RE2's \s) trims from a query's end.
 _TRAILING = " \t\n\f\r"
+# The one letter Kusto's tolower leaves as it is, where Python writes an i and a combining dot.
+_DOTTED_CAPITAL_I = "\u0130"
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,15 @@ def _read_file(path: Path, loaded: Loaded) -> None:
     if scanned.error is not None or scanned.places is None:
         loaded.notes.append((path, _yaml_note(scanned.error)))
         return
+    if len(scanned.documents) > 1:
+        # Terraform's yamldecode refuses the whole file, so nothing in it would deploy.
+        line, column = scanned.places.at(1, [])
+        message = (
+            "an exclusions file holds one document, and Terraform refuses a second: move its "
+            "entries into the list above, or a file of their own"
+        )
+        loaded.notes.append((path, Note(line, column, "error", RULE, message)))
+        return
     document = scanned.documents[0]
     entries = document.get("exclusions") if isinstance(document, dict) else None
     if not isinstance(entries, list):
@@ -130,8 +141,10 @@ def _read_file(path: Path, loaded: Loaded) -> None:
         line, column = scanned.places.at(0, [extra], key=True)
         note = Note(line, column, "error", RULE, f"unknown key {extra}: {_SHAPE}")
         loaded.notes.append((path, note))
+    # Each value written plain, by where it is: Terraform reads some as other than text.
+    plain = {(found.line, found.column): found.text for found in scanned.plains if not found.key}
     for index, entry in enumerate(entries):
-        reader = _Entry(path, scanned.places, index)
+        reader = _Entry(path, scanned.places, index, plain)
         exclusion = reader.read(entry)
         placed = sorted(reader.notes, key=lambda note: (note.line, note.column))
         loaded.notes.extend((path, note) for note in placed)
@@ -149,10 +162,17 @@ def _yaml_note(error: Exception | None) -> Note:
 class _Entry:
     """Reads one entry, saying where each problem in it is."""
 
-    def __init__(self, path: Path, places: yaml_reader.Places, index: int) -> None:
+    def __init__(
+        self,
+        path: Path,
+        places: yaml_reader.Places,
+        index: int,
+        plain: dict[tuple[int, int], str] | None = None,
+    ) -> None:
         self.path = path
         self.places = places
         self.index = index
+        self.plain = plain or {}
         self.notes: list[Note] = []
         self.where: dict[str, tuple[int, int]] = {"": self._at([], key=True)}
 
@@ -235,6 +255,13 @@ class _Entry:
                 self._problem(place, f"each of {key} is text, and not empty: quote a number")
             elif "\n" in value or "\r" in value:
                 self._problem(place, f"each of {key} is one line")
+            elif (truth := yaml_check.terraform_boolean(self.plain.get(place, ""))) is not None:
+                # The module, reading the file with yamldecode, is given true or false, and
+                # refuses it: what is left out must be what was written.
+                word = "true" if truth else "false"
+                self._problem(
+                    place, f"{value} is {word} to Terraform's yamldecode, not text: quote it"
+                )
             else:
                 found.append(value)
         return tuple(found)
@@ -331,9 +358,19 @@ def where(
         if not applies(exclusion, names):
             continue
         for column in compared(exclusion, columns):
-            by_column.setdefault(column, set()).update(value.lower() for value in exclusion.values)
+            by_column.setdefault(column, set()).update(map(lowered, exclusion.values))
     tests = [_left_out(column, values) for column, values in sorted(by_column.items())]
     return "| where " + " and ".join(tests) if tests else ""
+
+
+def lowered(value: str) -> str:
+    """``value`` as Kusto's tolower writes it, which is what the appended line compares it
+    with: each character lowered on its own, so a capital sigma is the same small sigma
+    wherever it stands, and the dotted capital I (U+0130) kept. Python's lower() differs on
+    both, and a value it lowered would never match. Checked against the Kusto emulator for
+    every letter with a lowercase form: only letters newer than the engine's Unicode tables
+    (those Unicode 16 added) can differ."""
+    return "".join(char if char == _DOTTED_CAPITAL_I else char.lower() for char in value)
 
 
 def _left_out(column: str, values: set[str]) -> str:
@@ -405,13 +442,15 @@ def _named(exclusion: Exclusion, known: _Known) -> list[Note]:
     found: list[Note] = []
     for number, name in enumerate(exclusion.rules):
         line, column = exclusion.at(f"rules.{number}")
-        columns = next((mapped for names, mapped in known if name in names), None)
-        if columns is None:
+        # A name can be one rule's id and another's file name: it is applied to each, so it
+        # is a problem only when none of them maps what it compares, as the module has it.
+        named = [mapped for names, mapped in known if name in names]
+        if not named:
             close = util.closest(name, every)
             nearest = f": did you mean {close}?" if close else ""
             message = f"no rule is named {name}, by its id or its file name{nearest}"
             found.append(Note(line, column, "error", RULE, message))
-        elif not _compares(exclusion, columns):
+        elif not any(_compares(exclusion, columns) for columns in named):
             message = f"{name} does not map {_mapped(exclusion)}, so nothing would be left out"
             found.append(Note(line, column, "error", RULE, message))
     return found

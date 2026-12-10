@@ -111,6 +111,13 @@ def check(text: str, schema: json_schema.Schema | None = None) -> list[Note]:
     return sorted(notes, key=lambda note: (note.line, note.column))
 
 
+def terraform_boolean(text: str) -> bool | None:
+    """What Terraform's ``yamldecode`` makes of ``text`` written plain when it takes it for
+    a boolean, as YAML 1.1 does and this package's reader does not (``yes``, ``on``,
+    ``off`` ...). None when it does not."""
+    return _BOOLEAN_WORDS.get(text)
+
+
 def terraform_date(text: str) -> str | None:
     """What Terraform's ``yamldecode`` makes of ``text`` written plain when it takes it for
     a date: RFC 3339 text, with no fraction of a second. None when it does not."""

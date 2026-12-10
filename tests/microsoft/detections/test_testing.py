@@ -515,6 +515,45 @@ def test_a_name_the_engine_cannot_resolve_is_placed_with_the_name_meant(tmp_path
     )
 
 
+def _tuned(folder: Path) -> list[testing.RuleTests]:
+    """The suite with an exclusion in force on its rule."""
+    rules, tests = write_suite(folder)
+    found = testing.find_rules([rules])
+    return testing.load(found, tests, KNOWN, excluded=_exclusions(folder), today=NOW.date())
+
+
+def test_a_query_that_runs_but_not_with_its_exclusions_line_says_which_is_at_fault(tmp_path):
+    def answer(query, loaded):
+        if "!in" in query:
+            return kusto_error(
+                "SEM0100", "'where' operator: Failed to resolve scalar expression named 'DeviceId'"
+            )
+        return office_powershell(query, loaded)
+
+    kusto = FakeKusto(answer)
+    (result,) = ran(kusto, _tuned(tmp_path))
+    rule = tmp_path / "rules" / "endpoint" / "office-powershell.yaml"
+    assert result.detail == (
+        f"{rule}:4:8: the query runs, but not with the line its exclusions append, "
+        '| where tolower(tostring(DeviceId)) !in (@"finance-pc-07") and '
+        "tolower(tostring(DeviceName)) !in (@\"finance-pc-07\"): SEM0100: 'where' operator: "
+        "Failed to resolve scalar expression named 'DeviceId'"
+    )
+    # The query with the line, then alone to see which is at fault; no case runs.
+    assert [query.count("!in") for _, query in kusto.queries] == [2, 0]
+
+
+def test_a_query_refused_with_or_without_its_exclusions_is_placed_as_it_is_written(tmp_path):
+    kusto = FakeKusto(
+        lambda query, loaded: kusto_error("SYN0002", "Query operator expected.", (2, 3))
+    )
+    (result,) = ran(kusto, _tuned(tmp_path))
+    assert result.detail.endswith(
+        "office-powershell.yaml:6:5: the query failed: SYN0002: Query operator expected."
+    )
+    assert len(kusto.queries) == 2
+
+
 def test_a_query_that_fails_only_on_a_cases_rows_fails_that_case_where_it_is(tmp_path):
     def answer(query, loaded):
         if loaded.get("DeviceProcessEvents"):

@@ -24,6 +24,7 @@ Public API::
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping, Sequence
 from functools import cache
 from pathlib import Path
@@ -198,7 +199,10 @@ def _part(operator: str) -> tuple[Callable[[str, str], bool], bool] | None:
 
 
 def _unknown(operator: str, value: str, values: list[str], named: str) -> str:
-    """Why ``value`` is no action type of the tables ``named``, or nothing when it is."""
+    """Why ``value`` is no action type of the tables ``named``, or nothing when it is. An
+    empty value is no action type meant: ActionType != "" asks whether there is one."""
+    if not value:
+        return ""
     part = _part(operator)
     if part is not None:
         test, sensitive = part
@@ -236,7 +240,13 @@ def _literal(text: str) -> str:
     return _unescaped(text[1:-1])
 
 
-_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"', "'": "'"}
+# What Kusto reads after a backslash (asked of the emulator): these, and a character by its
+# code, \uXXXX or \xXX. It refuses a query with any other.
+_ESCAPES = {
+    **{"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"', "'": "'"},
+    **{"a": "\a", "b": "\b", "f": "\f", "v": "\v", "0": "\0"},
+}
+_CODED = re.compile(r"u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2})")
 
 
 def _unescaped(body: str) -> str:
@@ -244,7 +254,11 @@ def _unescaped(body: str) -> str:
     index = 0
     while index < len(body):
         char = body[index]
-        if char == "\\" and index + 1 < len(body):
+        coded = _CODED.match(body, index + 1) if char == "\\" else None
+        if coded is not None:
+            out.append(chr(int(coded[1] or coded[2], 16)))
+            index = coded.end()
+        elif char == "\\" and index + 1 < len(body):
             out.append(_ESCAPES.get(body[index + 1], body[index + 1]))
             index += 2
         else:
