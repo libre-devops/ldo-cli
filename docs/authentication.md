@@ -41,7 +41,7 @@ permissions:
   id-token: write
   contents: read
 steps:
-  - run: uv tool install libre-devops-helpers==0.13.0
+  - run: uv tool install libre-devops-helpers==0.13.1
   - run: ldo --config .github/ldo.toml entra app-credentials -p ci --expiring 30d
 ```
 
