@@ -82,7 +82,7 @@ uv tool upgrade libre-devops-helpers     # later, to the newest release
 
 Add the `keychain` extra (`"libre-devops-helpers[keychain]"`) to keep sign-ins in the macOS
 Keychain or the Linux Secret Service. A tagged release installs straight from GitHub too:
-`uv tool install git+https://github.com/libre-devops/ldo-cli@v0.12.0`.
+`uv tool install git+https://github.com/libre-devops/ldo-cli@v0.13.0`.
 
 Or run the container image, which has the Azure CLI inside:
 `podman run --rm -it ghcr.io/libre-devops/ldo-cli:latest --help`
