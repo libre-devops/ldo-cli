@@ -9,7 +9,8 @@ comments, and each regular expression a quoted string. Where Microsoft's pages d
 custom detections page shows a summarize as fit to run continuously), this follows the list
 that page links to.
 
-The query is read with a tokeniser of its own, so nothing here needs .NET. LibreDevOpsHelpers'
+The query is read with a tokeniser of its own (``read_tokens``), so nothing here needs .NET;
+``checks`` reads a rule's file and places each problem in it. LibreDevOpsHelpers'
 twin, Test-LdoDetectionRule, reads it with Kusto.Language instead, and the cases in the
 shared detection-continuous.json hold the two to the same problems, at the same places, in the
 same words.
@@ -18,15 +19,10 @@ same words.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any
 
-from libre_devops_helpers.core import fields, yaml_reader
-from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.core.json_text import Note
-from libre_devops_helpers.core.text_files import read_text
-from libre_devops_helpers.microsoft.detections import query_errors
 
 # The frequency that runs a rule continuously. The Terraform module compares it in capitals.
 CONTINUOUS = "PT0S"
@@ -181,13 +177,17 @@ _OPENS = {"(": ")", "[": "]", "{": "}"}
 
 
 @dataclass(frozen=True)
-class _Token:
+class Token:
+    """One of a query's tokens: its kind (word, string, number, comment, other), its text,
+    and where it starts, counted in characters from the query's start."""
+
     kind: str
     text: str
     start: int
 
     @property
     def end(self) -> int:
+        """Where the token ends: the character after its last."""
         return self.start + len(self.text)
 
 
@@ -200,16 +200,6 @@ class _Found:
     message: str
 
 
-@dataclass
-class RuleCheck:
-    """What checking one rule file found: whether it runs continuously, and each problem,
-    at its line and column in the file."""
-
-    path: Path
-    continuous: bool = False
-    notes: list[Note] = field(default_factory=list)
-
-
 def is_continuous(frequency: Any) -> bool:
     """Whether a rule's ``frequency`` runs it continuously, as the Terraform module decides."""
     return isinstance(frequency, str) and frequency.strip().upper() == CONTINUOUS
@@ -218,7 +208,7 @@ def is_continuous(frequency: Any) -> bool:
 def problems(query: str) -> list[Note]:
     """Everything in ``query`` a continuous rule may not do, in order, each placed by its
     line and position in the query (both from 1)."""
-    tokens, comments = _read(query)
+    tokens, comments = read_tokens(query)
     statements = _statements(tokens)
     statement = _query_statement(statements)
     names = _operator_names(tokens)
@@ -236,47 +226,6 @@ def problems(query: str) -> list[Note]:
     return [_note(query, problem) for problem in found]
 
 
-def check_rule(path: Path) -> RuleCheck:
-    """Check the rule file ``path``: when it runs continuously, its query against the limits,
-    each problem placed at its line and column in the file. A file that cannot be read as a
-    rule is one problem."""
-    try:
-        text = read_text(path).text
-    except InputError as exc:
-        return RuleCheck(path, notes=[Note(1, 1, "error", "rule-file", str(exc))])
-    scanned = yaml_reader.scan(text)
-    if scanned.error is not None or scanned.places is None:
-        return RuleCheck(path, notes=[_yaml_note(scanned.error)])
-    spec = fields.mapping(scanned.documents[0] if scanned.documents else None)
-    if not is_continuous(spec.get("frequency")):
-        return RuleCheck(path)
-    query = spec.get("query")
-    if not isinstance(query, str) or not query.strip():
-        line, column = scanned.places.at(0, ["frequency"], key=True)
-        message = "the rule runs continuously, and has no query to check"
-        return RuleCheck(path, True, [Note(line, column, "error", "rule-query", message)])
-    source = query_errors.source_of(path, text, *scanned.places.at(0, ["query"]), query)
-    return RuleCheck(path, True, [_placed(source, query, note) for note in problems(query)])
-
-
-def _yaml_note(error: Exception | None) -> Note:
-    """Why a rule file could not be read, where reading stopped, as ``yaml check`` says it."""
-    if isinstance(error, yaml_reader.NotYamlError):
-        hint = f" ({error.hint})" if error.hint else ""
-        return Note(error.line, error.column, "error", "rule-file", error.detail + hint)
-    return Note(1, 1, "error", "rule-file", str(error or "the input is empty"))
-
-
-def _placed(source: query_errors.QuerySource, query: str, note: Note) -> Note:
-    """``note``, placed in the query, placed in the rule's file instead: exactly for a
-    literal block, and otherwise at the query's start, saying where in the query."""
-    exact = source.place(query, note.line, note.column)
-    if exact is not None:
-        return Note(exact[0], exact[1], note.severity, note.rule, note.message)
-    where = f" (line {note.line}, position {note.column} of the query)"
-    return Note(source.line, source.column, note.severity, note.rule, note.message + where)
-
-
 def _note(query: str, problem: _Found) -> Note:
     line = query.count("\n", 0, problem.offset) + 1
     position = problem.offset - (query.rfind("\n", 0, problem.offset) + 1) + 1
@@ -286,13 +235,14 @@ def _note(query: str, problem: _Found) -> Note:
 # Reading ------------------------------------------------------------------------------------
 
 
-def _read(query: str) -> tuple[list[_Token], list[_Token]]:
-    """The query's tokens, without spaces, and its comments apart."""
-    tokens: list[_Token] = []
-    comments: list[_Token] = []
+def read_tokens(query: str) -> tuple[list[Token], list[Token]]:
+    """The query's tokens, without spaces, and its comments apart: strings and comments are
+    read first, so nothing inside one is taken for code."""
+    tokens: list[Token] = []
+    comments: list[Token] = []
     for match in _TOKEN.finditer(query):
         kind = match.lastgroup or "other"
-        token = _Token(kind, match.group(), match.start())
+        token = Token(kind, match.group(), match.start())
         if kind == "comment":
             comments.append(token)
         elif kind != "space":
@@ -300,9 +250,9 @@ def _read(query: str) -> tuple[list[_Token], list[_Token]]:
     return tokens, comments
 
 
-def _statements(tokens: list[_Token]) -> list[list[_Token]]:
+def _statements(tokens: list[Token]) -> list[list[Token]]:
     """The tokens of each statement: the query split at each ; outside brackets."""
-    statements: list[list[_Token]] = [[]]
+    statements: list[list[Token]] = [[]]
     closing: list[str] = []
     for token in tokens:
         if token.text in _OPENS:
@@ -316,7 +266,7 @@ def _statements(tokens: list[_Token]) -> list[list[_Token]]:
     return [statement for statement in statements if statement]
 
 
-def _query_statement(statements: list[list[_Token]]) -> list[_Token]:
+def _query_statement(statements: list[list[Token]]) -> list[Token]:
     """The statement that is the query: the first that is not a let, set or other."""
     for statement in statements:
         if statement[0].text != "let" and statement[0].text not in _OTHER_STATEMENTS:
@@ -324,7 +274,7 @@ def _query_statement(statements: list[list[_Token]]) -> list[_Token]:
     return []
 
 
-def _operator_names(tokens: list[_Token]) -> dict[int, str]:
+def _operator_names(tokens: list[Token]) -> dict[int, str]:
     """Each operator, by the index of its first token: its name, with a dashed name's parts
     (project-away) joined. An operator comes after a |, or opens a bracketed sub-query."""
     names: dict[int, str] = {}
@@ -337,12 +287,12 @@ def _operator_names(tokens: list[_Token]) -> dict[int, str]:
     return names
 
 
-def _opens_query(tokens: list[_Token], name: str, last: int) -> bool:
+def _opens_query(tokens: list[Token], name: str, last: int) -> bool:
     following = tokens[last + 1] if last + 1 < len(tokens) else None
     return name in _TABULAR and following is not None and following.kind in _ARGUMENTS
 
 
-def _dashed(tokens: list[_Token], index: int) -> tuple[str, int]:
+def _dashed(tokens: list[Token], index: int) -> tuple[str, int]:
     """The name starting at ``index``, with its dashed parts, and the index of its last."""
     name = tokens[index].text
     end = tokens[index].end
@@ -359,7 +309,7 @@ def _dashed(tokens: list[_Token], index: int) -> tuple[str, int]:
 # Checking -----------------------------------------------------------------------------------
 
 
-def _statement_problems(statements: list[list[_Token]], statement: list[_Token]) -> list[_Found]:
+def _statement_problems(statements: list[list[Token]], statement: list[Token]) -> list[_Found]:
     """A let before the query, and a query that does not start with a table on the list:
     the Terraform module, too, reads the table from the text before the first |."""
     found = [
@@ -385,7 +335,7 @@ def _statement_problems(statements: list[list[_Token]], statement: list[_Token])
     return found
 
 
-def _operator_problems(tokens: list[_Token], names: dict[int, str]) -> list[_Found]:
+def _operator_problems(tokens: list[Token], names: dict[int, str]) -> list[_Found]:
     allowed = ", ".join(OPERATORS)
     return [
         _Found(
@@ -398,7 +348,7 @@ def _operator_problems(tokens: list[_Token], names: dict[int, str]) -> list[_Fou
     ]
 
 
-def _call_problems(tokens: list[_Token], names: dict[int, str]) -> list[_Found]:
+def _call_problems(tokens: list[Token], names: dict[int, str]) -> list[_Found]:
     found: list[_Found] = []
     for index, token in enumerate(tokens[:-1]):
         if not _is_call(tokens, index) or index in names or token.text in FUNCTIONS:
@@ -408,7 +358,7 @@ def _call_problems(tokens: list[_Token], names: dict[int, str]) -> list[_Found]:
     return found
 
 
-def _is_call(tokens: list[_Token], index: int) -> bool:
+def _is_call(tokens: list[Token], index: int) -> bool:
     """Whether the word at ``index`` names a function it calls: a ( follows, and it is not
     one of Kusto's words, nor the value of an operator's parameter (kind=inner (...))."""
     token = tokens[index]
@@ -422,7 +372,7 @@ def _is_parameter(name: str) -> bool:
     return name in _NOT_CALLS or name.startswith("hint.")
 
 
-def _keyword_problems(tokens: list[_Token]) -> list[_Found]:
+def _keyword_problems(tokens: list[Token]) -> list[_Found]:
     return [
         _Found(
             token.start,
@@ -435,12 +385,12 @@ def _keyword_problems(tokens: list[_Token]) -> list[_Found]:
     ]
 
 
-def _comment_problems(comments: list[_Token]) -> list[_Found]:
+def _comment_problems(comments: list[Token]) -> list[_Found]:
     message = "a continuous rule may hold no comments: say it in the rule's description instead"
     return [_Found(comment.start, "continuous-comment", message) for comment in comments]
 
 
-def _regex_problems(tokens: list[_Token]) -> list[_Found]:
+def _regex_problems(tokens: list[Token]) -> list[_Found]:
     """A regular expression that is not a quoted string written after matches regex. With
     nothing after it, the query does not parse, which the KQL syntax check reports."""
     found: list[_Found] = []
@@ -462,7 +412,7 @@ def _regex_problems(tokens: list[_Token]) -> list[_Found]:
     return found
 
 
-def _column_problems(tokens: list[_Token], table: str) -> list[_Found]:
+def _column_problems(tokens: list[Token], table: str) -> list[_Found]:
     if table != "EmailEvents":
         return []
     return [

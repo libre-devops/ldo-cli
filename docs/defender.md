@@ -200,6 +200,37 @@ detections page shows a `summarize` as fit to run continuously, which the list i
 rules out), `check` follows the list. LibreDevOpsHelpers' `Test-LdoDetectionRule` checks the
 same, reading the query with Kusto.Language, and the two agree case for case.
 
+### Action types Defender writes
+
+```bash
+curl -fsSo action-types.json https://xdrinternals.com/ActionTypeSchema-latest.json
+ldo xdr detections check rules hunts --action-types action-types.json
+ldo xdr detections check --action-types action-types.json --action-types ours.yaml
+```
+
+A rule that compares `ActionType` with a value Defender never writes can never fire, and its
+tests pass all the same, since the rows they hold were written by the same hand as the query:
+`"SID History changed"` matches nothing, where Defender writes `"SID-History changed"`. With
+`--action-types`, `check` reads each value a query compares (`==`, `!=`, `=~`, `!~`, `in`,
+`in~`, `!in`, `!in~`, and `startswith`, `endswith`, `contains` and `has` with their `!` and
+`_cs` forms) against the list for the tables it reads, whatever its frequency:
+
+```text
+FILE                                       LINE  COLUMN  SEVERITY  RULE         MESSAGE
+-----------------------------------------  ----  ------  --------  -----------  ------------------------------------------------------------------------------------------------------------------------------
+rules/identity/sid-history-changed.yaml    15    25      error     action-type  "SID History changed" is not an action type of IdentityDirectoryEvents, as Defender's schema lists them: did you mean "SID-History changed"?
+hunts/network/beaconing.yaml               9     25      error     action-type  Defender writes "ConnectionSuccess": write it so, or compare with =~
+```
+
+Microsoft lists each table's action types only in the portal's schema reference.
+[XDRInternals](https://xdrinternals.com) publishes them as JSON, a list of `TableName` and
+`ActionTypes`, and any file of that shape, JSON or YAML, adds to it: repeat `--action-types`
+for a list of your own, of values Defender writes that the published one lacks. A query that
+reads a table with an `ActionType` column that no list covers, such as `CloudAppEvents`, whose
+action types are Office 365's audit operations, is not checked for them, since a value could be
+that table's. Values in a `let`, or built in the query, are not read. Hunt files can be checked
+too: this is all that applies to them.
+
 ## Testing custom detections offline
 
 ```bash
@@ -286,6 +317,56 @@ have, or one of your own, goes in a file given with `--tables`:
 `--engine` (or `LDO_KUSTO_ENGINE`) gives the emulator's address, `http://localhost:8080` by
 default; it must be on this machine, since the tests make and drop a database there.
 `test` exits 3 when a case fails, and 1 when the emulator cannot be reached.
+
+## Exclusions
+
+```bash
+ldo xdr detections check rules --exclusions exclusions
+ldo xdr detections test --exclusions exclusions
+```
+
+A rule that alerts on a service account doing its job is usually tuned by editing its query,
+and why, who asked and when to look again are lost in the diff. An exclusion keeps them beside
+the values it leaves out, in a file of its own:
+
+```yaml
+exclusions:
+  - kind: accounts                          # one of the rule's entity mapping groups
+    values: [svc-backup@contoso.com]
+    rules: [privileged-group-member-added]  # by id or file name, or ["*"] for every rule
+    reason: The backup service adds itself to Backup Operators each night.
+    expires: "2027-03-31"                   # the last day it applies (UTC), quoted
+    ticket: CHG0012345                      # optional
+    columns: [TargetAccountUpn]             # optional: only these of its mapped columns
+```
+
+Each value is compared, in any case, with every column the rule maps for that kind (`upn_column`,
+`name_column`, `sid_column` and the rest, for `accounts`), or only with the columns that
+`columns` names. Narrow an account to the column that means what you want to leave out: a
+service account that adds members is the account making the change, not the one changed, and
+leaving out the account changed would hide an attacker adding that account to a group. The
+exclusions that apply to a rule become one `where` on the end of its query, which a continuous
+rule may use too:
+
+```text
+| where tolower(tostring(TargetAccountUpn)) !in (@"svc-backup@contoso.com")
+```
+
+[terraform-msgraph-xdr-custom-detection-rules](https://github.com/libre-devops/terraform-msgraph-xdr-custom-detection-rules)
+appends the same line at deploy, from the same files, from version 4.1.0. Its tests and ldo's
+meet the same cases, so what you test is what is deployed.
+
+`test --exclusions` runs each rule as it is deployed, with the exclusions in force applied,
+so a test case shows whether an exclusion hides an alert it should not. `check --exclusions`
+checks each file as it is written, and each exclusion against the rules: one past its date is
+an error, since it is no longer applied, and one within 30 days of it a warning, so it is
+renewed or let lapse on purpose. So is naming a rule there is not (with the name you probably
+meant), or one that maps nothing of the exclusion's kind, or a column no rule it applies to
+maps. Check the whole rules folder, so that every rule an exclusion names is among those
+checked. Write `"*"` quoted: unquoted, YAML reads it as an alias. Quote the date too, or
+Terraform's `yamldecode` makes it a time (`2027-03-31T00:00:00Z`), which the module reads as its
+day all the same, and `ldo yaml check` warns of it. An exclusion past its date stops applying at
+the first deploy after it, so plan on a schedule.
 
 ## Testing hunting queries offline
 

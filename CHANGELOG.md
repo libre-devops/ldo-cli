@@ -3,6 +3,25 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo xdr detections check --action-types FILE` checks each `ActionType` value a rule or
+  hunt compares (`==`, `=~`, `in`, `startswith` and the like) against Defender's list for
+  the tables it reads, with the nearest listed value when it is not there: a rule comparing
+  a value Defender never writes can never fire, and its tests pass regardless. It reads the
+  list XDRInternals publishes, and any file of the same shape adds to it. Rules on a
+  schedule and hunts are checked too, not only continuous rules.
+- Exclusions: values a custom detection rule should not alert on (an account, a host, any of
+  its entity mapping groups), kept in YAML files apart from the rule, each with the rules it
+  applies to, a reason, an expiry date and optionally a ticket. `ldo xdr detections test
+  --exclusions PATH` runs each rule with those in force appended to its query, as
+  terraform-msgraph-xdr-custom-detection-rules 4.1.0 deploys it, so a test shows whether an
+  exclusion hides an alert it should not; `ldo xdr detections check --exclusions PATH`
+  reports one past its date or near it, a rule named that does not exist or maps nothing of
+  its kind, and each mistake in the files, at its line and column.
+
 ## 0.12.0
 
 ### Added

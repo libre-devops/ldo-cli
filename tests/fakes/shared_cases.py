@@ -17,6 +17,10 @@ here first, then copy the folder there. Each file's ``about`` says what its case
   expression reader
 - ``detection-continuous.json``: ``microsoft.detections.continuous`` and
   Test-LdoDetectionRule, which reads each query with Kusto.Language
+- ``detection-action-types.json``: ``microsoft.detections.action_types`` and
+  Test-LdoDetectionRule -ActionTypePath
+- ``detection-exclusions.json``: ``microsoft.detections.exclusions`` and the Terraform module
+  terraform-msgraph-xdr-custom-detection-rules, whose tests read a copy
 """
 
 import json

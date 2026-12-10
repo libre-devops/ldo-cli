@@ -23,7 +23,7 @@ from fakes.kusto import (
     write_suite,
 )
 from libre_devops_helpers.core.errors import ApiError, InputError
-from libre_devops_helpers.microsoft.detections import tables, testing
+from libre_devops_helpers.microsoft.detections import exclusions, tables, testing
 from libre_devops_helpers.microsoft.detections.emulator import KustoEmulator
 from libre_devops_helpers.microsoft.detections.testing import (
     ALERT,
@@ -94,6 +94,60 @@ def test_a_rule_is_read_with_the_columns_it_maps(tmp_path):
         "An admin runs PowerShell from a terminal",
     ]
     assert rule.problems == []
+
+
+EXCLUDED = """\
+exclusions:
+  - kind: hosts
+    values: [Finance-PC-07]
+    rules: [office-powershell]
+    reason: The finance team's macro host.
+    expires: 2026-12-31
+"""
+
+
+def _exclusions(folder: Path) -> list:
+    path = folder / "exclusions.yaml"
+    path.write_text(EXCLUDED, encoding="utf-8")
+    return exclusions.read([path]).exclusions
+
+
+def test_a_rule_runs_with_the_exclusions_in_force_appended(tmp_path):
+    rules, tests = write_suite(tmp_path)
+    excluded = _exclusions(tmp_path)
+    found = testing.find_rules([rules])
+    (rule,) = testing.load(found, tests, KNOWN, excluded=excluded, today=NOW.date())
+    line = (
+        '| where tolower(tostring(DeviceId)) !in (@"finance-pc-07") and '
+        'tolower(tostring(DeviceName)) !in (@"finance-pc-07")'
+    )
+    assert rule.excluded == line
+    assert rule.query.endswith("ProcessCommandLine\n" + line)
+    later = NOW.date() + timedelta(days=30)
+    (rule,) = testing.load(found, tests, KNOWN, excluded=excluded, today=later)
+    assert (rule.excluded, rule.query.endswith("ProcessCommandLine\n")) == ("", True)
+
+
+def test_exclusions_need_the_day_they_are_applied_on(tmp_path):
+    rules, tests = write_suite(tmp_path)
+    with pytest.raises(ValueError, match="give today"):
+        testing.load(testing.find_rules([rules]), tests, KNOWN, excluded=_exclusions(tmp_path))
+
+
+def test_a_hunt_has_no_exclusions_applied(tmp_path):
+    hunts, tests = write_hunts(tmp_path)
+    found = testing.find_rules([hunts])
+    excluded = _exclusions(tmp_path)
+    (hunt,) = testing.load(
+        found, tests, KNOWN, kind=testing.HUNT, excluded=excluded, today=NOW.date()
+    )
+    assert hunt.excluded == ""
+
+
+def test_a_missing_path_is_named_as_what_was_asked_for(tmp_path):
+    with pytest.raises(InputError) as caught:
+        testing.find_rules([tmp_path / "nowhere"], what="exclusion files")
+    assert caught.value.hint == "name exclusion files or a folder of them"
 
 
 def test_every_column_a_rule_maps_is_found_once():

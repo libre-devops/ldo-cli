@@ -22,6 +22,10 @@ Each case runs alone, on its own rows. Besides alerting or not, a case passes on
 query's result has the columns Defender needs to raise the alert
 (``tables.required_columns``) and every column the rule maps (``mapped_columns``).
 
+Given exclusions (``exclusions.read``), each rule's query runs as it is deployed: with the
+``where`` those in force append to it, so a case shows whether an exclusion leaves out an
+alert it should not.
+
 Public API::
 
     from libre_devops_helpers.microsoft.detections import tables, testing
@@ -42,14 +46,14 @@ import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from libre_devops_helpers.core import fields, util, yaml_reader
 from libre_devops_helpers.core.errors import ApiError, InputError
 from libre_devops_helpers.core.text_files import read_text
-from libre_devops_helpers.microsoft.detections import query_errors
+from libre_devops_helpers.microsoft.detections import exclusions, query_errors
 from libre_devops_helpers.microsoft.detections import tables as schemas
 from libre_devops_helpers.microsoft.detections.emulator import KustoEmulator
 from libre_devops_helpers.microsoft.detections.query_errors import QuerySource
@@ -145,6 +149,7 @@ class RuleTests:
     query: str = ""
     source: QuerySource | None = None
     mapped: list[str] = field(default_factory=list)
+    excluded: str = ""
     cases: list[Case] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
 
@@ -164,8 +169,9 @@ class CaseResult:
     detail: str
 
 
-def find_rules(paths: Sequence[Path]) -> list[Path]:
-    """The rule files ``paths`` name: each file given, and every YAML file under each folder."""
+def find_rules(paths: Sequence[Path], *, what: str = "rule files") -> list[Path]:
+    """The files ``paths`` name: each file given, and every YAML file under each folder.
+    ``what`` names them, for the error when one is not there."""
     found: list[Path] = []
     for path in paths:
         if path.is_dir():
@@ -173,7 +179,7 @@ def find_rules(paths: Sequence[Path]) -> list[Path]:
         elif path.is_file():
             found.append(path)
         else:
-            raise InputError(f"{path} does not exist", hint="name rule files or a folder of them")
+            raise InputError(f"{path} does not exist", hint=f"name {what} or a folder of them")
     return list(dict.fromkeys(found))
 
 
@@ -201,10 +207,15 @@ def load(
     *,
     cases: Collection[str] = (),
     kind: Kind = DETECTION,
+    excluded: Sequence[exclusions.Exclusion] = (),
+    today: date | None = None,
 ) -> list[RuleTests]:
     """Each rule in ``rule_paths`` with its tests from ``tests_folder``, read and checked
     against the tables ``known``; with ``cases``, only the cases of those names. ``kind``
-    says whether they are detection rules or hunts."""
+    says whether they are detection rules or hunts. A rule's query has the ``where`` that
+    the exclusions ``excluded`` in force on ``today`` append to it."""
+    if excluded and today is None:
+        raise ValueError("give today with the exclusions, to know which are in force")
     tests = find_tests(tests_folder)
     names = Counter(path.stem for path in rule_paths)
     suite: list[RuleTests] = []
@@ -214,7 +225,7 @@ def load(
             rule.problems.append(
                 f"{path}: another {kind.noun} file is named {path.stem} too, and {kind.named_by}"
             )
-        _read_rule(rule)
+        _read_rule(rule, excluded, today or date.min)
         _read_tests(rule, tests.get(path.stem, []), tests_folder, known)
         if cases:
             rule.cases = [case for case in rule.cases if case.name in cases]
@@ -222,7 +233,7 @@ def load(
     return suite
 
 
-def _read_rule(rule: RuleTests) -> None:
+def _read_rule(rule: RuleTests, excluded: Sequence[exclusions.Exclusion], today: date) -> None:
     try:
         text = read_text(rule.path).text
     except InputError as exc:
@@ -241,6 +252,10 @@ def _read_rule(rule: RuleTests) -> None:
     rule.source = query_errors.source_of(rule.path, text, *scanned.places.at(0, ["query"]), query)
     if rule.kind.alerts:
         rule.mapped = mapped_columns(spec)
+        names = exclusions.rule_names(rule.path, spec)
+        columns = exclusions.entity_columns(spec)
+        rule.excluded = exclusions.where(names, columns, excluded, today)
+        rule.query = exclusions.apply(query, rule.excluded)
 
 
 def mapped_columns(spec: Mapping[str, Any]) -> list[str]:

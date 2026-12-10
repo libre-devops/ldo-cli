@@ -161,3 +161,49 @@ def test_an_unknown_option_is_a_usage_error(config_file, tmp_path):
     result = run(config_file, FakeKusto(), ["xdr", "detections", "test", "--cases", "x"])
     assert result.exit_code == 2
     assert "--cases" in usage_error(result)
+
+
+def _exclusions(tmp_path, text):
+    path = tmp_path / "exclusions.yaml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+EXCLUDED = """\
+exclusions:
+  - kind: hosts
+    values: [Finance-PC-07]
+    rules: ["*"]
+    reason: The finance team's macro host.
+    expires: 2099-12-31
+  - kind: hosts
+    values: [old-pc]
+    rules: ["*"]
+    reason: Retired.
+    expires: 2000-01-01
+"""
+
+
+def test_each_rule_runs_with_the_exclusions_in_force(config_file, tmp_path):
+    rules, tests = write_suite(tmp_path)
+    kusto = FakeKusto()
+    excluded = _exclusions(tmp_path, EXCLUDED)
+    result = run(config_file, kusto, args(rules, tests, "--exclusions", str(excluded)))
+    assert result.exit_code == 0, result.output
+    assert "1 exclusion(s) in force, applied to 1 rule(s)" in result.stderr
+    line = (
+        '| where tolower(tostring(DeviceId)) !in (@"finance-pc-07") and '
+        'tolower(tostring(DeviceName)) !in (@"finance-pc-07")'
+    )
+    assert all(query.endswith(line) for _database, query in kusto.queries)
+
+
+def test_an_exclusion_file_that_cannot_be_used_stops_the_run(config_file, tmp_path):
+    rules, tests = write_suite(tmp_path)
+    excluded = _exclusions(tmp_path, EXCLUDED.replace("kind: hosts", "kind: host", 1))
+    result = run(config_file, FakeKusto(), args(rules, tests, "--exclusions", str(excluded)))
+    assert isinstance(result.exception, InputError)
+    assert str(result.exception) == (
+        f"{excluded}:2:11: host is not an entity mapping group: did you mean hosts?"
+    )
+    assert "xdr detections check --exclusions" in (result.exception.hint or "")

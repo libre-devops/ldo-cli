@@ -17,7 +17,7 @@ from libre_devops_helpers.cli.options import OutputOption, SortOption, UniqueOpt
 from libre_devops_helpers.cli.render import Cell, Output
 from libre_devops_helpers.core import brand
 from libre_devops_helpers.core.errors import InputError
-from libre_devops_helpers.microsoft.detections import tables, testing
+from libre_devops_helpers.microsoft.detections import exclusions, tables, testing
 from libre_devops_helpers.microsoft.detections.emulator import DEFAULT_ENGINE, KustoEmulator
 
 
@@ -47,6 +47,16 @@ CaseOption = Annotated[
     list[str] | None,
     typer.Option("--case", help="Only the cases of this name. Repeatable."),
 ]
+ExclusionsOption = Annotated[
+    list[Path] | None,
+    typer.Option(
+        "--exclusions",
+        metavar="PATH",
+        help="Exclusion files, or folders of them: each rule runs with those in force "
+        "applied, as it is deployed. Repeatable.",
+        show_default=False,
+    ),
+]
 EngineOption = Annotated[
     str,
     typer.Option(
@@ -70,6 +80,7 @@ def run_tests(
     tests_folder: SuiteFolderOption = Path("tests"),
     table_files: TablesOption = None,
     case_names: CaseOption = None,
+    exclusion_paths: ExclusionsOption = None,
     engine: EngineOption = DEFAULT_ENGINE,
     sort: SortOption = None,
     unique: UniqueOption = None,
@@ -87,6 +98,12 @@ def run_tests(
     refuses is one failure for its rule, at its line and column in the rule's file (with
     the column or table meant, for a misspelt one), and its cases do not run.
 
+    With --exclusions, each rule runs as the Terraform module deploys it: with a where
+    appended leaving out what the exclusions in force today say, so a case shows whether
+    an exclusion hides an alert it should not. One past its date is not applied. An
+    exclusion file that cannot be read stops the run; xdr detections check --exclusions
+    says what else is wrong with them.
+
     The emulator is Microsoft's Kusto engine in a container. Starting it accepts
     Microsoft's licence for it: `docker run -d -e ACCEPT_EULA=Y -p 8080:8080
     mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest` (or podman run).
@@ -102,7 +119,22 @@ def run_tests(
         case_names or [],
         engine,
         output,
+        excluded=_exclusions(exclusion_paths or []),
     )
+
+
+def _exclusions(paths: list[Path]) -> list[exclusions.Exclusion]:
+    """The exclusions in the files ``paths`` names: an InputError at the first problem."""
+    if not paths:
+        return []
+    loaded = exclusions.read(testing.find_rules(paths, what="exclusion files"))
+    if loaded.errors:
+        path, note = loaded.errors[0]
+        raise InputError(
+            f"{path}:{note.line}:{note.column}: {note.message}",
+            hint=f"run {brand.command('xdr detections check --exclusions')} to see every problem",
+        )
+    return loaded.exclusions
 
 
 def run_suite(
@@ -114,9 +146,12 @@ def run_suite(
     case_names: list[str],
     engine: str,
     output: Output,
+    *,
+    excluded: list[exclusions.Exclusion] | None = None,
 ) -> None:
     """Run the tests of the files ``paths`` names, rules or hunts as ``kind`` says, in the
-    emulator at ``engine``, and show how each case went: exits 3 when one failed."""
+    emulator at ``engine``, each rule with the exclusions ``excluded`` in force applied, and
+    show how each case went: exits 3 when one failed."""
     known = tables.defender_tables()
     for path in table_files:
         known |= tables.read_tables(path)
@@ -125,10 +160,23 @@ def run_suite(
         raise InputError(
             f"there are no {kind.noun} files to test", hint=f"name {kind.noun} files or a folder"
         )
-    suite = testing.load(found, tests_folder, known, cases=case_names, kind=kind)
+    now = datetime.now(UTC)
+    suite = testing.load(
+        found,
+        tests_folder,
+        known,
+        cases=case_names,
+        kind=kind,
+        excluded=excluded or [],
+        today=now.date(),
+    )
+    if excluded:
+        tuned = sum(1 for rule in suite if rule.excluded)
+        in_force = len(exclusions.active(excluded, now.date()))
+        render.note(f"{in_force} exclusion(s) in force, applied to {tuned} rule(s)")
     with KustoEmulator.create(engine, session=get_runtime(ctx).session) as emulator:
         emulator.version()
-        results = list(testing.run(emulator, suite, known, now=datetime.now(UTC)))
+        results = list(testing.run(emulator, suite, known, now=now))
     render.emit(
         output,
         [kind.noun.upper(), "CASE", "EXPECT", "ROWS", "RESULT", "DETAIL"],
