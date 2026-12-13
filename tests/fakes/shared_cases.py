@@ -19,6 +19,8 @@ here first, then copy the folder there. Each file's ``about`` says what its case
   Test-LdoDetectionRule, which reads each query with Kusto.Language
 - ``detection-action-types.json``: ``microsoft.detections.action_types`` and
   Test-LdoDetectionRule -ActionTypePath
+- ``policy-eval.json``: ``microsoft.policy.evaluation`` and LibreDevOpsHelpers' Azure Policy
+  evaluator
 - ``detection-exclusions.json``: ``microsoft.detections.exclusions`` and the Terraform module
   terraform-msgraph-xdr-custom-detection-rules, whose tests read a copy
 """

@@ -53,6 +53,7 @@ from libre_devops_helpers.microsoft.logicapps import LogicAppsClient
 from libre_devops_helpers.microsoft.news import NewsClient
 from libre_devops_helpers.microsoft.pim import AzurePimClient, GraphPimClient
 from libre_devops_helpers.microsoft.planner import PlannerClient
+from libre_devops_helpers.microsoft.policy import PolicyClient
 from libre_devops_helpers.microsoft.process import AzCliError, AzureCliRunner
 from libre_devops_helpers.microsoft.xdr import XdrClient
 from libre_devops_helpers.servicenow.config import SECTION as SERVICENOW
@@ -365,6 +366,10 @@ class MicrosoftRuntime:
     def azure(self, profile: Profile) -> AzureClient:
         """An Azure Resource Manager client for ``profile``, closed when the command ends."""
         return self._client(AzureClient, profile)
+
+    def policy(self, profile: Profile) -> PolicyClient:
+        """An Azure Policy client for ``profile``, closed when the command ends."""
+        return self._client(PolicyClient, profile)
 
     def keyvault(self, profile: Profile, vault: str) -> KeyVaultClient:
         """A client for the Key Vault ``vault``, in ``profile``'s cloud, closed when the command

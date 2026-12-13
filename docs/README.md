@@ -21,6 +21,7 @@
 | [Defender XDR](defender.md) | `xdr ...`: machines, alerts, vulnerabilities, hunting, incidents, analyzer results |
 | [Microsoft Graph](graph.md) | `graph ...` |
 | [Azure, Key Vault and Log Analytics](azure.md) | `azure ...`, `keyvault expiry`, `logs query` |
+| [Azure Policy](azure-policy.md) | `azure policy aliases`, `eval`, `test` |
 | [Privileged Identity Management](pim.md) | `pim ...` |
 | [Logic Apps](logic-apps.md) | `logicapp ...` |
 | [ServiceNow](servicenow.md) | `snow ...` |
@@ -36,4 +37,5 @@
 | [Development](development.md) | `just` recipes, tests, CI, releasing and patching |
 | [Using it as a library](library.md) | the packages, their layering, and an example |
 | [Logic App validation notes](logic-app-validation-notes.md) | why each Logic App check exists, the engine behaviour they and `logicapp eval` rest on, and the checks to come |
+| [Policy evaluation notes](policy-evaluation-notes.md) | how `azure policy eval` reads what Microsoft Learn leaves unsaid |
 | [Rebranding](rebranding.md) | renaming the project for your organisation |

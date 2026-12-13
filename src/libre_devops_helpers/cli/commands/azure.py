@@ -6,6 +6,7 @@ from typing import Annotated
 import typer
 
 from libre_devops_helpers.cli import render
+from libre_devops_helpers.cli.commands import azure_policy
 from libre_devops_helpers.cli.options import (
     ColumnOption,
     FromFileOption,
@@ -27,7 +28,8 @@ from libre_devops_helpers.microsoft.resource_ids import ResourceId, parse_resour
 
 azure_app = typer.Typer(
     rich_markup_mode="markdown",
-    help="Azure: subscriptions, Resource Graph, RBAC, Defender for Cloud, and resource ids.",
+    help="Azure: subscriptions, Resource Graph, RBAC, Defender for Cloud, Azure Policy, and "
+    "resource ids.",
     no_args_is_help=True,
 )
 
@@ -45,6 +47,7 @@ SubscriptionOption = Annotated[
 
 def register(app: typer.Typer) -> None:
     """Add the ``azure`` commands to ``app``."""
+    azure_policy.register(azure_app)
     app.add_typer(azure_app, name="azure")
 
 

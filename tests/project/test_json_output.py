@@ -31,6 +31,7 @@ from fakes.logicapps import (
     dispatcher,
     write,
 )
+from fakes.policy import write_policy_suite
 from fakes.terraform import write_module
 from fakes.tokens import graph_claims, make_jwt
 from libre_devops_helpers.core import probe as reach
@@ -50,6 +51,25 @@ COMMANDS: dict[str, list[str]] = {
     "azure automation logs": ["azure", "automation", "logs", "aa-ops", "job-3"],
     "azure defender-plans": ["azure", "defender-plans"],
     "azure parse-id": ["azure", "parse-id", "{subnet}", "{subnet}{lock}", "{policy}"],
+    "azure policy aliases": ["azure", "policy", "aliases", "Microsoft.Storage/storageAccounts"],
+    "azure policy eval": [
+        "azure",
+        "policy",
+        "eval",
+        "{policy_definition}",
+        "{policy_resource}",
+        "--aliases",
+        "{policy_aliases}",
+        "--explain",
+    ],
+    "azure policy test": [
+        "azure",
+        "policy",
+        "test",
+        "{policy_definitions}",
+        "--tests",
+        "{policy_tests}",
+    ],
     "azure rbac": ["azure", "rbac", "ana@example.com"],
     "azure recommendations": ["azure", "recommendations"],
     "azure resource-graph": ["azure", "resource-graph", "resources | take 1"],
@@ -251,6 +271,7 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "analyzer": write_windows_zip(folder),
         "terraform": write_module(folder / "module"),
         **_detection_suite(folder / "detections"),
+        **write_policy_suite(folder / "policy"),
         "subscription": SUBSCRIPTION,
         "subnet": f"{_GROUP}/providers/Microsoft.Network/virtualNetworks/vnet1/subnets/snet-app",
         "lock": "/providers/Microsoft.Authorization/locks/no-delete",

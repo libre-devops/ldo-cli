@@ -23,6 +23,7 @@ from fakes.kusto import FakeKusto
 from fakes.logicapps import CODE_VIEW
 from fakes.pim import RULES
 from fakes.planner import FakePlanner
+from fakes.policy import STORAGE_PROVIDER
 from fakes.servicenow import CLIENT_ID as SERVICENOW_CLIENT
 from fakes.servicenow import (
     CLIENT_SECRET,
@@ -223,6 +224,8 @@ class Everything:
         if "/providers/Microsoft.Automation/" in path or path == "/subscriptions":
             return self.automation.handler(request)
         security = f"/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Security"
+        if path == "/providers/Microsoft.Storage":
+            return (200, STORAGE_PROVIDER)
         if path == "/providers/Microsoft.ResourceGraph/resources":
             rows = [{"name": "kv-app", "type": "microsoft.keyvault/vaults", "location": "uksouth"}]
             return (200, {"data": rows, "totalRecords": 1})

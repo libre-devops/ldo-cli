@@ -3,6 +3,23 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo azure policy`: Azure Policy offline. `aliases TYPE... --save FILE` fetches the aliases of
+  resource types (each alias's path for the latest API version, and whether each type takes
+  tags and a location) into a file. `eval DEFINITION RESOURCE` says what a definition does to
+  each resource: the effect Azure applies, `compliant`, `not_applicable`, `Disabled`, or
+  `failed` when a function fails, from the definition as the portal exports it, its properties
+  or its rule, in JSON or YAML. It follows the modes, Microsoft's applicability rules, every
+  operator, `[*]` aliases, field and value counts, the template functions a rule may call and
+  the policy's own; with `--explain`, each condition with its value, result and place in the
+  file, and the resource as `Modify` or `Append` would leave it; and with `--related`, the
+  resources an `IfNotExists` effect looks for. `test DEFINITIONS --tests FOLDER` runs each
+  definition's cases from a YAML file of its name. Both exit 3 when the definition would act,
+  or a case fails. See docs/azure-policy.md.
+
 ## 0.13.1
 
 ### Fixed

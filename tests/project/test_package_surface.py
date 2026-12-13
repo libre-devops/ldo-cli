@@ -37,6 +37,7 @@ VENDORS = {
         "news",
         "pim",
         "planner",
+        "policy",
     ],
     "servicenow": ["instance"],
     "atlassian": ["jira", "confluence"],
