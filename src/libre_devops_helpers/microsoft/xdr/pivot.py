@@ -36,7 +36,7 @@ from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.core.sorting import sort_records
 from libre_devops_helpers.core.tables import QueryResult
 from libre_devops_helpers.core.timewindow import Window
-from libre_devops_helpers.core.util import closest
+from libre_devops_helpers.core.util import ascii_lower, closest
 
 # The most indicators one query looks for: a longer list is run in parts.
 MAX_INDICATORS = 1000
@@ -198,7 +198,7 @@ def searches(families: Iterable[str], tables: Tables) -> tuple[Search, ...]:
         if single or several:
             names = [table, *single, *several]
             _require_names(names)
-            found.append(Search(table, _time_column(columns), tuple(single), tuple(several)))
+            found.append(Search(table, time_column(columns), tuple(single), tuple(several)))
     return tuple(found)
 
 
@@ -316,7 +316,7 @@ def _require_names(names: Iterable[str]) -> None:
             raise ValueError(f"not a table or column name: {name!r}")
 
 
-def _time_column(columns: Mapping[str, str]) -> str | None:
+def time_column(columns: Mapping[str, str]) -> str | None:
     """The column a table's events are dated by: ``Timestamp``, else its first datetime."""
     if "Timestamp" in columns:
         return "Timestamp"
@@ -329,15 +329,18 @@ def _time_column(columns: Mapping[str, str]) -> str | None:
 def _only(
     everywhere: tuple[Search, ...], named: list[str], kind: str, tables: Tables
 ) -> tuple[Search, ...]:
-    """The searches for the tables ``named`` (whatever their case), or all of them when none
-    are. InputError for a name that is no table, or a table with no column of this kind."""
+    """The searches for the tables ``named`` (whatever the case of A to Z), or all of them
+    when none are. InputError for a name that is no table, or a table with no column of this
+    kind."""
     if not named:
         return everywhere
-    by_name = {search.table.casefold(): search for search in everywhere}
-    known = {table.casefold(): table for table in tables}
+    # Names are compared as the PowerShell twin compares them: str.casefold changes more
+    # than A to Z, so a Kelvin sign would name a table that has a K.
+    by_name = {ascii_lower(search.table): search for search in everywhere}
+    known = {ascii_lower(table): table for table in tables}
     wanted: dict[str, Search] = {}
     for name in named:
-        search = by_name.get(name.casefold())
+        search = by_name.get(ascii_lower(name))
         if search is None:
             raise _no_such_table(name, kind, known, [s.table for s in everywhere])
         wanted[search.table] = search
@@ -347,7 +350,7 @@ def _only(
 def _no_such_table(
     name: str, kind: str, known: Mapping[str, str], searchable: list[str]
 ) -> InputError:
-    table = known.get(name.casefold())
+    table = known.get(ascii_lower(name))
     if table is not None:
         return InputError(
             f"{table} has no column for {_CALLED[kind]}",
@@ -455,10 +458,10 @@ def _lacking(search: Search, there: set[str]) -> list[str]:
     """The columns of ``search`` its table lacks, as ``Table.Column``. A column the table
     has under another spelling (``IpAddress`` for ``IPAddress``) is not lacking: the schema
     holds both, since Defender and a Sentinel workspace spell some differently."""
-    spelt = {column.casefold() for column in there}
+    spelt = {ascii_lower(column) for column in there}
     lacking = []
     for column in (*search.columns, *search.lists):
-        if column not in there and column.casefold() not in spelt:
+        if column not in there and ascii_lower(column) not in spelt:
             lacking.append(f"{search.table}.{column}")
     return lacking
 

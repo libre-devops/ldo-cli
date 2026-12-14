@@ -23,7 +23,8 @@ here first, then copy the folder there. Each file's ``about`` says what its case
   evaluator
 - ``detection-exclusions.json``: ``microsoft.detections.exclusions`` and the Terraform module
   terraform-msgraph-xdr-custom-detection-rules, whose tests read a copy
-- ``pivot.json``: ``microsoft.xdr.pivot``, and LibreDevOpsHelpers' pivot when it is written
+- ``pivot.json``: ``microsoft.xdr.pivot`` and Invoke-LdoDefenderPivot (part of it is recorded: see
+  ``tests/microsoft/xdr/test_pivot.py``)
 """
 
 import json

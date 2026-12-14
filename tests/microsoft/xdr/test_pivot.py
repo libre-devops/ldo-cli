@@ -1,6 +1,22 @@
+"""``microsoft.xdr.pivot``, against the cases it shares with LibreDevOpsHelpers.
+
+``tests/fakes/shared/pivot.json`` holds what each case is given and what the package makes of
+it, with the tables and the columns each family is looked for in. What a case is given is
+written by hand. What is made of it is recorded from the package, and read through before it
+is kept:
+
+    LDO_RECORD_PIVOT=1 just test tests/microsoft/xdr/test_pivot.py
+
+Record it again when the tables change (``just defender-tables``). Then copy the file to the
+PowerShell module's ``tests/shared``, and its ``tables`` into that module's
+``pivot-tables.json``.
+"""
+
 import json
+import os
 import re
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
@@ -13,14 +29,21 @@ from libre_devops_helpers.microsoft.xdr import pivot
 
 KNOWN = tables.defender_tables()
 WEEK = Window(datetime(2026, 12, 7, tzinfo=UTC), datetime(2026, 12, 15, tzinfo=UTC), "x")
+RECORD = FOLDER / "pivot.json"
+RECORDING = os.environ.get("LDO_RECORD_PIVOT") == "1"
 CASES = cases("pivot")
-READING = [case for case in CASES if "tables" not in case]
-PLANNING = [case for case in CASES if "tables" in case]
+# What a case is given. The rest of it is what the package makes of that: the indicators
+# read, the query written, what a reply was read as, or the error and its hint.
+GIVEN = ("name", "kind", "values", "tables", "from", "to", "rows")
 COLUMNS = ["Indicator", "Table", "Column", "Events", "FirstSeen", "LastSeen", "Found"]
 
 
 def moment(text: str | None) -> datetime | None:
     return datetime.fromisoformat(text.replace("Z", "+00:00")) if text else None
+
+
+def stamp(value: datetime | None) -> str | None:
+    return f"{value:%Y-%m-%dT%H:%M:%SZ}" if value else None
 
 
 def has(table: str, *columns: str) -> dict:
@@ -45,45 +68,113 @@ def reply(*rows: dict) -> QueryResult:
     return QueryResult(tuple(COLUMNS), tuple({**dict.fromkeys(COLUMNS), **row} for row in rows))
 
 
-@pytest.mark.parametrize("case", READING, ids=ids(READING))
-def test_indicators_are_read_as_the_shared_cases_say(case):
-    if "error" in case:
-        with pytest.raises(InputError) as refused:
-            pivot.read_indicators(case["kind"], case["values"])
-        assert str(refused.value) == case["error"]
-        return
-    found = pivot.read_indicators(case["kind"], case["values"])
-    assert [
-        {"given": i.given, "family": i.family, "searched": list(i.searched)} for i in found
-    ] == case["indicators"]
-
-
-@pytest.mark.parametrize("case", PLANNING, ids=ids(PLANNING))
-def test_the_query_is_written_as_the_shared_cases_say(case):
+def made_of(case: dict[str, Any]) -> dict[str, Any]:
+    """What the package makes of what ``case`` is given."""
     window = Window(moment(case.get("from")), moment(case.get("to")), "x")
-    if "error" in case:
-        with pytest.raises(InputError) as refused:
-            pivot.plan(case["kind"], case["values"], KNOWN, window, only=case["tables"])
-        assert str(refused.value) == case["error"]
+    try:
+        if "tables" not in case:
+            read = pivot.read_indicators(case["kind"], case["values"])
+            return {
+                "indicators": [
+                    {"given": i.given, "family": i.family, "searched": list(i.searched)}
+                    for i in read
+                ]
+            }
+        planned = pivot.plan(case["kind"], case["values"], KNOWN, window, only=case["tables"])
+    except InputError as refused:
+        return {"error": str(refused), "hint": refused.hint}
+    if "rows" not in case:
+        return {"query": planned.query}
+    found = pivot.read(planned, QueryResult(tuple(COLUMNS), tuple(case["rows"])))
+    return {
+        "found": {
+            "sightings": [
+                {
+                    "indicator": sighting.indicator,
+                    "kind": sighting.kind,
+                    "table": sighting.table,
+                    "column": sighting.column,
+                    "events": sighting.events,
+                    "first_seen": stamp(sighting.first_seen),
+                    "last_seen": stamp(sighting.last_seen),
+                }
+                for sighting in found.sightings
+            ],
+            "searched": [
+                {
+                    "table": search.table,
+                    "time": search.time,
+                    "columns": list(search.columns),
+                    "lists": list(search.lists),
+                }
+                for search in found.searched
+            ],
+            "missing_tables": list(found.missing_tables),
+            "missing_columns": list(found.missing_columns),
+            "not_seen": list(found.not_seen),
+        }
+    }
+
+
+def listed_tables() -> list[dict[str, Any]]:
+    """Every table the package ships, in its order: the column its events are dated by, and
+    each column an indicator is looked for in with its family, in the table's order."""
+    single: dict[tuple[str, str], str] = {}
+    several: dict[tuple[str, str], str] = {}
+    for family in pivot.FAMILIES:
+        for search in pivot.searches([family], KNOWN):
+            single.update({(search.table, column): family for column in search.columns})
+            several.update({(search.table, column): family for column in search.lists})
+    listed = []
+    for table, columns in KNOWN.items():
+        listed.append(
+            {
+                "table": table,
+                "time": pivot.time_column(columns),
+                "columns": {c: single[table, c] for c in columns if (table, c) in single},
+                "lists": {c: several[table, c] for c in columns if (table, c) in several},
+            }
+        )
+    return listed
+
+
+@pytest.mark.parametrize("case", CASES, ids=ids(CASES))
+def test_a_case_gives_what_the_shared_cases_say(case):
+    if RECORDING:
         return
-    planned = pivot.plan(case["kind"], case["values"], KNOWN, window, only=case["tables"])
-    assert planned.query == case["query"]
+    assert made_of(case) == {key: value for key, value in case.items() if key not in GIVEN}
 
 
-@pytest.mark.parametrize("family", list(pivot.FAMILIES))
-def test_each_family_is_looked_for_in_the_columns_the_shared_file_lists(family):
+def test_the_shared_file_holds_the_tables_the_kinds_and_the_limit_of_the_package():
     # The columns are chosen by name from the schema the package ships, so a change to the
     # schema, or to the names a family goes by, shows here as the columns it adds or drops.
-    listed = json.loads((FOLDER / "pivot.json").read_text("utf-8"))["columns"][family]
-    found = {
-        search.table: {
-            "time": search.time,
-            "columns": list(search.columns),
-            "lists": list(search.lists),
-        }
-        for search in pivot.searches([family], KNOWN)
+    # The PowerShell module holds this list, and is checked against the same file.
+    shared = json.loads(RECORD.read_text("utf-8"))
+    document = {
+        "about": shared["about"],
+        "version": shared["version"],
+        "kinds": {kind: list(families) for kind, families in pivot.KINDS.items()},
+        "limits": {"indicators": pivot.MAX_INDICATORS},
+        "tables": listed_tables(),
+        "cases": [
+            {**{key: case[key] for key in GIVEN if key in case}, **made_of(case)}
+            for case in shared["cases"]
+        ],
     }
-    assert found == listed
+    if RECORDING:
+        RECORD.write_text(json.dumps(document, indent=2, ensure_ascii=True) + "\n", "utf-8")
+        return
+    assert document == shared
+    # Key order is part of it: a table's columns are searched in the table's own order.
+    assert [list(table["columns"]) for table in document["tables"]] == [
+        list(table["columns"]) for table in shared["tables"]
+    ]
+
+
+def test_each_sort_of_case_is_among_the_shared_cases():
+    made = [set(made_of(case)) for case in CASES]
+    for sort in ({"indicators"}, {"query"}, {"found"}, {"error", "hint"}):
+        assert sort in made
 
 
 def test_every_kind_is_made_of_families_and_has_a_reader_and_a_name():
@@ -137,90 +228,6 @@ def test_only_text_columns_hold_one_value_and_a_name_that_is_not_one_is_refused(
     assert pivot.searches(["ip"], odd) == (pivot.Search("Events", "Timestamp", ("LocalIP",)),)
     with pytest.raises(ValueError, match=re.escape("not a table or column name: 'T | take 1'")):
         pivot.searches(["ip"], {"T | take 1": {"RemoteIP": "string"}})
-
-
-def test_sightings_come_in_the_order_asked_newest_first_with_spellings_added_together():
-    planned = pivot.plan(
-        "ip", ["10.0.0.5", "203.0.113.7", "192.0.2.9"], KNOWN, WEEK, only=["DeviceNetworkEvents"]
-    )
-    events = "DeviceNetworkEvents"
-    found = pivot.read(
-        planned,
-        reply(
-            has(events, "Timestamp", "RemoteIP", "LocalIP", "InitiatingProcessRemoteSessionIP"),
-            seen("203.0.113.7", events, "RemoteIP", 2, "2026-12-10T09:00:00Z", "2026-12-12T09:00Z"),
-            seen(
-                "::FFFF:203.0.113.7",
-                events,
-                "RemoteIP",
-                3,
-                "2026-12-08T09:00Z",
-                "2026-12-11T09:00Z",
-            ),
-            seen("203.0.113.7", events, "LocalIP", 1, "2026-12-14T09:00Z", "2026-12-14T09:00Z"),
-            seen("10.0.0.5", events, "LocalIP", 4, "2026-12-09T09:00Z", "2026-12-09T10:00Z"),
-            seen("198.51.100.1", events, "LocalIP", 9, "2026-12-09T09:00Z", "2026-12-09T10:00Z"),
-        ),
-    )
-    assert [(s.indicator, s.column, s.events) for s in found.sightings] == [
-        ("10.0.0.5", "LocalIP", 4),
-        ("203.0.113.7", "LocalIP", 1),
-        ("203.0.113.7", "RemoteIP", 5),
-    ]
-    together = found.sightings[2]
-    assert together.kind == "ip"
-    assert together.first_seen == datetime(2026, 12, 8, 9, tzinfo=UTC)
-    assert together.last_seen == datetime(2026, 12, 12, 9, tzinfo=UTC)
-    assert found.not_seen == ("192.0.2.9",)
-    assert found.missing_tables == found.missing_columns == ()
-
-
-def test_a_sighting_with_no_times_keeps_none_and_sorts_last():
-    planned = pivot.plan("user", ["alice@contoso.example"], KNOWN, WEEK, only=["AlertEvidence"])
-    found = pivot.read(
-        planned,
-        reply(
-            has("AlertEvidence", "Timestamp", "AccountUpn"),
-            seen("alice@contoso.example", "AlertEvidence", "AccountUpn", 1, None, None),
-            seen("ALICE@contoso.example", "AlertEvidence", "AccountUpn", 1, None, None),
-        ),
-    )
-    (sighting,) = found.sightings
-    assert (sighting.events, sighting.first_seen, sighting.last_seen) == (2, None, None)
-
-
-def test_what_the_tenant_lacks_is_told_apart_from_what_was_searched():
-    only = ["EmailEvents", "DeviceNetworkEvents", "CloudStorageAggregatedEvents", "UrlClickEvents"]
-    planned = pivot.plan("ip", ["203.0.113.7"], KNOWN, WEEK, only=only)
-    found = pivot.read(
-        planned,
-        reply(
-            # No answer for EmailEvents: the tenant has no such table.
-            has("DeviceNetworkEvents", "Timestamp", "RemoteIP", "LocalIP"),
-            # Defender spells this column IpAddress, a workspace IPAddress: one is enough.
-            has("CloudStorageAggregatedEvents", "Timestamp", "IpAddress"),
-            # Without its time no row is in the window, so nothing here was searched.
-            has("UrlClickEvents", "TimeGenerated", "IPAddress"),
-        ),
-    )
-    assert found.missing_tables == ("EmailEvents",)
-    assert found.missing_columns == (
-        "DeviceNetworkEvents.InitiatingProcessRemoteSessionIP",
-        "UrlClickEvents.Timestamp",
-    )
-    assert found.searched == (
-        pivot.Search("DeviceNetworkEvents", "Timestamp", ("RemoteIP", "LocalIP")),
-        pivot.Search("CloudStorageAggregatedEvents", "Timestamp", ("IpAddress",)),
-    )
-    assert found.sightings == ()
-    assert found.not_seen == ("203.0.113.7",)
-
-
-def test_a_table_with_none_of_its_columns_was_not_searched():
-    planned = pivot.plan("hash", ["ab" * 32], KNOWN, WEEK, only=["EmailAttachmentInfo"])
-    found = pivot.read(planned, reply(has("EmailAttachmentInfo", "Timestamp", "FileName")))
-    assert found.searched == ()
-    assert found.missing_columns == ("EmailAttachmentInfo.SHA256",)
 
 
 def test_a_column_of_several_values_is_searched_by_the_first_spelling_alone():

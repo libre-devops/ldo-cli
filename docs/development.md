@@ -52,6 +52,19 @@ LDO_RECORD_JSON_OUTPUT=1 just test tests/project/test_json_output.py
 
 A new command that writes JSON needs an entry there too; a test says when one is missing.
 
+One shared file is partly recorded too. `tests/fakes/shared/pivot.json` holds what each case
+of `xdr pivot` is given, written by hand, and what the package makes of it (the indicators
+read, the query, a reply as it was read), with the tables and columns each kind of indicator
+is looked for in. After the tables change (`just defender-tables`), or a case is added,
+record it and read the difference through:
+
+```bash
+LDO_RECORD_PIVOT=1 just test tests/microsoft/xdr/test_pivot.py
+```
+
+Then copy it to the PowerShell module's `tests/shared`, and its `tables` into that module's
+`pivot-tables.json`.
+
 ## Code quality
 
 `just check` holds every change to the same bar, and CI runs the same checks:

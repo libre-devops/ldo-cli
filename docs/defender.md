@@ -137,6 +137,10 @@ Like `xdr hunt`, it goes through Graph (`ThreatHunting.Read.All`) unless you pas
 a note names the tables left out. Times show in local time; `-o json` has them in UTC, with
 each sighting's `kind` (for a hash, `md5`, `sha1` or `sha256`).
 
+LibreDevOpsHelpers' `Invoke-LdoDefenderPivot` does the same from PowerShell, through Graph: it
+reads the indicators the same way, writes the same query and reads the reply the same way, and
+the two meet the same cases.
+
 ## Incidents, Sentinel's included
 
 In the unified security operations platform, Sentinel's incidents land in the same queue as
