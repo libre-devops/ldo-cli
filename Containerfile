@@ -26,7 +26,7 @@ ARG PACKAGE_INDEX=https://pypi.org/simple
 ARG DEBIAN_UPGRADE=true
 
 # uv, only to install the locked dependencies; it never reaches a final image.
-FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
 
 # Build: the tool and its locked dependencies, into a virtual environment at /opt/ldo.
 FROM docker.io/library/python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS build
