@@ -25,6 +25,8 @@ here first, then copy the folder there. Each file's ``about`` says what its case
   terraform-msgraph-xdr-custom-detection-rules, whose tests read a copy
 - ``pivot.json``: ``microsoft.xdr.pivot`` and Invoke-LdoDefenderPivot (part of it is recorded: see
   ``tests/microsoft/xdr/test_pivot.py``)
+- ``incident-changes.json``: ``microsoft.incidents.changes`` and Set-LdoDefenderIncident (part
+  of it is recorded: see ``tests/microsoft/incidents/test_changes.py``)
 """
 
 import json

@@ -65,6 +65,16 @@ LDO_RECORD_PIVOT=1 just test tests/microsoft/xdr/test_pivot.py
 Then copy it to the PowerShell module's `tests/shared`, and its `tables` into that module's
 `pivot-tables.json`.
 
+`tests/fakes/shared/incident-changes.json` is recorded the same way. It holds what each case
+of changing an incident is given (the incident, and what is asked of it) and each run of
+several, written by hand, and what the package makes of it: the changes, the request body,
+the results and what was sent. After a case is added or the planning changes, record it,
+read the difference through, and copy it to the PowerShell module's `tests/shared`:
+
+```bash
+LDO_RECORD_INCIDENT_CHANGES=1 just test tests/microsoft/incidents/test_changes.py
+```
+
 ## Code quality
 
 `just check` holds every change to the same bar, and CI runs the same checks:

@@ -75,7 +75,9 @@ class PlannerClient(GraphServiceClient):
             "bucketId": _id(bucket_id),
             "title": title.strip()[:TITLE_LIMIT],
         }
-        task = Task.from_json(self.api.request("POST", "/v1.0/planner/tasks", json_body=body))
+        # A task made twice is two tasks, so this is never sent again on a timeout or a 5xx.
+        made = self.api.request("POST", "/v1.0/planner/tasks", json_body=body, idempotent=False)
+        task = Task.from_json(made)
         if description:
             self._describe(task.id, description)
         return task

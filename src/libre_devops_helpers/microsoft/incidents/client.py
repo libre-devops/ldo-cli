@@ -126,7 +126,15 @@ class IncidentsClient(GraphServiceClient):
                 self.api.request("PATCH", path, json_body=dict(planned.body), allow_empty=True)
             if planned.comment:
                 body = {"@odata.type": _COMMENT_TYPE, "comment": planned.comment}
-                self.api.request("POST", f"{path}/comments", json_body=body, allow_empty=True)
+                # A comment sent twice is there twice, so this is never sent again on a
+                # timeout or a 5xx. A second run adds it if it is not there by then.
+                self.api.request(
+                    "POST",
+                    f"{path}/comments",
+                    json_body=body,
+                    allow_empty=True,
+                    idempotent=False,
+                )
         except ApiError as exc:
             raise _explained(exc, WRITE_HINT) from None
 

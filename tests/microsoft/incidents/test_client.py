@@ -290,6 +290,24 @@ def test_an_answer_with_no_body_is_a_change_made():
     assert [request.method for request in adapter.requests] == ["GET", "PATCH", "POST"]
 
 
+def test_a_comment_is_sent_once_when_the_service_answers_with_an_error():
+    # Sent again after a 503 or a timeout, a comment that was added the first time is there
+    # twice. A second run adds it only if it is not there by then.
+    asked: list[str] = []
+
+    def handler(request):
+        asked.append(request.method)
+        if request.method == "GET":
+            return (200, incident(5))
+        return (503, {"error": {"code": "ServiceUnavailable", "message": "try later"}})
+
+    client, _adapter = incidents_client(handler)
+    with pytest.raises(ApiError) as caught:
+        client.change(changes.plan(client.incident("5"), Asked(comment="mine")))
+    assert caught.value.status == 503
+    assert asked == ["GET", "POST"]
+
+
 def test_a_change_refused_says_what_changing_needs():
     denied = (403, {"error": {"code": "Forbidden", "message": "no"}})
     client, _adapter = incidents_client(Queue(incident(5), refuse={"5": denied}))

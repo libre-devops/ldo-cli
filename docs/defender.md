@@ -232,6 +232,14 @@ CLI's token never carries, and a role that may manage incidents, such as Securit
 use an `interactive` or `device-code` profile with
 [your own app registration](authentication.md#your-own-app-registration).
 
+A comment is sent once: if the request times out or the service answers with an error, it is
+not sent again, since it may have been added. Run the command again and it adds the comment
+only if it is not there by then.
+
+LibreDevOpsHelpers' `Set-LdoDefenderIncident` does the same from PowerShell, a dry run unless
+given `-Write`. The two plan the same changes, and are held to the same cases
+(`tests/fakes/shared/incident-changes.json`).
+
 ## Custom detection rules
 
 ```bash

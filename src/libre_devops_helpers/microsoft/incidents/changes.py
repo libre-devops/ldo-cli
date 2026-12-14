@@ -66,6 +66,15 @@ AS_ASKED = "as asked already"
 FAILED = "failed"
 NOT_ATTEMPTED = "not attempted"
 
+# The order a PATCH's properties are written in.
+_SENT = (
+    "assignedTo",
+    "status",
+    "classification",
+    "determination",
+    "resolvingComment",
+    "customTags",
+)
 _CAPITAL = re.compile(r"(?<!^)(?=[A-Z])")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -203,6 +212,7 @@ def plan(incident: Incident, asked: Asked) -> Plan:
         # The two are one choice, so Graph is sent both whenever either changes.
         body["classification"] = wanted.classification
         body["determination"] = wanted.determination or NOT_SET
+    body = {name: body[name] for name in _SENT if name in body}
     comment = wanted.comment
     if comment is not None and comment in {said.strip() for said in incident.comments}:
         # Said already: a comment cannot be taken back, so a second run adds no second one.
@@ -223,7 +233,7 @@ def carry_out(
     if write and to_change > limit:
         raise InputError(
             f"{to_change} incidents would change, and the most in one run is {limit}",
-            hint="run it without --write to see them, then raise --max-changes",
+            hint="run it without writing to see them, then raise the limit",
         )
     outcomes: list[Outcome] = []
     stopped: ApiError | None = None
@@ -318,7 +328,7 @@ def _line(value: str, what: str) -> str:
     """``value`` trimmed, when it is one line of text."""
     text = value.strip()
     if _CONTROL.search(text):
-        raise InputError(f"{what} is one line of text: {value!r}")
+        raise InputError(f"{what} is one line of text")
     return text
 
 

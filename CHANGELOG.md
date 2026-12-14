@@ -39,6 +39,11 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 
 ### Fixed
 
+- A request that would do a thing twice if it were sent twice is no longer sent again after
+  a timeout, a dropped connection or a 5xx, when it may have been taken: only after a 429,
+  which says it was not. This is the comment `ldo xdr incidents comment --write` adds, and
+  the task `ldo planner add-news --write` and `add-rollup --write` raise, which could
+  otherwise have been made twice. Every other request is retried as before.
 - `ldo xdr timeline --since 30d` no longer warns that the window is past the 30 days
   Advanced Hunting keeps: a window of exactly that long was worked out a moment before it
   was checked, and so was always a moment too old.

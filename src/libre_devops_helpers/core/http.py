@@ -3,9 +3,11 @@
 Built on requests. Retries are decided on the HTTP status code (408, 429, 5xx) and on
 connection errors or timeouts, never on the wording of an error message. The bearer
 token is only ever sent to the client's own https host, and redirects are not followed.
-Every POST this package makes is a read-only query or a token request, so retrying
-one is safe. A 401 is retried once with a fresh token, when the token source can drop
-the one it cached (``core.auth.BearerToken``).
+Nearly every POST this package makes is a read-only query or a token request, so retrying
+one is safe. One that would do a thing twice if it were sent twice (adding a comment,
+creating a task) says so with ``idempotent=False``, and is sent again only when the
+service says it did not take it. A 401 is retried once with a fresh token, when the token
+source can drop the one it cached (``core.auth.BearerToken``).
 """
 
 from __future__ import annotations
@@ -34,6 +36,9 @@ log = logging.getLogger(__name__)
 _JITTER = random.SystemRandom()
 
 RETRY_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
+# The one status that says a request was not taken, so that even one which is not
+# idempotent can be sent again.
+NOT_TAKEN_STATUSES = frozenset({429})
 USER_AGENT = f"{brand.COMMAND}/{__version__}"
 
 
@@ -157,14 +162,20 @@ class ApiClient:
         json_body: Any = None,
         form: Mapping[str, str] | None = None,
         allow_empty: bool = False,
+        idempotent: bool = True,
     ) -> dict[str, Any]:
         """Send one request and return the JSON object it responds with.
 
         ``allow_empty`` accepts a success with no body (some actions answer 200 or 204
-        with nothing), returning ``{}`` for it.
+        with nothing), returning ``{}`` for it. ``idempotent`` is False for a request that
+        would do a thing twice if it were sent twice: it is sent again only after a 429
+        (or a 401, with a new token), which say it was not taken, and never after a
+        timeout, a dropped connection or a 5xx, when it may have been.
         """
         url = self.url(path, params)
-        response = self._send(method, url, headers, json_body=json_body, form=form)
+        response = self._send(
+            method, url, headers, json_body=json_body, form=form, idempotent=idempotent
+        )
         if allow_empty and not response.content.strip():
             return {}
         try:
@@ -242,9 +253,11 @@ class ApiClient:
         *,
         json_body: Any = None,
         form: Mapping[str, str] | None = None,
+        idempotent: bool = True,
     ) -> requests.Response:
         attempt = 0
         refreshed = False
+        retried = RETRY_STATUSES if idempotent else NOT_TAKEN_STATUSES
         while True:
             attempt += 1
             request_headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
@@ -264,6 +277,8 @@ class ApiClient:
                     allow_redirects=False,
                 )
             except (requests.ConnectionError, requests.Timeout) as exc:
+                if not idempotent:
+                    raise _unsure(self.name, method, url, exc) from None
                 if attempt >= self._max_attempts:
                     raise ApiError(
                         f"{self.name}: {method} {_path(url)} failed after {attempt} attempts: "
@@ -283,7 +298,7 @@ class ApiClient:
                 log.info("%s: HTTP 401, retrying once with a new token", self.name)
                 self._refresh_token()
                 continue
-            if response.status_code in RETRY_STATUSES and attempt < self._max_attempts:
+            if response.status_code in retried and attempt < self._max_attempts:
                 self._wait(attempt, retry_after_seconds(response), f"HTTP {response.status_code}")
                 continue
             raise error_from_response(self.name, response, self._error_hints)
@@ -310,6 +325,15 @@ class ApiClient:
             delay,
         )
         self._sleep(delay)
+
+
+def _unsure(name: str, method: str, url: str, exc: Exception) -> ApiError:
+    """The error for a request that is not idempotent and got no answer: it is not sent
+    again, because it may have been taken."""
+    return ApiError(
+        f"{name}: {method} {_path(url)} failed: {type(exc).__name__}",
+        hint="it was not sent again, in case it was taken: look before repeating it",
+    )
 
 
 def retry_after_seconds(response: requests.Response) -> float | None:

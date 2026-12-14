@@ -174,6 +174,47 @@ def test_post_sends_json_and_is_retried_like_a_get():
     assert len(sleeps) == 1
 
 
+@pytest.mark.parametrize("status", [408, 500, 502, 503, 504])
+def test_a_request_that_is_not_idempotent_is_not_sent_again_after_an_error(status):
+    api, adapter, sleeps = client(lambda request: (status, {}))
+    with pytest.raises(ApiError) as caught:
+        api.request("POST", "/comments", json_body={"comment": "x"}, idempotent=False)
+    assert caught.value.status == status
+    assert len(adapter.requests) == 1
+    assert sleeps == []
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [requests.ConnectionError("down"), requests.Timeout("slow"), requests.ReadTimeout("slow")],
+    ids=["dropped", "timeout", "read timeout"],
+)
+def test_a_request_that_is_not_idempotent_is_not_sent_again_with_no_answer(failure):
+    api, adapter, sleeps = client(lambda request: failure)
+    with pytest.raises(ApiError, match=r"POST /comments failed: \w+$") as caught:
+        api.request("POST", "/comments", json_body={"comment": "x"}, idempotent=False)
+    assert "not sent again" in (caught.value.hint or "")
+    assert len(adapter.requests) == 1
+    assert sleeps == []
+
+
+def test_a_request_that_is_not_idempotent_is_sent_again_when_it_was_not_taken():
+    replies = iter([(429, {}, {"Retry-After": "2"}), (200, {"ok": True})])
+    api, adapter, sleeps = client(lambda request: next(replies))
+    sent = api.request("POST", "/comments", json_body={"comment": "x"}, idempotent=False)
+    assert sent == {"ok": True}
+    assert len(adapter.requests) == 2
+    assert sleeps == [2.0]
+
+
+def test_a_request_that_is_not_idempotent_still_gives_up_on_429s():
+    api, adapter, _sleeps = client(lambda request: (429, {}), max_attempts=3)
+    with pytest.raises(ApiError) as caught:
+        api.request("POST", "/comments", json_body={"comment": "x"}, idempotent=False)
+    assert caught.value.status == 429
+    assert len(adapter.requests) == 3
+
+
 def test_get_all_follows_arm_style_next_links():
     def handler(request):
         if "page=2" in request.url:

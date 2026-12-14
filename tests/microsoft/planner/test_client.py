@@ -75,6 +75,22 @@ def test_a_task_is_read_and_changed_behind_its_etags():
         client.update_task(rollup, title=" ", description="")
 
 
+def test_a_task_is_asked_for_once_when_the_service_answers_with_an_error():
+    # Sent again after a 503 or a timeout, a task that was made the first time is made twice.
+    asked: list[str] = []
+
+    def handler(request):
+        asked.append(request.method)
+        return (503, {"error": {"code": "ServiceUnavailable", "message": "try later"}})
+
+    session, _adapter = fake_session(handler)
+    client = PlannerClient.create(StaticTokens(), TENANT, session=session)
+    with pytest.raises(ApiError) as caught:
+        client.create_task(PLAN_ID, TO_DISCUSS, "MC1 A change")
+    assert caught.value.status == 503
+    assert asked == ["POST"]
+
+
 def test_a_task_is_made_in_its_bucket_with_its_description_behind_the_etag():
     client, fake = planner()
     made = client.create_task(

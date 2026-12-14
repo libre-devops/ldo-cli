@@ -1,13 +1,148 @@
+"""``microsoft.incidents.changes``, and the cases it shares with LibreDevOpsHelpers.
+
+``tests/fakes/shared/incident-changes.json`` holds what each case and each run is given,
+written by hand, and what the package makes of it, which is recorded from the package and
+read through before it is kept:
+
+    LDO_RECORD_INCIDENT_CHANGES=1 just test tests/microsoft/incidents/test_changes.py
+
+Then copy the file to the PowerShell module's ``tests/shared``, where Set-LdoDefenderIncident
+is held to it.
+"""
+
+import json
+import os
+from typing import Any
+
 import pytest
 
-from fakes.incidents import incident
+from fakes.http import fake_session
+from fakes.ids import TENANT
+from fakes.incidents import Queue, incident
+from fakes.shared_cases import FOLDER, ids
+from fakes.tokens import StaticTokens
 from libre_devops_helpers.core.errors import ApiError, InputError
-from libre_devops_helpers.microsoft.incidents import Incident, changes
+from libre_devops_helpers.microsoft.incidents import Incident, IncidentsClient, changes
 from libre_devops_helpers.microsoft.incidents.changes import Asked, Change, Plan
+
+RECORD = FOLDER / "incident-changes.json"
+RECORDING = os.environ.get("LDO_RECORD_INCIDENT_CHANGES") == "1"
+SHARED = json.loads(RECORD.read_text("utf-8"))
+CASES = SHARED["cases"]
+RUNS = SHARED["runs"]
+# What a case and a run are given. The rest of each is what the package makes of that.
+CASE_GIVEN = ("name", "incident", "asked")
+RUN_GIVEN = ("name", "incidents", "asked", "write", "limit", "refuse")
+REFUSED = (403, {"error": {"code": "Forbidden", "message": "no"}})
 
 
 def an_incident(number: int = 1, **extra) -> Incident:
     return Incident.from_graph(incident(number, **extra))
+
+
+def asked_of(given: dict[str, Any]) -> Asked:
+    """What a shared case asks, as the package takes it."""
+    values = dict(given)
+    for tags in ("add_tags", "remove_tags"):
+        if tags in values:
+            values[tags] = tuple(values[tags])
+    return Asked(**values)
+
+
+def planned(case: dict[str, Any]) -> dict[str, Any]:
+    """What the package makes of a case: the plan, or the error and its hint."""
+    found = Incident.from_graph({**SHARED["base"], **case["incident"]})
+    try:
+        made = changes.plan(found, asked_of(case["asked"]))
+    except InputError as refused:
+        return {"error": str(refused), "hint": refused.hint}
+    return {
+        "changes": [
+            {"field": change.field, "from": change.before, "to": change.after}
+            for change in made.changes
+        ],
+        "body": dict(made.body),
+        "comment": made.comment,
+        "problem": made.problem,
+    }
+
+
+def ran(run: dict[str, Any]) -> dict[str, Any]:
+    """What the package makes of a run: each incident's result, what was sent, and whether
+    a failure stopped it; or the error and its hint."""
+    records = [{**SHARED["base"], **record} for record in run["incidents"]]
+    queue = Queue(*records, refuse=dict.fromkeys(run.get("refuse", ()), REFUSED))
+    client = IncidentsClient.create(StaticTokens(), TENANT, session=fake_session(queue)[0])
+    asked = asked_of(run["asked"])
+    plans = [changes.plan(client.incident(record["id"], alerts=False), asked) for record in records]
+    limit = run.get("limit", changes.MAX_CHANGES)
+    try:
+        outcomes, stopped = changes.carry_out(client, plans, write=run["write"], limit=limit)
+    except InputError as refused:
+        return {"error": str(refused), "hint": refused.hint, "sent": sent_to(queue)}
+    return {
+        "results": [
+            {"id": outcome.plan.incident.id, "result": outcome.result} for outcome in outcomes
+        ],
+        "sent": sent_to(queue),
+        "stopped": stopped is not None,
+    }
+
+
+def sent_to(queue: Queue) -> list[dict[str, Any]]:
+    return [{"method": method, "id": number, "body": body} for method, number, body in queue.sent]
+
+
+@pytest.mark.parametrize("case", CASES, ids=ids(CASES))
+def test_a_case_is_planned_as_the_shared_cases_say(case):
+    if RECORDING:
+        return
+    made = planned(case)
+    assert made == {key: value for key, value in case.items() if key not in CASE_GIVEN}
+    # The order a body's properties are written in is part of it.
+    assert list(made.get("body", {})) == list(case.get("body", {}))
+
+
+@pytest.mark.parametrize("run", RUNS, ids=ids(RUNS))
+def test_a_run_goes_as_the_shared_cases_say(run):
+    if RECORDING:
+        return
+    assert ran(run) == {key: value for key, value in run.items() if key not in RUN_GIVEN}
+
+
+def test_the_shared_file_holds_the_limit_the_statuses_and_the_determinations_of_the_package():
+    document = {
+        "about": SHARED["about"],
+        "version": SHARED["version"],
+        "limit": changes.MAX_CHANGES,
+        "statuses": list(changes.GIVEN_STATUSES.values()),
+        "determinations": {name: list(found) for name, found in changes.DETERMINATIONS.items()},
+        "base": SHARED["base"],
+        "cases": [{**{key: case[key] for key in CASE_GIVEN}, **planned(case)} for case in CASES],
+        "runs": [
+            {**{key: run[key] for key in RUN_GIVEN if key in run}, **ran(run)} for run in RUNS
+        ],
+    }
+    if RECORDING:
+        RECORD.write_text(json.dumps(document, indent=2, ensure_ascii=True) + "\n", "utf-8")
+        return
+    assert document == SHARED
+
+
+def test_each_sort_of_case_and_run_is_among_the_shared_cases():
+    if RECORDING:
+        return
+    made = [set(case) - set(CASE_GIVEN) for case in CASES]
+    assert {"changes", "body", "comment", "problem"} in made
+    assert {"error", "hint"} in made
+    assert any(case.get("problem") for case in CASES)
+    assert any(case.get("comment") for case in CASES)
+    went = [set(run) - set(RUN_GIVEN) for run in RUNS]
+    assert {"results", "sent", "stopped"} in went
+    assert {"error", "hint", "sent"} in went
+    assert any(run.get("stopped") for run in RUNS)
+    results = {result["result"] for run in RUNS for result in run.get("results", ())}
+    assert {"to change", "changed", "as asked already", "failed", "not attempted"} <= results
 
 
 class Recorder:
@@ -331,7 +466,7 @@ def test_more_changes_than_the_limit_are_refused_before_any_is_made():
     three = plans(asked, an_incident(1), an_incident(2), an_incident(3, status="inProgress"))
     with pytest.raises(InputError, match="2 incidents would change, and the most") as caught:
         changes.carry_out(client, three, write=True, limit=1)
-    assert "--max-changes" in (caught.value.hint or "")
+    assert caught.value.hint == "run it without writing to see them, then raise the limit"
     assert client.made == []
     # Those already as asked do not count, and a dry run only says.
     outcomes, _stopped = changes.carry_out(client, three, write=True, limit=2)
