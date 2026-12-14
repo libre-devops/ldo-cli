@@ -46,7 +46,9 @@ are the general reference. The rules that matter most here:
    - `cli` sits on top of everything, and nothing imports it.
 3. Library code raises `LdoError` subclasses and never exits the process. Only the `cli`
    package turns errors into messages and exit codes.
-4. Everything is read-only apart from `az use`. A new command that writes to a tenant or an
+4. Everything reads, apart from `az use`, `terraform sort` and `docs`, and the few commands
+   that change a tenant or a site, which only say what they would change until they are
+   given `--write` (the README names them). A new command that writes to a tenant or an
    instance needs discussion in an issue first. Secrets are read from the environment, never
    the config file.
 5. Never log or print an access token. `AccessToken` keeps the value out of its `repr`; keep

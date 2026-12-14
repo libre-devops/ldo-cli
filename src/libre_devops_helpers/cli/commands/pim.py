@@ -326,7 +326,7 @@ def approvals(
     render.emit(output, _REQUEST_HEADERS, _request_rows(items), _request_records(items))
     render.note(
         f"{len(items)} request(s) waiting for you; approve them in the portal or with "
-        f"your usual tooling ({brand.COMMAND} only reads)"
+        f"your usual tooling ({brand.COMMAND} does not approve requests)"
     )
 
 

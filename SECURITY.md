@@ -9,9 +9,10 @@ process: fixes land on `main` and go out in the next release.
 
 libre-devops-helpers (the `ldo` command) is a command line tool and
 Python library that runs on your own machine or in your CI. It gets access tokens from the
-Azure CLI, an app registration or a managed identity, and makes read-only calls to Microsoft
-Graph, Defender for Endpoint, Azure Resource Manager, Key Vault (metadata only) and Log
-Analytics. There is no server, no hosted service and no telemetry.
+Azure CLI, an app registration or a managed identity, and calls Microsoft Graph, Defender
+for Endpoint, Azure Resource Manager, Key Vault (metadata only) and Log Analytics. It reads,
+apart from the few commands that change a tenant or a site, and those change nothing until
+they are given `--write`. There is no server, no hosted service and no telemetry.
 
 In scope:
 
@@ -34,6 +35,10 @@ In scope:
   for one profile's kept sign-in to be used for another cloud, app or tenant. A `file`
   cache being readable by the account that owns it, or by root, is the documented trade of
   that option (and of the default), not a vulnerability.
+- Commands that write (`planner add-news` and `add-rollup`; `xdr incidents assign`,
+  `status`, `classify`, `close`, `comment` and `tag`; `jira assign`, `transition`, `label`
+  and `comment`): any way for one to change anything without `--write`, or for an incident
+  or Jira command to change more in one run than `--max-changes` allows.
 - PIM: any way for a `pim` command to change an assignment or approve a request. They are
   meant to read only.
 - Graph (`microsoft/graph`, `ldo graph`): any way for `graph get` to send the token to a
@@ -75,8 +80,8 @@ Out of scope:
 
 - The token checks not verifying signatures. This is documented behaviour: they answer "is
   this the token I meant to get?", not "is this token genuine?".
-- What your own account is allowed to read. The tool uses your permissions and cannot grant
-  more.
+- What your own account is allowed to read or change. The tool uses your permissions and
+  cannot grant more.
 - Vulnerabilities in the Azure CLI, Microsoft Graph or Defender for Endpoint themselves,
   including the Azure CLI's pinned dependencies in the default container image, which the scan reports
   in the Security tab when a fix exists.

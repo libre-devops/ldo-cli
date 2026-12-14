@@ -3,6 +3,16 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- The note after `ldo pim approvals` says that `ldo` does not approve requests, where it said
+  that `ldo` only reads.
+- `SECURITY.md` and `CONTRIBUTING.md` no longer describe `ldo` as read-only, and the security
+  policy now covers the commands that write: one changing anything without `--write`, or
+  more than `--max-changes` in one run, is in scope.
+
 ## 0.15.0
 
 ### Added
