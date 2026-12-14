@@ -14,6 +14,7 @@ automation is second. It reads by default, and changes a tenant only with `--wri
 Everything reads, apart from `ldo az use`, which switches the Azure CLI's account,
 `ldo planner add-news --write` and `add-rollup --write`, which raise and update Planner
 tasks, `ldo xdr incidents assign`, `status`, `classify`, `close`, `comment` and `tag` with
-`--write`, which change incidents, and `ldo terraform sort` and `docs`, which change a
-module's own files (`--check` only reads). Never add a command that changes a tenant or an
-instance without being asked.
+`--write`, which change incidents, `ldo jira assign`, `transition`, `label` and `comment`
+with `--write`, which change Jira issues, and `ldo terraform sort` and `docs`, which change
+a module's own files (`--check` only reads). Never add a command that changes a tenant or
+an instance without being asked.

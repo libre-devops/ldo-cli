@@ -6,13 +6,13 @@ The code is layered by vendor, and a test enforces the layering:
 
 | Package | Depends on | Holds |
 | --- | --- | --- |
-| `core` | nothing | errors, config, the brand, the token cache, the HTTP client (retries, Retry-After, paging), polling, input parsing, query results, logging, sorting, colour |
+| `core` | nothing | errors, config, the brand, the token cache, the HTTP client (retries, Retry-After, paging), polling, input parsing, query results, logging, sorting, colour, the rules every change shares (`changes`) |
 | `microsoft` | `core` | clouds, APIs as tokens see them, token checks, credentials, the Azure CLI runner, `[microsoft]` profiles, resource ids (`resource_ids`), a workspace's three names (`workspaces`) |
 | `microsoft.azcli` | `core`, `microsoft` | Azure CLI accounts, sign-in and profile switching |
 | `microsoft.entra` | `core`, `microsoft` | devices, users, groups, roles, sign-ins, app credentials, Conditional Access |
 | `microsoft.xdr` | `core`, `microsoft` | Defender machines, alerts, vulnerabilities, indicators, hunting (the endpoint API), device timelines, pivoting on an indicator |
 | `microsoft.graph` | `core`, `microsoft` | any Graph GET with paging, objects by name or id, hunting over the whole XDR schema |
-| `microsoft.incidents` | `core`, `microsoft` | Defender XDR incidents, Sentinel's included |
+| `microsoft.incidents` | `core`, `microsoft` | Defender XDR incidents, Sentinel's included, and changing them (`changes`) |
 | `microsoft.detections` | `core`, `microsoft` | custom detection rules, and their export to the Terraform module's YAML |
 | `microsoft.intune` | `core`, `microsoft` | managed devices and compliance |
 | `microsoft.azure` | `core`, `microsoft` | subscriptions, Resource Graph, RBAC, Defender for Cloud, finding a Log Analytics workspace |
@@ -21,6 +21,8 @@ The code is layered by vendor, and a test enforces the layering:
 | `microsoft.logicapps` | `core`, `microsoft` | Logic App definitions: offline checks and runs, export, validation |
 | `microsoft.devices` | the above, with `entra`, `xdr`, `intune` | device checks, watches, the combined view, antivirus versions |
 | `servicenow` | `core` | ServiceNow profiles, OAuth, the Table API, the instance |
+| `atlassian` | `core` | `[atlassian]` profiles, the API token, and Atlassian's document format as plain text (`adf`) |
+| `atlassian.jira`, `atlassian.confluence` | `core`, `atlassian` | Jira issues and projects, and changing an issue (`changes`); Confluence spaces, pages and search |
 | `cli` | all of them | the `ldo` command: it parses, calls and renders, and nothing more |
 
 Every client takes any token provider, so where tokens come from is up to you:

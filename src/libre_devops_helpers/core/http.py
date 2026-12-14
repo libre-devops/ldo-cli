@@ -199,6 +199,28 @@ class ApiClient:
         """GET ``path`` and return the JSON object it responds with."""
         return self.request("GET", path, params=params, headers=headers)
 
+    def get_list(
+        self,
+        path: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> list[Any]:
+        """GET ``path`` and return the JSON array it responds with, for the few APIs that
+        answer with a bare list."""
+        url = self.url(path, params)
+        response = self._send("GET", url, headers)
+        try:
+            body = response.json()
+        except ValueError:
+            raise ApiError(
+                f"{self.name}: GET {_path(url)} did not return JSON",
+                status=response.status_code,
+            ) from None
+        if not isinstance(body, list):
+            raise ApiError(f"{self.name}: GET {_path(url)} did not return a JSON array")
+        return body
+
     def get_text(
         self,
         path: str,
@@ -396,7 +418,8 @@ def _error_fields(body: object) -> tuple[str | None, str | None, str | None]:
 
     Graph, Defender, ARM and Key Vault send ``{"error": {"code", "message"}}``; the Entra
     token endpoint ``{"error": "<code>", "error_description": "..."}``; Jira
-    ``{"errorMessages": [...]}``, and Confluence ``{"errors": [{"title", "detail"}]}``.
+    ``{"errorMessages": [...], "errors": {"<field>": "..."}}``, and Confluence
+    ``{"errors": [{"title", "detail"}]}``.
     Kusto and Log Analytics nest the specific reason in ``innererror``, which is taken
     instead (``_kusto_fields``).
     """
@@ -453,9 +476,13 @@ def _kusto_fields(error: Mapping[str, Any]) -> tuple[str | None, str | None, str
 
 def _atlassian_message(body: Mapping[str, Any]) -> str | None:
     messages = body.get("errorMessages")
-    if isinstance(messages, list) and messages and isinstance(messages[0], str):
-        return "; ".join(str(message) for message in messages)
+    said = [message for message in messages if isinstance(message, str)] if messages else []
     errors = body.get("errors")
+    if isinstance(errors, dict):
+        # Jira says what is wrong with a field under the field's name.
+        said += [f"{name}: {why}" for name, why in errors.items() if isinstance(why, str)]
+    if said:
+        return "; ".join(said)
     if isinstance(errors, list) and errors and isinstance(errors[0], dict):
         first = errors[0]
         parts = [first.get("title"), first.get("detail")]

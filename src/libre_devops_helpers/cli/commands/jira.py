@@ -1,4 +1,6 @@
-"""``jira``: Jira Cloud issues and projects, read with an Atlassian API token."""
+"""``jira``: Jira Cloud issues and projects, read with an Atlassian API token. The commands
+that change issues are in ``jira_changes.py``, and are registered at the end of this
+module."""
 
 import re
 from typing import Annotated, Any
@@ -7,6 +9,7 @@ import typer
 
 from libre_devops_helpers.atlassian.jira import DEFAULT_JQL, Issue
 from libre_devops_helpers.cli import render
+from libre_devops_helpers.cli.commands import jira_changes
 from libre_devops_helpers.cli.options import (
     AtlassianProfileOption,
     OutputOption,
@@ -21,7 +24,10 @@ _CATEGORY_COLOURS = {"Done": "green", "In Progress": "yellow"}
 
 jira_app = typer.Typer(
     rich_markup_mode="markdown",
-    help="Jira Cloud: issues by JQL, one issue with its description, and projects.",
+    help=(
+        "Jira Cloud: issues by JQL, one issue with its description, and projects. assign, "
+        "transition, label and comment change issues, and only with --write."
+    ),
     no_args_is_help=True,
 )
 
@@ -199,3 +205,6 @@ def _issue_record(issue: Issue) -> dict[str, Any]:
         "updated": issue.updated.isoformat() if issue.updated else None,
         "url": issue.url,
     }
+
+
+jira_changes.register(jira_app)

@@ -89,6 +89,9 @@ class Everything:
         if host == "localhost:8080":
             return self.kusto(request)
         if host == urlsplit(ATLASSIAN_SITE).netloc:
+            if request.method != "GET":
+                # Issues can be changed, and nothing run against this site may.
+                raise AssertionError(f"unexpected {request.method} to {path}")
             return self.site(request)
         planner_paths = ("/v1.0/admin/serviceAnnouncement", "/v1.0/me/planner", "/v1.0/planner/")
         if host == "graph.microsoft.com" and path.startswith(planner_paths):

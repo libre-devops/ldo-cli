@@ -862,6 +862,34 @@
       "query": "string"
     }
   ],
+  "jira assign": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": "null",
+          "to": "string"
+        }
+      ],
+      "key": "string",
+      "result": "string",
+      "summary": "string"
+    }
+  ],
+  "jira comment": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": "null",
+          "to": "string"
+        }
+      ],
+      "key": "string",
+      "result": "string",
+      "summary": "string"
+    }
+  ],
   "jira issue": {
     "assignee": "string",
     "created": "string",
@@ -901,6 +929,24 @@
       "url": "string"
     }
   ],
+  "jira label": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": [
+            "string"
+          ],
+          "to": [
+            "string"
+          ]
+        }
+      ],
+      "key": "string",
+      "result": "string",
+      "summary": "string"
+    }
+  ],
   "jira projects": [
     {
       "id": "string",
@@ -908,6 +954,20 @@
       "name": "string",
       "type": "string",
       "url": "string"
+    }
+  ],
+  "jira transition": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": "string",
+          "to": "string"
+        }
+      ],
+      "key": "string",
+      "result": "string",
+      "summary": "string"
     }
   ],
   "jira whoami": {

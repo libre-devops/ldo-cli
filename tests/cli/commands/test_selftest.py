@@ -195,6 +195,8 @@ def test_the_battery_is_read_only_and_every_command_in_it_exists():
     # from changing a tenant.
     changing = ("assign", "status", "classify", "close", "comment", "tag")
     writes |= {f"xdr incidents {command}" for command in changing}
+    # The same goes for the commands that change Jira issues.
+    writes |= {f"jira {command}" for command in ("assign", "transition", "label", "comment")}
     for case in selftest.CASES:
         line = " ".join(case.args)
         assert not any(line.startswith(write) for write in writes), line

@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 import requests
 
-from fakes.http import fake_session, json_body
+from fakes.http import Text, fake_session, json_body
 from libre_devops_helpers.core.errors import ApiError
 from libre_devops_helpers.core.http import (
     ApiClient,
@@ -447,15 +447,53 @@ def test_a_service_client_closes_the_session_it_was_given_to_own():
             {"errors": [{"status": 404, "title": "Not Found", "detail": "no such page"}]},
             "Not Found: no such page",
         ),
-        ({"errors": {"summary": "required"}}, "Not Found"),
+        ({"errors": {"summary": "required"}}, "summary: required"),
+        (
+            {"errorMessages": [], "errors": {"assignee": "cannot be assigned", "odd": 7}},
+            "assignee: cannot be assigned",
+        ),
+        (
+            {"errorMessages": ["No"], "errors": {"reason": "Reason is required."}},
+            "No; reason: Reason is required.",
+        ),
+        ({"errorMessages": [], "errors": {}}, "Not Found"),
+        ({"errorMessages": [7], "errors": []}, "Not Found"),
     ],
-    ids=["jira", "confluence", "field-errors"],
+    ids=[
+        "jira",
+        "confluence",
+        "a field",
+        "a field and nothing else",
+        "a message and a field",
+        "nothing said",
+        "nothing readable",
+    ],
 )
 def test_atlassians_error_bodies_are_read(body, message):
     api, _, _ = client(lambda request: (404, body))
     with pytest.raises(ApiError) as caught:
         api.get("/x")
     assert message in str(caught.value)
+
+
+def test_a_bare_json_array_is_read_as_a_list():
+    api, adapter, _ = client(lambda request: (200, [{"accountId": "acc1"}, "odd"]))
+    assert api.get_list("/people", params={"query": "ana b"}) == [{"accountId": "acc1"}, "odd"]
+    assert adapter.requests[0].url.endswith("/people?query=ana%20b")
+    assert adapter.requests[0].method == "GET"
+
+
+def test_a_list_that_is_not_one_is_an_error():
+    api, _, _ = client(lambda request: (200, {"values": []}))
+    with pytest.raises(ApiError, match="did not return a JSON array"):
+        api.get_list("/people")
+    text, _, _ = client(lambda request: (200, Text("not json")))
+    with pytest.raises(ApiError, match="did not return JSON") as caught:
+        text.get_list("/people")
+    assert caught.value.status == 200
+    refused, _, _ = client(lambda request: (404, {"errorMessages": ["No project"]}))
+    with pytest.raises(ApiError, match="No project"):
+        refused.get_list("/people")
 
 
 def test_a_hint_can_go_by_status_for_errors_with_no_code():

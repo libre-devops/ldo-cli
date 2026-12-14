@@ -17,9 +17,10 @@ automation is second. It reads by default, and changes a tenant only with `--wri
 Everything reads, apart from `ldo az use`, which switches the Azure CLI's account,
 `ldo planner add-news --write` and `add-rollup --write`, which raise and update Planner
 tasks, `ldo xdr incidents assign`, `status`, `classify`, `close`, `comment` and `tag` with
-`--write`, which change incidents, and `ldo terraform sort` and `docs`, which change a
-module's own files (`--check` only reads). Never add a command that changes a tenant or an
-instance without being asked.
+`--write`, which change incidents, `ldo jira assign`, `transition`, `label` and `comment`
+with `--write`, which change Jira issues, and `ldo terraform sort` and `docs`, which change
+a module's own files (`--check` only reads). Never add a command that changes a tenant or
+an instance without being asked.
 
 ## Working here
 
@@ -39,7 +40,8 @@ src/libre_devops_helpers/
   core/                 vendor-neutral: errors, config, brand, HTTP client, network (proxy
                         rules) and probe (testing the way out), trust (certificates), token
                         store, polling, inputs (CSV and Excel), logging, JSON and YAML
-                        (reading, writing, checking, schemas, paths, merging), sorting, colour
+                        (reading, writing, checking, schemas, paths, merging), sorting,
+                        colour, changes (the rules every command that writes shares)
   microsoft/            the shared Microsoft layer: clouds, credentials, tokens, profiles,
                         and the Graph and Resource Manager client bases (api_clients.py)
   microsoft/<feature>/  one package per API: entra, xdr, graph, azure, pim, detections ...
@@ -106,11 +108,15 @@ name in code: use `core/brand.py` (`brand.COMMAND`, `brand.env_var("X")`,
 - Data goes to stdout; notes, warnings and progress to stderr, through `cli/render.py`
   (`note`, `warn`, `error`, `emit`). In the `json` and `otlp` log formats those become log
   records, so never write to stderr directly.
-- A command that changes a tenant follows `cli/commands/incident_changes.py`: without
-  `--write` it only says what it would change and exits 3; it reads the state first and
-  leaves alone what is already as asked, so a second run changes nothing; it reads
-  everything before it changes anything; it refuses more changes than `--max-changes` in
-  one run; and it is never among the self-test's cases.
+- A command that changes a tenant or a site follows `cli/commands/incident_changes.py` and
+  `jira_changes.py`: without `--write` it only says what it would change and exits 3; it
+  reads the state first and leaves alone what is already as asked, so a second run changes
+  nothing; it reads everything before it changes anything; it refuses more changes than
+  `--max-changes` in one run; and it is never among the self-test's cases. The feature
+  plans its own changes (`microsoft/incidents/changes.py`, `atlassian/jira/changes.py`);
+  the rules are shared, in `core/changes.py` (`carry_out`) and `cli/changes.py` (`report`).
+  A request that would do a thing twice if it were sent twice goes with
+  `idempotent=False`, so a timeout never sends it again.
 - Every data command takes `-o table|json|csv|tsv` and `-p PROFILE`; lists of names take
   arguments, `-` for stdin and `-f FILE` with `--column`, `--sheet` and `--where`
   (`core.row_filters`). A list command also

@@ -11,7 +11,8 @@ src/libre_devops_helpers/
   core/                 vendor-neutral: errors, config, brand, HTTP client, network (proxy
                         rules) and probe (testing the way out), trust (certificates), token
                         store, polling, inputs (CSV and Excel), logging, JSON and YAML
-                        (reading, writing, checking, schemas, paths, merging), sorting, colour
+                        (reading, writing, checking, schemas, paths, merging), sorting,
+                        colour, changes (the rules every command that writes shares)
   microsoft/            the shared Microsoft layer: clouds, credentials, tokens, profiles,
                         and the Graph and Resource Manager client bases (api_clients.py)
   microsoft/<feature>/  one package per API: entra, xdr, graph, azure, pim, detections ...

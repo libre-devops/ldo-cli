@@ -6,12 +6,11 @@ nothing the second time. ``register`` adds them to the reading commands of ``inc
 """
 
 from dataclasses import replace
-from typing import Annotated, Any
+from typing import Annotated
 
 import typer
 
-from libre_devops_helpers.cli import render
-from libre_devops_helpers.cli.exits import ATTENTION
+from libre_devops_helpers.cli.changes import MaxChangesOption, WriteOption, report
 from libre_devops_helpers.cli.options import (
     ColumnOption,
     FromFileOption,
@@ -26,15 +25,7 @@ from libre_devops_helpers.cli.options import (
 )
 from libre_devops_helpers.cli.render import Output
 from libre_devops_helpers.microsoft.incidents import Incident, changes
-from libre_devops_helpers.microsoft.incidents.changes import Asked, Outcome
-
-_COLOURS = {
-    changes.TO_CHANGE: "yellow",
-    changes.CHANGED: "green",
-    changes.AS_ASKED: "green",
-    changes.FAILED: "red",
-    changes.NOT_ATTEMPTED: "yellow",
-}
+from libre_devops_helpers.microsoft.incidents.changes import Asked, Plan
 
 IdsArgument = Annotated[
     list[str] | None,
@@ -42,17 +33,6 @@ IdsArgument = Annotated[
         metavar="ID",
         help='The incidents\' numbers: "1,2,3", several arguments, or - to read stdin.',
         show_default=False,
-    ),
-]
-WriteOption = Annotated[
-    bool, typer.Option("--write", help="Make the changes, rather than only say which.")
-]
-MaxChangesOption = Annotated[
-    int,
-    typer.Option(
-        "--max-changes",
-        min=1,
-        help="The most incidents one run changes. With more to change, --write changes none.",
     ),
 ]
 AsOption = Annotated[
@@ -367,71 +347,18 @@ def _change(
         found.setdefault(incident.id, incident)
     plans = [changes.plan(incident, wanted) for incident in found.values()]
     outcomes, stopped = changes.carry_out(client, plans, write=write, limit=limit)
-    render.emit(
+    report(
         output,
-        ["ID", "TITLE", "CHANGE", "FROM", "TO", "RESULT"],
-        [row for outcome in outcomes for row in _rows(outcome)],
-        [_record(outcome) for outcome in outcomes],
+        outcomes,
+        what="incident",
+        columns=("id", "title"),
+        named=_named,
+        limit=limit,
+        write=write,
+        stopped=stopped,
     )
-    _summarise(outcomes, limit=limit, write=write)
-    if stopped is not None:
-        raise stopped
-    if any(outcome.result == changes.TO_CHANGE or outcome.plan.problem for outcome in outcomes):
-        raise typer.Exit(ATTENTION)
 
 
-def _rows(outcome: Outcome) -> list[list[render.Cell]]:
-    """A row for each thing that changes about an incident, or one saying nothing does."""
-    incident = outcome.plan.incident
-    result: render.Cell = (outcome.result, _COLOURS.get(outcome.result, "yellow"))
-    if not outcome.plan.changes:
-        return [[incident.id, incident.title, "-", "-", "-", result]]
-    rows: list[list[render.Cell]] = []
-    for change in outcome.plan.changes:
-        before, after = _shown(change.before), _shown(change.after)
-        rows.append([incident.id, incident.title, change.field, before, after, result])
-    return rows
-
-
-def _record(outcome: Outcome) -> dict[str, Any]:
-    return {
-        "id": outcome.plan.incident.id,
-        "title": outcome.plan.incident.title,
-        "result": outcome.result,
-        "changes": [
-            {"field": change.field, "from": change.before, "to": change.after}
-            for change in outcome.plan.changes
-        ],
-    }
-
-
-def _shown(value: Any) -> str:
-    """A value before or after a change, as a table shows it."""
-    if isinstance(value, list):
-        return ", ".join(value) or "-"
-    return "-" if value is None else str(value)
-
-
-def _summarise(outcomes: tuple[Outcome, ...], *, limit: int, write: bool) -> None:
-    """Say how many incidents changed, or would, and what stands in the way."""
-    results = [outcome.result for outcome in outcomes]
-    same = results.count(changes.AS_ASKED)
-    for outcome in outcomes:
-        if outcome.plan.problem:
-            render.warn(
-                f"incident {outcome.plan.incident.id} was {outcome.plan.problem}: left alone"
-            )
-    if write:
-        render.note(
-            f"changed {results.count(changes.CHANGED)} incident(s); {same} as asked already"
-        )
-        return
-    to_change = results.count(changes.TO_CHANGE)
-    render.note(
-        f"{to_change} incident(s) to change, {same} as asked already (--write makes the changes)"
-    )
-    if to_change > limit:
-        render.warn(
-            f"that is more than one run changes ({limit}): --write would change none "
-            "without a higher --max-changes"
-        )
+def _named(planned: Plan) -> tuple[str, str]:
+    """The two things that say which incident a plan is for."""
+    return planned.incident.id, planned.incident.title

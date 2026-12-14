@@ -31,11 +31,31 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   Security Operator, so a profile with your own app registration. See docs/defender.md.
 - `IncidentsClient.change` and `microsoft.incidents.changes` (`Asked`, `plan`, `carry_out`)
   for the same from Python: a plan holds only what differs, and only a plan is sent.
+- `ldo jira assign`, `transition`, `label` and `comment`: change Jira issues from the command
+  line, by the same rules as the incident commands. Each takes several issues (arguments,
+  stdin or a file), reads them, and says what it would change about each; nothing is changed
+  without `--write`, and without it the command exits 3 when there is something to change.
+  An issue already as asked is left alone, every issue is read before any is changed, one
+  run changes 20 at most unless `--max-changes` raises it, and a failure stops the run and
+  says how far it got. `assign` gives issues to someone found by name or email among those
+  the project can give issues to (`--to`), to you (`--me`) or to nobody (`--nobody`);
+  `transition` moves them to a status by the transition their workflow has for it, with
+  `--via` to choose between several, and refuses one whose screen needs a field; `label`
+  adds and removes labels; `comment` adds plain text once. They need nothing past the API
+  token and the project's own permission for the change. See docs/atlassian.md.
+- `JiraClient.change` and `atlassian.jira.changes` (`Asked`, `read`, `plan`, `carry_out`)
+  for the same from Python, with `JiraClient.comments`, `transitions`, `assignable` and
+  `me`, and `atlassian.adf` to write and read Atlassian's document format as plain text.
+- `core.changes`: the rules every change shares (the limit, what became of each plan), for
+  a library caller planning changes of their own.
 
 ### Changed
 
-- `ldo` no longer calls itself read-only: it reads unless a command is given `--write`.
-  The commands that can change a tenant are listed in docs/permissions.md.
+- `ldo` no longer calls itself read-only, in its help, its PyPI summary or its image's
+  description: it reads unless a command is given `--write`. The commands that can change
+  a tenant or a site are listed in docs/permissions.md.
+- A Jira error that names a field (`assignee: ...`) now shows it; before, only Jira's
+  general messages were shown, and an error with none read as its HTTP status alone.
 
 ### Fixed
 

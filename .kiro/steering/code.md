@@ -33,11 +33,15 @@ fileMatchPattern: ["src/**/*.py", "tests/**/*.py", "scripts/**/*.py"]
 - Data goes to stdout; notes, warnings and progress to stderr, through `cli/render.py`
   (`note`, `warn`, `error`, `emit`). In the `json` and `otlp` log formats those become log
   records, so never write to stderr directly.
-- A command that changes a tenant follows `cli/commands/incident_changes.py`: without
-  `--write` it only says what it would change and exits 3; it reads the state first and
-  leaves alone what is already as asked, so a second run changes nothing; it reads
-  everything before it changes anything; it refuses more changes than `--max-changes` in
-  one run; and it is never among the self-test's cases.
+- A command that changes a tenant or a site follows `cli/commands/incident_changes.py` and
+  `jira_changes.py`: without `--write` it only says what it would change and exits 3; it
+  reads the state first and leaves alone what is already as asked, so a second run changes
+  nothing; it reads everything before it changes anything; it refuses more changes than
+  `--max-changes` in one run; and it is never among the self-test's cases. The feature
+  plans its own changes (`microsoft/incidents/changes.py`, `atlassian/jira/changes.py`);
+  the rules are shared, in `core/changes.py` (`carry_out`) and `cli/changes.py` (`report`).
+  A request that would do a thing twice if it were sent twice goes with
+  `idempotent=False`, so a timeout never sends it again.
 - Every data command takes `-o table|json|csv|tsv` and `-p PROFILE`; lists of names take
   arguments, `-` for stdin and `-f FILE` with `--column`, `--sheet` and `--where`
   (`core.row_filters`). A list command also

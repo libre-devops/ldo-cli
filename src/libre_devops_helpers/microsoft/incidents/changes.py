@@ -4,7 +4,8 @@
 difference: the changes a person is shown, the body of the one PATCH that makes them, and a
 comment to add. So asking twice changes nothing the second time, and a dry run shows what a
 real one would send. ``carry_out`` then makes each plan's changes through a client, or only
-says what it would do.
+says what it would do, by the rules everything that changes a tenant shares
+(``core.changes``).
 
 What Graph takes is in its reference for updating an incident. Which determinations a
 classification takes is in Defender XDR's own reference: the portal offers the two as one
@@ -18,13 +19,46 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
+from libre_devops_helpers.core import changes as shared
+from libre_devops_helpers.core.changes import (
+    AS_ASKED,
+    CHANGED,
+    FAILED,
+    MAX_CHANGES,
+    NOT_ATTEMPTED,
+    TO_CHANGE,
+    Change,
+)
 from libre_devops_helpers.core.errors import ApiError, InputError
 from libre_devops_helpers.core.util import ascii_lower
 from libre_devops_helpers.microsoft.incidents.models import Incident
 
-# The most incidents one run changes unless told: a slip in a list is caught before it is
-# a hundred incidents closed.
-MAX_CHANGES = 20
+__all__ = [
+    "AS_ASKED",
+    "CHANGED",
+    "CLASSIFICATIONS",
+    "DETERMINATIONS",
+    "FAILED",
+    "GIVEN_STATUSES",
+    "MAX_CHANGES",
+    "NOT_ATTEMPTED",
+    "NOT_SET",
+    "REDIRECTED",
+    "RESOLVED",
+    "TO_CHANGE",
+    "Asked",
+    "Change",
+    "Changer",
+    "Outcome",
+    "Plan",
+    "carry_out",
+    "check",
+    "classified",
+    "plan",
+    "status_named",
+    "typed",
+]
+
 # Graph's value for a classification, or a determination, that has not been set.
 NOT_SET = "unknown"
 # What a person types, and Graph's value. "not-set" takes a classification away.
@@ -59,13 +93,6 @@ GIVEN_STATUSES = {"active": "active", "in-progress": "inProgress", "resolved": "
 RESOLVED = "resolved"
 REDIRECTED = "redirected"
 
-# What happened to an incident, or would.
-TO_CHANGE = "to change"
-CHANGED = "changed"
-AS_ASKED = "as asked already"
-FAILED = "failed"
-NOT_ATTEMPTED = "not attempted"
-
 # The order a PATCH's properties are written in.
 _SENT = (
     "assignedTo",
@@ -95,21 +122,12 @@ class Asked:
 
 
 @dataclass(frozen=True)
-class Change:
-    """One thing about an incident that would change: what (``assigned_to``, ``status``,
-    ``classification``, ``determination``, ``resolving_comment``, ``tags`` or ``comment``),
-    and its value before and after. Tags are lists; nothing is None."""
-
-    field: str
-    before: Any
-    after: Any
-
-
-@dataclass(frozen=True)
 class Plan:
-    """What would change about one incident: the changes, the body of the PATCH that makes
-    them (empty when there is nothing to send), and a comment to add. ``problem`` says why
-    an incident cannot be changed at all (it was merged into another)."""
+    """What would change about one incident: the changes (``assigned_to``, ``status``,
+    ``classification``, ``determination``, ``resolving_comment``, ``tags`` or ``comment``),
+    the body of the PATCH that makes them (empty when there is nothing to send), and a
+    comment to add. ``problem`` says why an incident cannot be changed at all (it was
+    merged into another)."""
 
     incident: Incident
     changes: tuple[Change, ...] = ()
@@ -118,13 +136,9 @@ class Plan:
     problem: str = ""
 
 
-@dataclass(frozen=True)
-class Outcome:
-    """A plan, and what became of it: to change, changed, as asked already, failed, not
-    attempted, or the plan's problem."""
-
-    plan: Plan
-    result: str
+# A plan, and what became of it: to change, changed, as asked already, failed, not
+# attempted, or the plan's problem.
+Outcome = shared.Outcome[Plan]
 
 
 class Changer(Protocol):
@@ -228,29 +242,7 @@ def carry_out(
     """What became of each of ``plans``, in order, and the error that stopped the changes
     if one did. Nothing is changed unless ``write``, and nothing at all when more incidents
     would change than ``limit``. After a failure the rest are not attempted."""
-    planned = list(plans)
-    to_change = sum(1 for one in planned if one.changes)
-    if write and to_change > limit:
-        raise InputError(
-            f"{to_change} incidents would change, and the most in one run is {limit}",
-            hint="run it without writing to see them, then raise the limit",
-        )
-    outcomes: list[Outcome] = []
-    stopped: ApiError | None = None
-    for one in planned:
-        if not one.changes:
-            outcomes.append(Outcome(one, one.problem or AS_ASKED))
-        elif not write:
-            outcomes.append(Outcome(one, TO_CHANGE))
-        elif stopped is not None:
-            outcomes.append(Outcome(one, NOT_ATTEMPTED))
-        else:
-            try:
-                client.change(one)
-            except ApiError as exc:
-                stopped = exc
-            outcomes.append(Outcome(one, CHANGED if stopped is None else FAILED))
-    return tuple(outcomes), stopped
+    return shared.carry_out(plans, client.change, write=write, what="incidents", limit=limit)
 
 
 def _values(
