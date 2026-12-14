@@ -7,6 +7,7 @@ from libre_devops_helpers.atlassian import Profile
 from libre_devops_helpers.atlassian.jira import (
     DEFAULT_JQL,
     WRITE_HINT,
+    Issue,
     JiraClient,
     Person,
     Transition,
@@ -178,6 +179,21 @@ def test_a_plans_steps_are_each_sent_their_own_way_in_order():
         assert client.comments("OPS-2") == ["Stopped"]
         client.change(Plan(after))
         assert len(site.sent) == 4
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["OPS-1/../OPS-2", "OPS-1?notifyUsers=false", "", "OPS-1\nOPS-2"],
+    ids=["a path", "a query", "none", "a line break"],
+)
+def test_a_plan_for_something_that_is_not_an_issue_key_is_never_sent(key):
+    # A plan is made from what Jira said, but one made by hand goes into a path all the same.
+    site = FakeSite()
+    not_one = Issue.from_api({"key": key, "fields": {}}, SITE)
+    planned = Plan(not_one, steps=(Step("comment", {"body": document("Hello")}),))
+    with pytest.raises(InputError, match="is not an issue key"):
+        jira(site).change(planned)
+    assert site.requests == []
 
 
 def test_an_issue_is_given_to_nobody_with_a_null_account():

@@ -145,6 +145,7 @@ def test_a_person_asked_for_has_to_be_found_first(asked):
         ("ana", [ANA, {"accountId": "acc8", "displayName": "Anab", "active": True}], "acc1"),
         ("be", [BEA], "acc3"),
         ("c", [CAL, BEN], "acc2"),
+        ("  Ben@Example.com ", [BEN, BEA], "acc2"),
     ],
     ids=[
         "an email",
@@ -153,6 +154,7 @@ def test_a_person_asked_for_has_to_be_found_first(asked):
         "a name among longer",
         "the only one",
         "the only one still here",
+        "an email with spaces around it",
     ],
 )
 def test_the_person_meant_is_the_exact_one_or_the_only_one(text, found, account):
@@ -319,6 +321,23 @@ def test_each_issue_is_read_once_in_the_order_given_by_the_key_it_has_now():
     assert paths(site) == ["/issue/OPS-3", "/issue/OLD-1", "/issue/OPS-1", "/issue/OPS-3"]
     assert all("renderedFields" not in url for url in site.requests)
     assert site.sent == []
+
+
+def test_an_issue_named_again_has_nothing_more_read_about_it():
+    site = FakeSite()
+    with jira(site) as client:
+        plans = changes.read(client, ["OPS-1", "OLD-1", "ops-1"], Asked(comment="Hello"))
+        assert [planned.issue.key for planned in plans] == ["OPS-1"]
+        # Its comments are read the once, however many times it is named.
+        assert paths(site) == [
+            "/issue/OPS-1",
+            "/issue/OPS-1/comment",
+            "/issue/OLD-1",
+            "/issue/OPS-1",
+        ]
+        site.requests.clear()
+        changes.read(client, ["OPS-3", "OPS-3"], Asked(status="In Progress"))
+        assert paths(site) == ["/issue/OPS-3", "/issue/OPS-3/transitions", "/issue/OPS-3"]
 
 
 def test_only_what_the_request_needs_is_read():
