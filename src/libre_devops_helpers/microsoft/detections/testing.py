@@ -453,6 +453,10 @@ def typed(kind: str, value: Any) -> Any:
 def _text(value: Any) -> str:
     if isinstance(value, str):
         return value
+    if isinstance(value, dict | list):
+        # Defender holds some JSON in a text column (a Device table's AdditionalFields), which
+        # a rule reads with parse_json: the test gives what the column holds.
+        raise ValueError('write the JSON as text, in quotes: \'{"Key": "value"}\'')
     raise ValueError("put the value in quotes")
 
 

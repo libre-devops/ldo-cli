@@ -1,8 +1,9 @@
 """Defender XDR's advanced hunting tables: their columns and types, for testing rules offline.
 
-The package ships 41 of them (``defender-tables.json``), made by scripts/defender_tables.py
-from the schemas Microsoft keeps for testing Sentinel's KQL (third_party/azure-sentinel). A
-repository can add tables of its own, or replace one, with a file of the same shape::
+The package ships the 66 that Microsoft's advanced hunting reference lists
+(``defender-tables.json``), made by scripts/defender_tables.py from the columns and types on
+each table's page (third_party/microsoft-learn). A repository can add tables of its own, or
+replace one, with a file of the same shape::
 
     {"tables": {"MyTable": {"Timestamp": "datetime", "ReportId": "long", "Detail": "string"}}}
 

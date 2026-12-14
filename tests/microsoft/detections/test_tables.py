@@ -6,19 +6,28 @@ from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.microsoft.detections import tables
 
 
-def test_the_shipped_tables_are_defenders_without_log_analytics_columns():
+def test_the_shipped_tables_are_the_ones_microsofts_reference_lists():
     known = tables.defender_tables()
-    assert len(known) == 41
+    assert len(known) == 66
     process = known["DeviceProcessEvents"]
     assert process["Timestamp"] == "datetime"
     assert process["ReportId"] == "long"
-    assert process["AdditionalFields"] == "dynamic"
-    for added in ("TenantId", "TimeGenerated", "Type", "SourceSystem", "_BilledSize"):
+    # Defender holds this JSON as text, where a workspace's copy of the table has it parsed.
+    assert process["AdditionalFields"] == "string"
+    for added in ("TenantId", "TimeGenerated", "Type", "SourceSystem", "MachineGroup"):
         assert added not in process
     assert "AccountUpn" in known["IdentityInfo"]
     assert "AccountUPN" not in known["IdentityInfo"]
     every_type = {kind for columns in known.values() for kind in columns.values()}
     assert every_type <= tables.TYPES
+
+
+def test_a_column_microsoft_spells_two_ways_is_there_in_both():
+    known = tables.defender_tables()
+    for table in ("CloudAppEvents", "IdentityLogonEvents"):
+        assert known[table]["Isp"] == known[table]["ISP"] == "string"
+    # Two columns, not two spellings: the reference gives each its own meaning.
+    assert {"LogonId", "LogonID"} <= set(known["DeviceProcessEvents"])
 
 
 def test_each_call_gives_a_copy_of_its_own():

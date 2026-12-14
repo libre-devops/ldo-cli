@@ -35,8 +35,8 @@ ai:
 wdl *args:
     uv run --no-sync python scripts/wdl_corrections.py {{ args }}
 
-# Write Defender XDR's table schemas from Microsoft's in third_party, or with --check say
-# whether the ones shipped are current
+# Write Defender XDR's table schemas from the columns listed in third_party; with --check say
+# whether the ones shipped are current, and with --read take them from Microsoft's reference again
 [group('setup')]
 defender-tables *args:
     uv run --no-sync python scripts/defender_tables.py {{ args }}

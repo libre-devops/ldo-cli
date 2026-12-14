@@ -341,6 +341,8 @@ def test_a_value_that_fits_its_column_is_taken(kind, value, typed):
     [
         ("string", 443, "put the value in quotes"),
         ("string", True, "put the value in quotes"),
+        ("string", {"GroupName": "Administrators"}, "write the JSON as text, in quotes"),
+        ("string", ["a"], "write the JSON as text, in quotes"),
         ("int", "443", "'443' is not a whole number"),
         ("int", True, "True is not a whole number"),
         ("int", 1.5, "1.5 is not a whole number"),
@@ -395,7 +397,7 @@ def test_each_case_runs_alone_in_a_scratch_database(tmp_path):
     database = kusto.commands[1][0]
     assert commands[0] == f".create database {database} volatile"
     assert commands[1].startswith(".create tables AADSignInEventsBeta (")
-    assert "DeviceProcessEvents (['AccountDomain']:string" in commands[1]
+    assert "DeviceProcessEvents (['Timestamp']:datetime" in commands[1]
     assert commands[2].startswith(".ingest inline into table DeviceProcessEvents")
     assert commands[3] == ".clear table DeviceProcessEvents data"
     assert commands[4].startswith(".ingest inline into table DeviceProcessEvents")
