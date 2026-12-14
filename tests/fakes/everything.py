@@ -179,10 +179,12 @@ class Everything:
         return (200, {"value": [_graph_assignment(groupId=GROUP_ID, accessId="member")]})
 
     def hunt(self, text: str) -> dict:
-        """Advanced Hunting: the antivirus and timeline queries get their own columns;
-        anything else one row."""
+        """Advanced Hunting: the antivirus, timeline and pivot queries get their own
+        columns; anything else one row."""
         if "| top " in text and "_events" in text:
             return _timeline(text)
+        if "| getschema" in text:
+            return _pivot()
         if "DeviceTvmInfoGathering" in text:
             row = {
                 "DeviceId": MACHINE_ID,
@@ -606,6 +608,29 @@ def _timeline(text: str) -> dict:
         },
     ]
     return {"schema": [{"name": key} for key in rows[0]], "results": rows}
+
+
+def _pivot() -> dict:
+    """One table saying which columns it has, and an address seen in one of them, as the
+    pivot query shapes them."""
+    columns = ["Indicator", "Table", "Column", "Events", "FirstSeen", "LastSeen", "Found"]
+    table = "DeviceNetworkEvents"
+    rows = [
+        {"Table": table, "Found": "Timestamp,RemoteIP,LocalIP,InitiatingProcessRemoteSessionIP"},
+        {
+            "Indicator": "203.0.113.7",
+            "Table": table,
+            "Column": "RemoteIP",
+            "Events": 3,
+            "FirstSeen": iso(-2),
+            "LastSeen": iso(-0.01),
+            "Found": "",
+        },
+    ]
+    return {
+        "schema": [{"name": column} for column in columns],
+        "results": [{**dict.fromkeys(columns), **row} for row in rows],
+    }
 
 
 def _incident(number: int, **extra) -> dict:

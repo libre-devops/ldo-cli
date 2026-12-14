@@ -179,6 +179,7 @@ COMMANDS: dict[str, list[str]] = {
     "xdr incidents top": ["xdr", "incidents", "top"],
     "xdr indicators": ["xdr", "indicators"],
     "xdr machines": ["xdr", "machines", "web01"],
+    "xdr pivot": ["xdr", "pivot", "ip", "203.0.113.7"],
     "xdr stale": ["xdr", "stale"],
     "xdr timeline": ["xdr", "timeline", "web01"],
     "xdr vulns": ["xdr", "vulns", "web01"],

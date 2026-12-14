@@ -42,6 +42,8 @@ from libre_devops_helpers.core.util import require_host, short_name, split_names
 
 # How far back Advanced Hunting keeps device events.
 RETENTION = timedelta(days=30)
+# How much further back than that a window may start and still count as inside it.
+_SLACK = timedelta(minutes=5)
 # The most rows one hunting query returns, and the events asked for by default.
 MAX_EVENTS = 100_000
 DEFAULT_LIMIT = 1000
@@ -202,8 +204,10 @@ def read_timeline(device: str, result: QueryResult, limit: int = DEFAULT_LIMIT) 
 
 
 def outside_retention(window: Window, now: datetime) -> bool:
-    """Whether ``window`` reaches back past what Advanced Hunting keeps (or has no start)."""
-    return window.start is None or window.start < now - RETENTION
+    """Whether ``window`` reaches back past what Advanced Hunting keeps (or has no start).
+    A window is worked out a moment before it is checked, so one of exactly the time kept
+    (``--since 30d``) is given ``_SLACK`` and is not past it."""
+    return window.start is None or window.start < now - RETENTION - _SLACK
 
 
 def _names(device: str) -> list[str]:

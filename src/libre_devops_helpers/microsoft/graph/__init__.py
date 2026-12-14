@@ -21,7 +21,7 @@ from libre_devops_helpers.microsoft.resources import Requirement
 
 REQUIREMENTS = (
     Requirement(
-        "hunting (xdr hunt, xdr timeline, devices av-signature)",
+        "hunting (xdr hunt, xdr timeline, xdr pivot, devices av-signature)",
         "graph",
         (("ThreatHunting.Read.All",),),
     ),

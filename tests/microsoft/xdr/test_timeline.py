@@ -153,3 +153,5 @@ def test_a_window_older_than_advanced_hunting_keeps_is_flagged():
     assert not outside_retention(Window(now - RETENTION + timedelta(hours=1), None, "x"), now)
     assert outside_retention(Window(now - RETENTION - timedelta(hours=1), None, "x"), now)
     assert outside_retention(Window(None, now, "x"), now)
+    # --since 30d is worked out a moment before it is checked: that is not past 30 days.
+    assert not outside_retention(Window(now - RETENTION - timedelta(seconds=2), None, "x"), now)

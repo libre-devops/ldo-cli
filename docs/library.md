@@ -10,7 +10,7 @@ The code is layered by vendor, and a test enforces the layering:
 | `microsoft` | `core` | clouds, APIs as tokens see them, token checks, credentials, the Azure CLI runner, `[microsoft]` profiles, resource ids (`resource_ids`), a workspace's three names (`workspaces`) |
 | `microsoft.azcli` | `core`, `microsoft` | Azure CLI accounts, sign-in and profile switching |
 | `microsoft.entra` | `core`, `microsoft` | devices, users, groups, roles, sign-ins, app credentials, Conditional Access |
-| `microsoft.xdr` | `core`, `microsoft` | Defender machines, alerts, vulnerabilities, indicators, hunting (the endpoint API), device timelines |
+| `microsoft.xdr` | `core`, `microsoft` | Defender machines, alerts, vulnerabilities, indicators, hunting (the endpoint API), device timelines, pivoting on an indicator |
 | `microsoft.graph` | `core`, `microsoft` | any Graph GET with paging, objects by name or id, hunting over the whole XDR schema |
 | `microsoft.incidents` | `core`, `microsoft` | Defender XDR incidents, Sentinel's included |
 | `microsoft.detections` | `core`, `microsoft` | custom detection rules, and their export to the Terraform module's YAML |

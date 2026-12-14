@@ -1901,6 +1901,17 @@
       ]
     }
   ],
+  "xdr pivot": [
+    {
+      "column": "string",
+      "events": "number",
+      "first_seen": "string",
+      "indicator": "string",
+      "kind": "string",
+      "last_seen": "string",
+      "table": "string"
+    }
+  ],
   "xdr stale": [
     {
       "aadDeviceId": "string",

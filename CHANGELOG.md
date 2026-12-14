@@ -3,6 +3,27 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo xdr pivot KIND INDICATOR...`: where an address, a file's hash or a user has been seen.
+  One Advanced Hunting query looks for the indicators in every table with a column for that
+  kind (`ip`, `hash` or `user`), chosen by name from the tables the package ships, and lists
+  each table and column they were seen in, with how many events and the first and last. It
+  takes several indicators, stdin or a file (up to 1000), so a list is swept with one query.
+  An IPv4 address is also looked for as IPv6 writes it. A table or column the tenant does
+  not have is skipped and named, so "not seen" is never said of somewhere that was not
+  searched. The default window is the last 7 days; `--table` narrows it, `--endpoint` searches
+  the device tables with the Azure CLI's sign-in, and `--show-query` prints the KQL. See
+  docs/defender.md.
+
+### Fixed
+
+- `ldo xdr timeline --since 30d` no longer warns that the window is past the 30 days
+  Advanced Hunting keeps: a window of exactly that long was worked out a moment before it
+  was checked, and so was always a moment too old.
+
 ## 0.14.0
 
 ### Added

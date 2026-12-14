@@ -21,7 +21,7 @@ REQUIREMENTS = (
     Requirement("xdr vulnerabilities", "mde", (("Vulnerability.Read.All", "Vulnerability.Read"),)),
     Requirement("xdr indicators", "mde", (("Ti.Read.All", "Ti.ReadWrite", "Ti.ReadWrite.All"),)),
     Requirement(
-        "xdr hunting (hunt, timeline, av-signature with --endpoint)",
+        "xdr hunting (hunt, timeline, pivot, av-signature with --endpoint)",
         "mde",
         (("AdvancedQuery.Read.All", "AdvancedQuery.Read"),),
     ),

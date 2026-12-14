@@ -105,6 +105,9 @@ CASES = (
     Case(("xdr", "alerts", "--device", "{device}", "--include-resolved"), ("device",)),
     Case(("xdr", "vulns", "{device}"), ("device",)),
     Case(("xdr", "timeline", "{device}", "--since", "1h", "--endpoint"), ("device",)),
+    # 203.0.113.7 is an address kept for documentation: the query runs, and finds nothing.
+    Case(("xdr", "pivot", "ip", "203.0.113.7", "--since", "1d", "--endpoint")),
+    Case(("xdr", "pivot", "ip", "203.0.113.7", "--since", "1d")),
     Case(
         ("xdr", "timeline", "{device}", "--since", "1h", "--type", "process,network"), ("device",)
     ),

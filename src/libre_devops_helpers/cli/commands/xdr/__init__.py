@@ -2,10 +2,10 @@
 
 Each part adds its own commands to ``xdr_app``: machines.py (``machines``, ``stale``),
 findings.py (``alerts``, ``vulns``, ``indicators``), hunting.py (``hunt``,
-``timeline``), detections.py (``detections list``, ``show``, ``export``, ``check`` and
-``test``), hunts.py (``hunts test``, for hunting queries kept as files) and analyzer.py
-(``analyzer``, for MDE Client Analyzer results). The incident commands join
-them from incidents.py.
+``timeline``), pivot.py (``pivot``), detections.py (``detections list``, ``show``,
+``export``, ``check`` and ``test``), hunts.py (``hunts test``, for hunting queries kept as
+files) and analyzer.py (``analyzer``, for MDE Client Analyzer results). The incident
+commands join them from incidents.py.
 """
 
 import typer
@@ -17,6 +17,7 @@ from libre_devops_helpers.cli.commands.xdr import (
     hunting,
     hunts,
     machines,
+    pivot,
 )
 
 xdr_app = typer.Typer(
@@ -30,6 +31,7 @@ xdr_app = typer.Typer(
 machines.register(xdr_app)
 findings.register(xdr_app)
 hunting.register(xdr_app)
+pivot.register(xdr_app)
 detections.register(xdr_app)
 hunts.register(xdr_app)
 analyzer.register(xdr_app)

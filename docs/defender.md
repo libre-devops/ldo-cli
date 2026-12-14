@@ -81,6 +81,62 @@ not the alert ones, so with `--endpoint` alerts are left out (a note says so), a
 alert --endpoint` is refused. `--from` and `--to` take a day, or a day and a time (local, or
 UTC with a `Z`); `--today`, `--yesterday` and `--since` work too.
 
+## Pivoting on an indicator
+
+```bash
+ldo xdr pivot ip 203.0.113.7
+ldo xdr pivot hash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+ldo xdr pivot user alice@contoso.example --since 30d
+ldo xdr pivot ip -f iocs.csv --column ip -o csv > seen.csv   # sweep a list
+ldo xdr pivot ip 203.0.113.7 --table DeviceNetworkEvents,EmailEvents
+ldo xdr pivot ip 203.0.113.7 --show-query   # the KQL, to run or change yourself
+```
+
+Handed an address, a file's hash or a user, the first question is where it has been seen.
+`xdr pivot` answers it with one Advanced Hunting query over every table that has a column for
+that kind of value, and lists each place it was seen: INDICATOR, TABLE, COLUMN, EVENTS, FIRST
+SEEN and LAST SEEN, each indicator's newest first. A note says how many of the indicators
+were seen, how many columns of how many tables were searched, and which were seen nowhere.
+
+| Kind | What it takes | Where it looks |
+| --- | --- | --- |
+| `ip` | an IPv4 or IPv6 address | every text column whose name ends `IP`, `IPv4`, `IPv6` or `IPAddress` (`RemoteIP`, `LocalIP`, `SenderIPv4`, `IPAddress`), and a device's `IPAddresses` |
+| `hash` | an MD5, SHA-1 or SHA-256 hash, told apart by its length | the columns ending `MD5`, `SHA1` or `SHA256` (`SHA256`, `InitiatingProcessSHA256`), for the lengths given |
+| `user` | a user principal name | the columns ending `Upn` (`AccountUpn`, `InitiatingProcessAccountUpn`, `TargetAccountUpn`) |
+
+The columns are not a list kept by hand: they are chosen by name from the
+[tables the package ships](#testing-custom-detections-offline), which are Microsoft's
+advanced hunting reference, so a table Microsoft adds is searched once the package has it.
+`--show-query` shows every table and column a run would search.
+
+- **Several at once.** Give indicators as arguments, comma-separated, on stdin (`-`), or from
+  a file with `-f` (and `--column`, `--sheet` and `--where` for a CSV or a workbook), up to
+  1000 in a run. One query looks for them all, so sweeping a list of indicators costs the
+  tenant's hunting quota once.
+- **An address, however it is written.** Device events hold some IPv4 addresses as IPv6
+  writes them, so `203.0.113.7` is also looked for as `::ffff:203.0.113.7`, and counted as
+  one. An IPv6 address is looked for in its short form. Hashes and users match whatever
+  their case. A range (`10.0.0.0/8`) is not searched.
+- **Not seen means searched and not found.** A table comes with a product a tenant may not
+  have, and one name the service does not know fails a whole query. So each table is
+  searched on its own, a missing one is skipped, and the tables and columns the tenant does
+  not have are named: a note for tables, a warning for columns, since a column the reference
+  lists and the tenant lacks is a surprise. When none of the tables are there the command
+  fails, and never says "not seen".
+- **Seven days by default.** Every table is read once, so the default window is the last 7
+  days; `--since 30d` reaches all Advanced Hunting keeps, and `--from`, `--to`, `--today` and
+  `--yesterday` work as they do for a timeline. A query may run for 200 seconds: on a large
+  tenant, narrow the window or name tables with `--table` if it does not finish.
+- **What is left out.** Columns that hold several values in their own shape are not searched
+  (`DeviceNetworkInfo`'s `DefaultGateways` and `DnsAddresses`, `CloudStorageAggregatedEvents`'
+  `Md5Hashes`), nor a certificate's `SignerHash`. A user's mail is another kind of value
+  (`SenderFromAddress`, `RecipientEmailAddress`), so `EmailEvents` is not searched for a user.
+
+Like `xdr hunt`, it goes through Graph (`ThreatHunting.Read.All`) unless you pass
+`--endpoint`, which works with the Azure CLI's sign-in and searches the device tables alone:
+a note names the tables left out. Times show in local time; `-o json` has them in UTC, with
+each sighting's `kind` (for a hash, `md5`, `sha1` or `sha256`).
+
 ## Incidents, Sentinel's included
 
 In the unified security operations platform, Sentinel's incidents land in the same queue as

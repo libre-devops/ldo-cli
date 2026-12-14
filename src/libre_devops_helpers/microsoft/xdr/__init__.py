@@ -1,5 +1,6 @@
 """Defender for Endpoint (Defender XDR): machines, alerts, vulnerabilities, indicators,
-hunting, and device timelines (built from Advanced Hunting: see ``timeline``).
+hunting, device timelines (built from Advanced Hunting: see ``timeline``), and where an
+address, a hash or a user has been seen (one hunting query over every table: see ``pivot``).
 
 Depends only on ``core`` and the shared Microsoft layer. Public API::
 
