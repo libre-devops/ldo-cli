@@ -111,6 +111,9 @@ class Everything:
 
     def graph(self, request, path: str, query: dict[str, str]):
         path = path.removeprefix("/v1.0").removeprefix("/beta")
+        if path.startswith("/security/incidents") and request.method != "GET":
+            # Incidents can be changed, and nothing run against this tenant may.
+            raise AssertionError(f"unexpected {request.method} to {path}")
         wanted = query.get("$filter", "")
         named = wanted.split("'")[1] if "'" in wanted else ""
         if path in {"/me", f"/users/{USER}", f"/users/{USER_ID}"}:

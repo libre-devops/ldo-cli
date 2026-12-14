@@ -170,6 +170,68 @@ Incidents need `SecurityIncident.Read.All` (the Azure CLI's token never has it) 
 such as Security Reader. A Sentinel workspace not onboarded to the Defender portal keeps its
 incidents to itself: read its `SecurityIncident` table with `ldo logs query`.
 
+### Changing incidents
+
+Six commands change incidents, and none of them changes anything without `--write`:
+
+```bash
+ldo xdr incidents assign 12345 12346 --me                  # says what it would change
+ldo xdr incidents assign 12345 12346 --me --write          # and now changes it
+ldo xdr incidents assign 12345 --to ana@example.com --write
+ldo xdr incidents assign 12345 --nobody --write
+ldo xdr incidents status 12345 --to in-progress --write    # or active, which reopens one
+ldo xdr incidents classify 12345 --as true-positive --determination phishing --write
+ldo xdr incidents close 12345 --as false-positive --determination not-malicious --comment "A known scanner" --write
+ldo xdr incidents comment 12345 -m "Waiting on the device's owner" --write
+ldo xdr incidents tag 12345 --add pci --remove triage --write
+```
+
+Each takes several incidents: as arguments, `-` for stdin, or `-f FILE` with `--column`,
+`--sheet` and `--where`, so the ids of a list can be piped in:
+
+```bash
+ldo xdr incidents list --since 1d --source sentinel -o json | jq -r '.[].id' | ldo xdr incidents tag - --add reviewed
+```
+
+What they do, and what keeps them safe:
+
+- Without `--write` a command reads each incident, prints what it would change (the value
+  now and the value after), and exits 3 when there is something to change. With `--write`
+  it makes the changes and exits 0.
+- An incident that is already as asked is left alone and nothing is sent for it, so a
+  command run twice changes nothing the second time. A comment saying exactly what one
+  already on the incident says is not added again.
+- Every incident is read before any is changed: one that cannot be found, or an id that is
+  not a number, stops the run with nothing changed.
+- One run changes 20 incidents at most. With more to change, `--write` changes none and
+  says so: raise the limit with `--max-changes` once the list has been looked at.
+- A change that fails stops the run. The table still says which incidents were changed,
+  which failed and which were not attempted, and the exit code is 1.
+- An incident that was merged into another (its status is `redirected`) is left alone, named
+  in a warning, and the exit code is 3.
+
+A classification and its determination go together, as the portal offers them, so `classify`
+and `close` take both:
+
+| `--as` | `--determination` |
+| --- | --- |
+| `true-positive` | `multi-staged-attack`, `malicious-user-activity`, `compromised-account`, `malware`, `phishing`, `unwanted-software`, `other` |
+| `informational` (expected activity) | `security-testing`, `line-of-business-application`, `confirmed-activity`, `other` |
+| `false-positive` | `not-malicious`, `not-enough-data-to-validate`, `other` |
+| `not-set` (`classify` only) | none: it takes the classification away |
+
+`close` sets the status to resolved with what the incident was, and `--comment` is the reason
+the portal shows beside the resolution. `status` gives `active` or `in-progress`; an incident
+is resolved with `close`, so that it always says what it was. `tag` changes the tags people
+give, not Defender's own, and matches a tag as it is written. Graph takes an incident's tags
+as a whole list, so a tag someone else adds between a command reading them and writing them
+is lost. A comment cannot be taken back.
+
+Changing incidents needs `SecurityIncident.ReadWrite.All` on the Graph token, which the Azure
+CLI's token never carries, and a role that may manage incidents, such as Security Operator:
+use an `interactive` or `device-code` profile with
+[your own app registration](authentication.md#your-own-app-registration).
+
 ## Custom detection rules
 
 ```bash

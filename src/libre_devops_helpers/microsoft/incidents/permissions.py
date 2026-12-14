@@ -12,4 +12,5 @@ REQUIREMENTS = (
         "graph",
         (("SecurityIncident.Read.All", "SecurityIncident.ReadWrite.All"),),
     ),
+    Requirement("xdr incidents changed", "graph", (("SecurityIncident.ReadWrite.All",),)),
 )

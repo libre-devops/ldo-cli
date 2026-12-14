@@ -112,6 +112,12 @@ class Incident:
     tags: tuple[str, ...]
     alerts: tuple[IncidentAlert, ...]
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+    # What changing an incident reads: the tags people gave it (``tags`` has Defender's own
+    # too), why it was resolved, its comments' text, and the incident it was merged into.
+    custom_tags: tuple[str, ...] = ()
+    resolving_comment: str = ""
+    comments: tuple[str, ...] = ()
+    redirected_to: str = ""
 
     @property
     def open(self) -> bool:
@@ -160,4 +166,12 @@ class Incident:
                 if isinstance(alert, Mapping)
             ),
             raw=dict(record),
+            custom_tags=tuple(str(tag) for tag in record.get("customTags") or ()),
+            resolving_comment=fields.text(record, "resolvingComment"),
+            comments=tuple(
+                fields.text(comment, "comment")
+                for comment in fields.items(record.get("comments"))
+                if isinstance(comment, Mapping)
+            ),
+            redirected_to=fields.text(record, "redirectIncidentId"),
         )

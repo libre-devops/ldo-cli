@@ -190,9 +190,15 @@ def test_the_battery_is_read_only_and_every_command_in_it_exists():
     from typer.testing import CliRunner
 
     writes = {"az use", "config init", "snow sign-in", "snow sign-out", "entra sign-out"}
+    # The commands that change incidents are left out whole, not run without --write: the
+    # battery has no incident of its own to name, and nothing in it should be one flag
+    # from changing a tenant.
+    changing = ("assign", "status", "classify", "close", "comment", "tag")
+    writes |= {f"xdr incidents {command}" for command in changing}
     for case in selftest.CASES:
         line = " ".join(case.args)
         assert not any(line.startswith(write) for write in writes), line
+        assert "--write" not in case.args, line
         names = {"device": "web01", "short": "web01", "user": "u", "group": "g", "snow": ""}
         filled = [part.format(**names, workspace="w", vault="kv-app") for part in case.args]
         result = CliRunner().invoke(app, [*filled, "--help"])

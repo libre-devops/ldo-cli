@@ -1686,6 +1686,62 @@
       "rows": "null | number"
     }
   ],
+  "xdr incidents assign": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": "null",
+          "to": "string"
+        }
+      ],
+      "id": "string",
+      "result": "string",
+      "title": "string"
+    }
+  ],
+  "xdr incidents classify": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": "string",
+          "to": "string"
+        }
+      ],
+      "id": "string",
+      "result": "string",
+      "title": "string"
+    }
+  ],
+  "xdr incidents close": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": "null | string",
+          "to": "string"
+        }
+      ],
+      "id": "string",
+      "result": "string",
+      "title": "string"
+    }
+  ],
+  "xdr incidents comment": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": "null",
+          "to": "string"
+        }
+      ],
+      "id": "string",
+      "result": "string",
+      "title": "string"
+    }
+  ],
   "xdr incidents latest": [
     {
       "alerts": [
@@ -1807,6 +1863,20 @@
       "string"
     ]
   },
+  "xdr incidents status": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": "string",
+          "to": "string"
+        }
+      ],
+      "id": "string",
+      "result": "string",
+      "title": "string"
+    }
+  ],
   "xdr incidents summary": {
     "by_severity": {
       "high": "number",
@@ -1821,6 +1891,24 @@
     "total": "number",
     "window": "string"
   },
+  "xdr incidents tag": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": [
+            "string"
+          ],
+          "to": [
+            "string"
+          ]
+        }
+      ],
+      "id": "string",
+      "result": "string",
+      "title": "string"
+    }
+  ],
   "xdr incidents top": [
     {
       "alerts": [

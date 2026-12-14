@@ -4,19 +4,26 @@ import pytest
 
 from fakes.http import fake_session
 from fakes.ids import TENANT
-from fakes.incidents import alert, incident, query
+from fakes.incidents import Queue, alert, incident, query
 from fakes.tokens import StaticTokens
-from libre_devops_helpers.core.errors import ApiError, InputError, NotFoundError
+from libre_devops_helpers.core.errors import (
+    ApiError,
+    ConfigError,
+    InputError,
+    NotFoundError,
+)
 from libre_devops_helpers.microsoft.incidents import (
     OPEN_STATUSES,
     Incident,
     IncidentsClient,
+    changes,
     most_severe,
     newest,
     severities_from,
     summarise,
 )
 from libre_devops_helpers.microsoft.incidents import client as client_module
+from libre_devops_helpers.microsoft.incidents.changes import Asked
 
 BST = timezone(timedelta(hours=1))
 
@@ -197,3 +204,146 @@ def test_a_suspended_service_keeps_its_own_hint():
     with pytest.raises(ApiError) as caught:
         client.incidents()
     assert "suspended in this tenant" in (caught.value.hint or "")
+
+
+def test_an_incident_carries_what_changing_it_reads():
+    record = incident(
+        5,
+        customTags=["pci"],
+        systemTags=["Ransomware"],
+        resolvingComment="a drill",
+        comments=[{"comment": "seen it"}, {"comment": "and again"}],
+        redirectIncidentId="9",
+    )
+    found = Incident.from_graph(record)
+    assert found.tags == ("pci", "Ransomware")
+    assert found.custom_tags == ("pci",)
+    assert found.resolving_comment == "a drill"
+    assert found.comments == ("seen it", "and again")
+    assert found.redirected_to == "9"
+    bare = Incident.from_graph({"id": "6"})
+    assert (bare.custom_tags, bare.resolving_comment, bare.comments, bare.redirected_to) == (
+        (),
+        "",
+        (),
+        "",
+    )
+
+
+@pytest.mark.parametrize("given", ["INC-7", "7/alerts", "", "\u00b2", "7 8", "-7", "7.0"])
+def test_only_a_number_is_an_incident_id(given):
+    client, adapter = incidents_client(Queue(incident(7)))
+    with pytest.raises(InputError, match="is not an incident id"):
+        client.incident(given)
+    assert adapter.requests == []
+
+
+def test_an_incident_id_is_written_one_way():
+    client, adapter = incidents_client(Queue(incident(7)))
+    assert client.incident("007", alerts=False).id == "7"
+    assert adapter.requests[0].url.endswith("/v1.0/security/incidents/7")
+
+
+def test_an_incident_is_read_without_its_alerts_when_only_it_is_wanted():
+    client, adapter = incidents_client(Queue(incident(5)))
+    assert client.incident(" 5 ", alerts=False).id == "5"
+    assert client.incident("5").id == "5"
+    assert [query(request) for request in adapter.requests] == [{}, {"$expand": "alerts"}]
+    assert adapter.requests[0].url.endswith("/v1.0/security/incidents/5")
+
+
+def test_a_change_is_one_patch_then_the_comment():
+    queue = Queue(incident(5))
+    client, adapter = incidents_client(queue)
+    asked = Asked(status="inProgress", assigned_to="ana@example.com", comment="mine")
+    client.change(changes.plan(client.incident("5"), asked))
+    assert queue.sent == [
+        ("PATCH", "5", {"assignedTo": "ana@example.com", "status": "inProgress"}),
+        (
+            "POST",
+            "5",
+            {"@odata.type": "microsoft.graph.security.alertComment", "comment": "mine"},
+        ),
+    ]
+    assert [request.url.rsplit("/v1.0", 1)[1] for request in adapter.requests[1:]] == [
+        "/security/incidents/5",
+        "/security/incidents/5/comments",
+    ]
+    again = changes.plan(client.incident("5"), asked)
+    assert again.changes == ()
+
+
+def test_only_what_a_plan_holds_is_sent():
+    queue = Queue(incident(5), incident(6))
+    client, _adapter = incidents_client(queue)
+    client.change(changes.plan(client.incident("5"), Asked(comment="mine")))
+    client.change(changes.plan(client.incident("6"), Asked(status="active")))
+    assert [(method, number) for method, number, _body in queue.sent] == [("POST", "5")]
+
+
+def test_an_answer_with_no_body_is_a_change_made():
+    def handler(request):
+        return (200, incident(5)) if request.method == "GET" else (204, b"")
+
+    client, adapter = incidents_client(handler)
+    client.change(changes.plan(client.incident("5"), Asked(status="inProgress", comment="mine")))
+    assert [request.method for request in adapter.requests] == ["GET", "PATCH", "POST"]
+
+
+def test_a_change_refused_says_what_changing_needs():
+    denied = (403, {"error": {"code": "Forbidden", "message": "no"}})
+    client, _adapter = incidents_client(Queue(incident(5), refuse={"5": denied}))
+    planned = changes.plan(client.incident("5"), Asked(status="inProgress"))
+    with pytest.raises(ApiError) as caught:
+        client.change(planned)
+    assert caught.value.hint == client_module.WRITE_HINT
+    assert "SecurityIncident.ReadWrite.All" in client_module.WRITE_HINT
+    assert "Security Operator" in client_module.WRITE_HINT
+
+
+def test_a_change_that_fails_otherwise_keeps_its_own_error():
+    broken = (500, {"error": {"code": "Broken", "message": "try later"}})
+    client, _adapter = incidents_client(Queue(incident(5), refuse={"5": broken}))
+    with pytest.raises(ApiError) as caught:
+        client.change(changes.plan(client.incident("5"), Asked(comment="mine")))
+    assert caught.value.status == 500
+    assert caught.value.hint != client_module.WRITE_HINT
+
+
+def test_a_plan_for_something_that_is_not_an_incident_is_not_sent():
+    queue = Queue(incident(5))
+    client, _adapter = incidents_client(queue)
+    planned = changes.plan(Incident.from_graph(incident(5, id="5/../6")), Asked(comment="mine"))
+    with pytest.raises(InputError, match="is not an incident id"):
+        client.change(planned)
+    assert queue.sent == []
+
+
+def test_the_signed_in_user_is_who_me_is():
+    client, adapter = incidents_client(Queue(me="ana@example.com"))
+    assert client.signed_in_user() == "ana@example.com"
+    assert query(adapter.requests[0]) == {"$select": "userPrincipalName"}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        (400, {"error": {"code": "BadRequest", "message": "/me needs a user"}}),
+        (404, {"error": {"code": "NotFound", "message": "no"}}),
+        (200, {"userPrincipalName": None}),
+    ],
+    ids=["an app", "nobody", "no name"],
+)
+def test_an_app_is_nobody_to_assign_an_incident_to(reply):
+    client, _adapter = incidents_client(lambda request: reply)
+    with pytest.raises(ConfigError, match="signs in as an app") as caught:
+        client.signed_in_user()
+    assert caught.value.hint == "name the owner with --to"
+
+
+def test_being_refused_who_me_is_explains_the_scope():
+    denied = (403, {"error": {"code": "Forbidden", "message": "no"}})
+    client, _adapter = incidents_client(lambda request: denied)
+    with pytest.raises(ApiError) as caught:
+        client.signed_in_user()
+    assert caught.value.hint == client_module.SCOPE_HINT

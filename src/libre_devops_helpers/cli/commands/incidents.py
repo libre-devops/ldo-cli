@@ -3,7 +3,8 @@
 ``top`` is today's open incidents, most severe first; ``latest`` the newest of any
 status; ``list`` everything in a window; ``summary`` the counts; ``show`` one incident.
 Every one takes the same window (``--today``, ``--yesterday``, ``--since``, or
-``--from`` and ``--to``, both days whole) and filters.
+``--from`` and ``--to``, both days whole) and filters. The commands that change incidents
+are in incident_changes.py, and join these at the end of this module.
 """
 
 from collections.abc import Callable
@@ -13,6 +14,7 @@ from typing import Annotated
 import typer
 
 from libre_devops_helpers.cli import render
+from libre_devops_helpers.cli.commands import incident_changes
 from libre_devops_helpers.cli.options import (
     FromOption,
     OutputOption,
@@ -41,7 +43,9 @@ from libre_devops_helpers.microsoft.incidents import (
 incidents_app = typer.Typer(
     rich_markup_mode="markdown",
     name="incidents",
-    help="Defender XDR incidents, Sentinel's included: top, latest, list, summary, show.",
+    help="Defender XDR incidents, Sentinel's included: top, latest, list, summary and "
+    "show read them; assign, status, classify, close, comment and tag change them, and "
+    "only with --write.",
     no_args_is_help=True,
 )
 
@@ -401,3 +405,6 @@ def _status(value: str) -> str:
 def _warn_truncated(truncated: bool) -> None:
     if truncated:
         render.warn("stopped at the incident limit; narrow the window to see them all")
+
+
+incident_changes.register(incidents_app)

@@ -7,15 +7,17 @@ it, and `.github/copilot-instructions.md` points here.
 
 ## What this is
 
-`ldo` (distribution `libre-devops-helpers`, import `libre_devops_helpers`): a fast, read-only
-CLI and library for Microsoft (Entra ID, Defender XDR, Intune, Azure, Graph, PIM, Logic Apps,
+`ldo` (distribution `libre-devops-helpers`, import `libre_devops_helpers`): a fast CLI and
+library for Microsoft (Entra ID, Defender XDR, Intune, Azure, Graph, PIM, Logic Apps,
 Automation), ServiceNow, and Atlassian (Jira, Confluence), with helpers for Terraform
 modules. Its users are people signing in as themselves, usually through the Azure CLI;
-automation is second. Everything reads, apart from `ldo az use`, which switches the Azure
-CLI's account, `ldo planner add-news --write` and `add-rollup --write`, which raise and
-update Planner tasks, and `ldo terraform sort` and `docs`, which change a module's own files
-(`--check` only reads). Never add a command that changes a tenant or an instance without
-being asked.
+automation is second. It reads by default, and changes a tenant only with `--write`.
+Everything reads, apart from `ldo az use`, which switches the Azure CLI's account,
+`ldo planner add-news --write` and `add-rollup --write`, which raise and update Planner
+tasks, `ldo xdr incidents assign`, `status`, `classify`, `close`, `comment` and `tag` with
+`--write`, which change incidents, and `ldo terraform sort` and `docs`, which change a
+module's own files (`--check` only reads). Never add a command that changes a tenant or an
+instance without being asked.
 
 ## Working here
 
@@ -102,6 +104,11 @@ name in code: use `core/brand.py` (`brand.COMMAND`, `brand.env_var("X")`,
 - Data goes to stdout; notes, warnings and progress to stderr, through `cli/render.py`
   (`note`, `warn`, `error`, `emit`). In the `json` and `otlp` log formats those become log
   records, so never write to stderr directly.
+- A command that changes a tenant follows `cli/commands/incident_changes.py`: without
+  `--write` it only says what it would change and exits 3; it reads the state first and
+  leaves alone what is already as asked, so a second run changes nothing; it reads
+  everything before it changes anything; it refuses more changes than `--max-changes` in
+  one run; and it is never among the self-test's cases.
 - Every data command takes `-o table|json|csv|tsv` and `-p PROFILE`; lists of names take
   arguments, `-` for stdin and `-f FILE` with `--column`, `--sheet` and `--where`
   (`core.row_filters`). A list command also

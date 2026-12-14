@@ -8,8 +8,12 @@ Public API::
     from libre_devops_helpers.microsoft.incidents import IncidentsClient
 
     found = IncidentsClient.for_profile(profile, tokens).incidents(statuses=OPEN_STATUSES)
+
+Changing an incident is ``changes``: ``changes.plan(incident, changes.Asked(...))`` says
+what would change, and ``IncidentsClient.change`` makes a plan's changes.
 """
 
+from libre_devops_helpers.microsoft.incidents import changes
 from libre_devops_helpers.microsoft.incidents.client import (
     MAX_INCIDENTS,
     IncidentList,
@@ -43,6 +47,7 @@ __all__ = [
     "IncidentList",
     "IncidentsClient",
     "Summary",
+    "changes",
     "most_severe",
     "newest",
     "severities_from",

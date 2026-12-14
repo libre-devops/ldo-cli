@@ -17,6 +17,25 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   searched. The default window is the last 7 days; `--table` narrows it, `--endpoint` searches
   the device tables with the Azure CLI's sign-in, and `--show-query` prints the KQL. See
   docs/defender.md.
+- `ldo xdr incidents assign`, `status`, `classify`, `close`, `comment` and `tag`: triage
+  from the command line. Each takes several incidents (arguments, stdin or a file), reads
+  them, and says what it would change about each; nothing is changed without `--write`,
+  and without it the command exits 3 when there is something to change. An incident already
+  as asked is left alone, so a command run twice changes nothing the second time. `assign`
+  gives an owner (`--to`, `--me` or `--nobody`); `status` sets active or in progress;
+  `classify` records a classification with its determination, as the portal pairs them;
+  `close` resolves with both and a reason; `comment` adds a comment once; `tag` adds and
+  removes the tags people give. One run changes 20 incidents at most unless `--max-changes`
+  raises it, a failure stops the run and says how far it got, and an incident merged into
+  another is left alone. They need `SecurityIncident.ReadWrite.All` and a role such as
+  Security Operator, so a profile with your own app registration. See docs/defender.md.
+- `IncidentsClient.change` and `microsoft.incidents.changes` (`Asked`, `plan`, `carry_out`)
+  for the same from Python: a plan holds only what differs, and only a plan is sent.
+
+### Changed
+
+- `ldo` no longer calls itself read-only: it reads unless a command is given `--write`.
+  The commands that can change a tenant are listed in docs/permissions.md.
 
 ### Fixed
 
