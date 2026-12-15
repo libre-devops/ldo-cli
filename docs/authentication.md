@@ -125,4 +125,5 @@ auth = "interactive"            # or "device-code"
 client_id = "<the app id printed above>"
 ```
 
-Graph insists on a ReadWrite scope even to list PIM requests; `ldo` only ever reads.
+Graph insists on a ReadWrite scope even to list PIM requests. `ldo` uses it to read, and
+for the one request `ldo pim activate` or `deactivate` sends when given `--write`.

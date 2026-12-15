@@ -660,6 +660,7 @@
       "iat": "number",
       "iss": "string",
       "nbf": "number",
+      "oid": "string",
       "scp": "string",
       "tid": "string",
       "upn": "string"
@@ -810,6 +811,7 @@
       "iat": "number",
       "iss": "string",
       "nbf": "number",
+      "oid": "string",
       "scp": "string",
       "tid": "string",
       "upn": "string"
@@ -1196,6 +1198,20 @@
       "url": "string"
     }
   ],
+  "pim activate": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": "null | string",
+          "to": "string"
+        }
+      ],
+      "result": "string",
+      "role": "string",
+      "scope": "string"
+    }
+  ],
   "pim active": [
     {
       "area": "string",
@@ -1280,6 +1296,20 @@
       },
       "role": "string",
       "status": "string"
+    }
+  ],
+  "pim deactivate": [
+    {
+      "changes": [
+        {
+          "field": "string",
+          "from": "string",
+          "to": "string"
+        }
+      ],
+      "result": "string",
+      "role": "string",
+      "scope": "string"
     }
   ],
   "pim eligible": [

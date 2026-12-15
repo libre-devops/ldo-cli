@@ -98,6 +98,13 @@ class DecodedToken:
         return ""
 
     @property
+    def object_id(self) -> str:
+        """The directory object the token is for (``oid``): a user's or an app's own id in
+        the tenant, or empty."""
+        value = self.claims.get("oid")
+        return value if isinstance(value, str) else ""
+
+    @property
     def app_id(self) -> str:
         """The client application that requested the token."""
         return str(self.claims.get("appid") or self.claims.get("azp") or "")

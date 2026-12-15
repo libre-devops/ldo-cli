@@ -51,7 +51,7 @@ PowerShell module, and importable as a library too.
 | `ldo azure automation` | Automation accounts: runbook jobs, and each job's logs and output | [azure](docs/azure.md#automation) |
 | `ldo keyvault` | secrets, certificates and keys close to expiry | [azure](docs/azure.md#key-vault) |
 | `ldo logs` | KQL against a Log Analytics or Sentinel workspace, and which tables are receiving data | [azure](docs/azure.md#log-analytics) |
-| `ldo pim` | eligible, active and standing access, requests, approvals, activation settings | [pim](docs/pim.md) |
+| `ldo pim` | eligible, active and standing access, requests, approvals, activation settings; and with `--write`, activate and deactivate your own roles | [pim](docs/pim.md) |
 | `ldo logicapp` | offline checks and runs, export and validation for Consumption Logic Apps and Sentinel playbooks | [logic apps](docs/logic-apps.md) |
 | `ldo snow` | ServiceNow: sign in, whoami, the instance, applications, a token | [servicenow](docs/servicenow.md) |
 | `ldo news` | Microsoft 365 Message Center: posts by date, service (security ones among them) and category, one post as Markdown | [message center](docs/message-center.md) |

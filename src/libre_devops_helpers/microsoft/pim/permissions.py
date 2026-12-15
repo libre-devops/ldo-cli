@@ -1,7 +1,9 @@
 """What each PIM feature needs from a Graph token, as Graph itself reports it.
 
-Graph asks for a ReadWrite scope even to list requests. PIM for Azure resources goes
-through ARM and rests on Azure RBAC instead, so it has no requirements here.
+Graph asks for a ReadWrite scope even to list requests, and that scope is the one a
+request to activate or deactivate a role is made with, so activating needs nothing that
+reading does not. PIM for Azure resources goes through ARM and rests on Azure RBAC
+instead, so it has no requirements here.
 """
 
 from libre_devops_helpers.microsoft.resources import Requirement

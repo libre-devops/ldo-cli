@@ -1,13 +1,27 @@
+from dataclasses import replace
 from urllib.parse import urlsplit
 
 import pytest
+import requests
 
 from fakes.http import fake_session
 from fakes.ids import SUBSCRIPTION, TENANT
-from fakes.pim import ME, RULES, query
+from fakes.pim import (
+    ME,
+    NOW,
+    OWNER,
+    RULES,
+    PimTenant,
+    activated,
+    asked_for,
+    azure_role,
+    query,
+)
 from fakes.tokens import StaticTokens
-from libre_devops_helpers.core.errors import LdoError, NotFoundError
-from libre_devops_helpers.microsoft.pim import AzurePimClient
+from libre_devops_helpers.core.errors import ApiError, LdoError, NotFoundError
+from libre_devops_helpers.core.util import is_guid
+from libre_devops_helpers.microsoft.pim import AzurePimClient, changes
+from libre_devops_helpers.microsoft.pim.changes import Asked
 
 SCOPE = f"/subscriptions/{SUBSCRIPTION}"
 
@@ -132,3 +146,130 @@ def test_azure_settings_for_an_unknown_role_say_so():
     client, _ = azure(lambda request: (200, {"value": []}))
     with pytest.raises(NotFoundError, match="no Azure role is named"):
         client.settings("Nope", SCOPE)
+
+
+# Activating and deactivating --------------------------------------------------------------
+
+
+def pim(**areas):
+    """A client on a tenant listing what ``areas`` say, and the tenant."""
+    tenant = PimTenant()
+    for name, items in areas.items():
+        kind, area = name.split("_")
+        getattr(tenant, kind)[area] = items
+    session, _adapter = fake_session(tenant)
+    return AzurePimClient.create(StaticTokens(), TENANT, session=session), tenant
+
+
+def test_azure_roles_are_read_once_and_a_role_named_twice_is_given_once():
+    reader = OWNER.replace("8e3af657", "acdd72a7")
+    client, tenant = pim(eligible_azure=[azure_role(), azure_role("Reader", definition=reader)])
+    found = client.standings(["Owner", " reader ", "OWNER"], f"{SCOPE}/")
+    assert [(one.role, one.role_id, one.place) for one in found] == [
+        ("Owner", OWNER, SCOPE),
+        ("Reader", reader, SCOPE),
+    ]
+    assert all(one.settings is not None for one in found)
+    # Each role's settings are read once, however often it is named.
+    assert len([path for path in tenant.read if "roleManagementPolicyAssignments" in path]) == 2
+    listed = [path for path in tenant.read if path.startswith("/providers/")]
+    assert sorted(path.rsplit("/", 1)[-1] for path in listed) == [
+        "roleAssignmentScheduleInstances",
+        "roleAssignmentScheduleRequests",
+        "roleEligibilityScheduleInstances",
+    ]
+    assert tenant.sent == []
+
+
+def test_an_azure_role_that_would_not_be_activated_has_no_settings_read():
+    client, tenant = pim(eligible_azure=[azure_role()], active_azure=[activated(azure_role())])
+    assert client.standings(["Owner"], SCOPE)[0].settings is None
+    assert not any("roleManagementPolicyAssignments" in path for path in tenant.read)
+
+
+def test_deactivating_an_azure_role_reads_neither_requests_nor_settings():
+    client, tenant = pim(eligible_azure=[azure_role()], requests_azure=[asked_for(azure_role())])
+    found = client.standings(["Owner"], SCOPE, activating=False)[0]
+    assert found.waiting is None
+    assert found.settings is None
+    assert not any("Requests" in path or "Policy" in path for path in tenant.read)
+
+
+def test_a_scope_that_is_not_one_is_refused_before_anything_is_read():
+    client, tenant = pim(eligible_azure=[azure_role()])
+    with pytest.raises(LdoError, match="not an Azure scope"):
+        client.standings(["Owner"], "sub-platform-dev")
+    assert tenant.read == []
+
+
+def test_an_azure_request_is_put_once_under_a_name_made_for_it():
+    client, tenant = pim(eligible_azure=[azure_role()])
+    standing = client.standings(["Owner"], SCOPE)[0]
+    planned = changes.plan(standing, Asked(reason="Change 12"), principal_id=ME, now=NOW)
+    tenant.answers = ["PendingApproval", "Provisioned"]
+    assert client.change(planned) == "PendingApproval"
+    assert client.change(planned) == "Provisioned"
+    (method, first, body), (_method, second, _body) = tenant.sent
+    prefix = f"{SCOPE}/providers/Microsoft.Authorization/roleAssignmentScheduleRequests/"
+    assert method == "PUT"
+    assert first.startswith(prefix)
+    assert is_guid(first.removeprefix(prefix))
+    assert body == planned.body
+    assert first != second
+
+
+def test_an_azure_request_names_the_api_version():
+    client, _tenant = pim(eligible_azure=[azure_role()])
+    session_requests = client.api._session.adapters["https://"].requests
+    planned = changes.plan(
+        client.standings(["Owner"], SCOPE)[0],
+        Asked(reason="Change 12"),
+        principal_id=ME,
+        now=NOW,
+    )
+    client.change(planned)
+    assert query(session_requests[-1]) == {"api-version": "2020-10-01"}
+
+
+@pytest.mark.parametrize("failure", [(500, {}), requests.Timeout("slow")])
+def test_an_azure_request_that_may_have_been_taken_is_not_sent_again(failure):
+    client, tenant = pim(eligible_azure=[azure_role()], active_azure=[activated(azure_role())])
+    client.api._sleep = lambda seconds: None
+    standing = client.standings(["Owner"], SCOPE, activating=False)[0]
+    planned = changes.plan(standing, Asked(activate=False), principal_id=ME, now=NOW)
+    tenant.answers = [failure, "Provisioned"]
+    with pytest.raises(ApiError):
+        client.change(planned)
+    assert len(tenant.sent) == 1
+
+
+def test_an_azure_refusal_says_what_to_do_when_the_service_says_why():
+    client, tenant = pim(eligible_azure=[azure_role()], active_azure=[activated(azure_role())])
+    standing = client.standings(["Owner"], SCOPE, activating=False)[0]
+    planned = changes.plan(standing, Asked(activate=False), principal_id=ME, now=NOW)
+    tenant.answers = [
+        (400, {"error": {"code": "ActiveDurationTooShort", "message": "The minimum is 5 minutes"}})
+    ]
+    with pytest.raises(ApiError) as raised:
+        client.change(planned)
+    assert "first five minutes" in raised.value.hint
+
+
+def test_a_scope_that_came_back_as_something_else_is_never_put_to():
+    client, tenant = pim(eligible_azure=[azure_role()])
+    standing = client.standings(["Owner"], SCOPE)[0]
+    planned = changes.plan(standing, Asked(reason="Change 12"), principal_id=ME, now=NOW)
+    odd = replace(planned, standing=replace(standing, place="https://example.com/x?y"))
+    with pytest.raises(LdoError, match="not an Azure scope"):
+        client.change(odd)
+    assert tenant.sent == []
+
+
+def test_a_graph_plan_is_not_sent_through_resource_manager():
+    client, tenant = pim(eligible_azure=[azure_role()])
+    standing = client.standings(["Owner"], SCOPE)[0]
+    planned = changes.plan(standing, Asked(reason="Change 12"), principal_id=ME, now=NOW)
+    for area in ("entra", "groups"):
+        with pytest.raises(ValueError, match="only an Azure role"):
+            client.change(replace(planned, standing=replace(standing, area=area)))
+    assert tenant.sent == []

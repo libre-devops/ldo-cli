@@ -18,6 +18,7 @@ import time
 import webbrowser
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol, TypedDict, TypeVar
 
@@ -29,7 +30,7 @@ from libre_devops_helpers.cli import render
 from libre_devops_helpers.cli.atlassian_runtime import AtlassianRuntime
 from libre_devops_helpers.cli.servicenow_runtime import ServiceNowRuntime
 from libre_devops_helpers.core import brand, network
-from libre_devops_helpers.core.auth import CachingTokenProvider
+from libre_devops_helpers.core.auth import CachingTokenProvider, utc_now
 from libre_devops_helpers.core.browser import can_launch_browser
 from libre_devops_helpers.core.config import ConfigFile, load_config_file
 from libre_devops_helpers.core.errors import ConfigError, ConfigNotFoundError
@@ -118,8 +119,9 @@ class Runtime:
     """What every command shares.
 
     Tests pass an ``az_runner`` wrapping a fake subprocess, a ``session`` routing HTTP
-    through a fake adapter, an ``environ`` for credentials that read the environment, and
-    a ``clock`` and ``sleep`` so a watch runs without waiting.
+    through a fake adapter, an ``environ`` for credentials that read the environment, a
+    ``clock`` and ``sleep`` so a watch runs without waiting, and a ``now`` for the time of
+    day.
     """
 
     config_path: Path | None = None
@@ -128,6 +130,8 @@ class Runtime:
     environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
+    # The time of day, for a command that sends one or measures from one.
+    now: Callable[[], datetime] = utc_now
     # Where a credential shows a sign-in prompt (a URL, or a device code): stderr.
     notify: Callable[[str], None] = _prompt
     # Whether someone is there to answer a question, and how to ask it.

@@ -4,12 +4,13 @@
 Azure CLI's does not carry the scopes; a profile with ``auth = "interactive"`` or
 ``"device-code"`` does). A named principal is asked with a ``principalId`` filter, which
 an app registration's application permissions can serve. Graph asks for a ReadWrite
-scope even to list requests; this module still only ever reads.
+scope even to list requests. Everything here reads but ``change``, which sends the one
+request that activates or deactivates a role of the signed-in user's own.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -18,6 +19,7 @@ from libre_devops_helpers.core.errors import ApiError, NotFoundError
 from libre_devops_helpers.core.http import ApiClient
 from libre_devops_helpers.core.util import is_guid, odata_string, require_guid
 from libre_devops_helpers.microsoft.api_clients import GraphServiceClient
+from libre_devops_helpers.microsoft.pim.changes import Plan, explained
 from libre_devops_helpers.microsoft.pim.models import (
     Area,
     PimAssignment,
@@ -25,6 +27,12 @@ from libre_devops_helpers.microsoft.pim.models import (
     PimSettings,
 )
 from libre_devops_helpers.microsoft.pim.rules import settings_from_rules
+from libre_devops_helpers.microsoft.pim.standing import (
+    Standing,
+    entra_standing,
+    group_standing,
+    needs_settings,
+)
 
 _ROLES = "/v1.0/roleManagement/directory"
 _GROUPS = "/v1.0/identityGovernance/privilegedAccess/group"
@@ -145,6 +153,91 @@ class GraphPimClient(GraphServiceClient):
             except ApiError:
                 self._group_names[group_id] = group_id
         return self._group_names[group_id]
+
+    # Activating and deactivating ----------------------------------------------------
+
+    def role_standings(
+        self,
+        roles: Iterable[str],
+        *,
+        directory_scope: str | None = None,
+        activating: bool = True,
+    ) -> list[Standing]:
+        """Where each of ``roles`` (Entra roles, by name or id) stands for the signed-in
+        user, in the order given, a role named twice given once.
+
+        Their eligible and active roles are read once for all of them. With ``activating``
+        their requests are read too, to find one that is waiting, and the settings of each
+        role that an activation would be planned for. ``directory_scope`` says where, for
+        a role that is theirs at more than one directory scope.
+        """
+        eligible = self.role_eligible()
+        active = self.role_active()
+        requests_ = self.role_requests() if activating else []
+        found: dict[tuple[str, str], Standing] = {}
+        for role in roles:
+            role_id = self._role_id(role)
+            one = entra_standing(
+                role_id,
+                self.role_names().get(role_id, role.strip()),
+                eligible=eligible,
+                active=active,
+                requests=requests_,
+                directory_scope=directory_scope,
+            )
+            if (one.role_id, one.place.casefold()) in found:
+                continue
+            if activating and needs_settings(one):
+                one = replace(one, settings=self.role_settings(role_id))
+            found[one.role_id, one.place.casefold()] = one
+        return list(found.values())
+
+    def group_standings(
+        self, groups: Iterable[str], *, access: str = "member", activating: bool = True
+    ) -> list[Standing]:
+        """Where being a ``member`` or an ``owner`` (``access``) of each of ``groups`` (by
+        name or object id) stands for the signed-in user, in the order given, a group named
+        twice given once. What is read is as for ``role_standings``."""
+        if access not in {"member", "owner"}:
+            raise ValueError("access is member or owner")
+        eligible = self.group_eligible()
+        active = self.group_active()
+        requests_ = self.group_requests() if activating else []
+        found: dict[str, Standing] = {}
+        for group in groups:
+            one = group_standing(
+                group.strip(), access, eligible=eligible, active=active, requests=requests_
+            )
+            if one.place in found:
+                continue
+            if activating and needs_settings(one):
+                one = replace(one, settings=self.group_settings(one.place, access))
+            found[one.place] = one
+        return list(found.values())
+
+    def change(self, planned: Plan) -> str:
+        """Send the request ``planned`` holds (see ``changes.plan``) for an Entra role or a
+        group, and give the status it came back with: ``Provisioned`` or ``Granted`` for
+        one that took effect, ``PendingApproval`` for one that waits. It is sent once:
+        after a timeout it is not sent again, in case it was taken."""
+        if planned.standing.area == "azure":
+            raise ValueError("an Azure role's request goes through Resource Manager")
+        collection = (
+            f"{_GROUPS}/assignmentScheduleRequests"
+            if planned.standing.area == "groups"
+            else f"{_ROLES}/roleAssignmentScheduleRequests"
+        )
+        try:
+            answer = self.api.request(
+                "POST",
+                collection,
+                json_body=dict(planned.body),
+                allow_empty=True,
+                idempotent=False,
+            )
+        except ApiError as exc:
+            raise explained(exc) from None
+        return fields.text(answer, "status")
 
     # Helpers ------------------------------------------------------------------------
 

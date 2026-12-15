@@ -41,6 +41,9 @@ from libre_devops_helpers.core.token_store import MemoryStore
 
 NOW = datetime.now(UTC)
 USER_ID = "88888888-8888-8888-8888-888888888888"
+# A group whose membership can be activated through PIM, and is not active.
+ELIGIBLE_GROUP_ID = "67676767-6767-6767-6767-676767676767"
+ELIGIBLE_GROUP = "Cloud admins"
 GROUP_ID = "55555555-5555-5555-5555-555555555555"
 DEVICE_ID = "66666666-6666-6666-6666-666666666666"
 MACHINE_ID = "a" * 40
@@ -131,6 +134,8 @@ class Everything:
             return (200, {"value": [_group()] if named in {"", GROUP_NAME} else []})
         if path == f"/groups/{GROUP_ID}":
             return (200, _group())
+        if path == f"/groups/{ELIGIBLE_GROUP_ID}":
+            return (200, {"id": ELIGIBLE_GROUP_ID, "displayName": ELIGIBLE_GROUP})
         if path.startswith(f"/groups/{GROUP_ID}/"):
             return self.group_members(path)
         if path.endswith("/transitiveMemberOf/microsoft.graph.group") or path.endswith(
@@ -182,7 +187,11 @@ class Everything:
     def pim_groups(self, path: str):
         if path.endswith("Requests"):
             return (200, {"value": [_graph_request(groupId=GROUP_ID, accessId="member")]})
-        return (200, {"value": [_graph_assignment(groupId=GROUP_ID, accessId="member")]})
+        held = [_graph_assignment(groupId=GROUP_ID, accessId="member")]
+        if "/eligibilityScheduleInstances" in path:
+            # One more that can be activated and is not active, for the command that does.
+            held.append(_graph_assignment(groupId=ELIGIBLE_GROUP_ID, accessId="member"))
+        return (200, {"value": held})
 
     def hunt(self, text: str) -> dict:
         """Advanced Hunting: the antivirus, timeline and pivot queries get their own
@@ -666,9 +675,13 @@ def _workflow() -> dict:
 
 
 def azure_cli(args: list[str]) -> tuple[int, str, str]:
-    """The Azure CLI, signed in to the tenant's one subscription."""
+    """The Azure CLI, signed in to the tenant's one subscription as the user."""
     if args[:2] == ["account", "show"]:
         return (0, json.dumps(account_json(SUBSCRIPTION, TENANT, default=True)), "")
+    if args[:2] == ["account", "get-access-token"]:
+        resource = args[args.index("--resource") + 1]
+        token = make_jwt(graph_claims(aud=resource.rstrip("/"), oid=USER_ID))
+        return (0, json.dumps({"accessToken": token, "expires_on": 4_102_444_800}), "")
     return az_responder(args)
 
 

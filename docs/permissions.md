@@ -32,6 +32,7 @@ Microsoft and covers most of `ldo`, but not all of it:
 | `pim ... --azure` | ARM | Reader at the scope; Entra ID P2 | yes |
 | `pim ... --entra` | Graph | `RoleEligibilitySchedule.Read.Directory`, `RoleAssignmentSchedule.ReadWrite.Directory`, `RoleManagementPolicy.Read.Directory` | no |
 | `pim ... --groups` | Graph | `PrivilegedEligibilitySchedule.Read.AzureADGroup`, `PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup`, `RoleManagementPolicy.Read.AzureADGroup` | no |
+| `pim activate`, `deactivate` with `--write` | ARM or Graph | being eligible for the role, and what the row above for its area lists: nothing more | Azure roles: yes; Entra roles and groups: no |
 
 For a "no", sign in through [your own app registration](authentication.md#your-own-app-registration)
 with an `interactive` or `device-code` profile, or use an automation identity granted the

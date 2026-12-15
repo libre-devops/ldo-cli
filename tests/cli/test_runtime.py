@@ -173,3 +173,9 @@ def test_a_broken_config_file_does_not_stop_a_command_that_does_not_need_it(tmp_
     result = runner.invoke(app, ["--config", str(config), "json", "show"], input='{"a": 1}')
     assert result.exit_code == 0, result.output
     assert network.settings() == network.NetworkSettings()
+
+
+def test_the_time_of_day_is_utc_now_unless_a_test_sets_it():
+    from libre_devops_helpers.core.auth import utc_now
+
+    assert Runtime().now is utc_now

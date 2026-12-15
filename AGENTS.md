@@ -18,9 +18,10 @@ Everything reads, apart from `ldo az use`, which switches the Azure CLI's accoun
 `ldo planner add-news --write` and `add-rollup --write`, which raise and update Planner
 tasks, `ldo xdr incidents assign`, `status`, `classify`, `close`, `comment` and `tag` with
 `--write`, which change incidents, `ldo jira assign`, `transition`, `label` and `comment`
-with `--write`, which change Jira issues, and `ldo terraform sort` and `docs`, which change
-a module's own files (`--check` only reads). Never add a command that changes a tenant or
-an instance without being asked.
+with `--write`, which change Jira issues, `ldo pim activate` and `deactivate` with
+`--write`, which activate and deactivate a role of the signed-in user's own, and
+`ldo terraform sort` and `docs`, which change a module's own files (`--check` only reads).
+Never add a command that changes a tenant or an instance without being asked.
 
 ## Working here
 
@@ -108,15 +109,16 @@ name in code: use `core/brand.py` (`brand.COMMAND`, `brand.env_var("X")`,
 - Data goes to stdout; notes, warnings and progress to stderr, through `cli/render.py`
   (`note`, `warn`, `error`, `emit`). In the `json` and `otlp` log formats those become log
   records, so never write to stderr directly.
-- A command that changes a tenant or a site follows `cli/commands/incident_changes.py` and
-  `jira_changes.py`: without `--write` it only says what it would change and exits 3; it
-  reads the state first and leaves alone what is already as asked, so a second run changes
-  nothing; it reads everything before it changes anything; it refuses more changes than
-  `--max-changes` in one run; and it is never among the self-test's cases. The feature
-  plans its own changes (`microsoft/incidents/changes.py`, `atlassian/jira/changes.py`);
-  the rules are shared, in `core/changes.py` (`carry_out`) and `cli/changes.py` (`report`).
-  A request that would do a thing twice if it were sent twice goes with
-  `idempotent=False`, so a timeout never sends it again.
+- A command that changes a tenant or a site follows `cli/commands/incident_changes.py`,
+  `jira_changes.py` and `pim_changes.py`: without `--write` it only says what it would
+  change and exits 3; it reads the state first and leaves alone what is already as asked,
+  so a second run changes nothing; it reads everything before it changes anything; it
+  refuses more changes than `--max-changes` in one run; and it is never among the
+  self-test's cases. The feature plans its own changes (`microsoft/incidents/changes.py`,
+  `atlassian/jira/changes.py`, `microsoft/pim/changes.py`); the rules are shared, in
+  `core/changes.py` (`carry_out`) and `cli/changes.py` (`report`). A request that would do
+  a thing twice if it were sent twice goes with `idempotent=False`, so a timeout never
+  sends it again.
 - Every data command takes `-o table|json|csv|tsv` and `-p PROFILE`; lists of names take
   arguments, `-` for stdin and `-f FILE` with `--column`, `--sheet` and `--where`
   (`core.row_filters`). A list command also

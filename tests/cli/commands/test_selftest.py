@@ -197,6 +197,9 @@ def test_the_battery_is_read_only_and_every_command_in_it_exists():
     writes |= {f"xdr incidents {command}" for command in changing}
     # The same goes for the commands that change Jira issues.
     writes |= {f"jira {command}" for command in ("assign", "transition", "label", "comment")}
+    # And for the two that activate and deactivate a role: one flag from giving the
+    # person running the battery a role, in a tenant that may email its approvers.
+    writes |= {"pim activate", "pim deactivate"}
     for case in selftest.CASES:
         line = " ".join(case.args)
         assert not any(line.startswith(write) for write in writes), line

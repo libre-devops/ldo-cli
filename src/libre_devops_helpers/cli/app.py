@@ -33,6 +33,7 @@ from libre_devops_helpers.cli.commands import (
     network,
     news,
     pim,
+    pim_changes,
     planner,
     profiles,
     selftest,
@@ -173,6 +174,9 @@ token.register(entra.entra_app)
 incidents.register(xdr.xdr_app)
 # Automation accounts are Azure resources, so they live in the azure group.
 automation.register(azure.azure_app)
+# Activating and deactivating a role are PIM commands, in a module of their own that
+# uses what the reading ones share.
+pim_changes.register(pim.pim_app)
 
 
 def command_name(arguments: list[str]) -> str:

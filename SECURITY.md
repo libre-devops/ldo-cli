@@ -37,10 +37,14 @@ In scope:
   that option (and of the default), not a vulnerability.
 - Commands that write (`planner add-news` and `add-rollup`; `xdr incidents assign`,
   `status`, `classify`, `close`, `comment` and `tag`; `jira assign`, `transition`, `label`
-  and `comment`): any way for one to change anything without `--write`, or for an incident
-  or Jira command to change more in one run than `--max-changes` allows.
-- PIM: any way for a `pim` command to change an assignment or approve a request. They are
-  meant to read only.
+  and `comment`; `pim activate` and `deactivate`): any way for one to change anything
+  without `--write`, or for an incident, Jira or PIM command to change more in one run than
+  `--max-changes` allows.
+- PIM: any way for `pim activate` or `deactivate` to act for anyone but whoever is signed
+  in, to send anything but the request that activates or deactivates a role they are
+  eligible for, or to send it twice; and any way for any `pim` command to assign a role,
+  change a role's settings or approve a request. The other `pim` commands are meant to read
+  only.
 - Graph (`microsoft/graph`, `ldo graph`): any way for `graph get` to send the token to a
   host other than the profile's Graph endpoint, to make a request other than a GET (the
   one exception, `runHuntingQuery`, only runs a query), or for a path to reach outside

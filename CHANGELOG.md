@@ -5,6 +5,30 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 
 ## Unreleased
 
+### Added
+
+- `ldo pim activate` and `ldo pim deactivate`: activate a role you are eligible for through
+  PIM, and end one you activated before its time is up. An Entra role is named by its name,
+  an Azure role by its name with `--scope`, a group with `--group` (and `--owner` for its
+  ownership), and one run takes several. They act for whoever is signed in and nobody else,
+  and send nothing without `--write`: a dry run says what would be asked for and exits 3.
+  How each role stands, and what its settings ask, is read before anything is sent. A role
+  active already is left alone, and so is one whose request is waiting for approval; a role
+  you are not eligible for, a duration longer than the role allows (`--for`, by default the
+  longest), or no `--ticket` for a role that wants one stops the run with nothing sent.
+  `--reason` is always needed to activate. A role that needs approval is asked for and then
+  shows `waiting for approval`, with exit 3. `deactivate` leaves alone a role assigned
+  outright and one activated less than five minutes ago, which Microsoft refuses. One run
+  sends 20 requests at most (`--max-changes`), and each request is sent once, never again
+  after a timeout. Microsoft checks MFA and any Conditional Access authentication context
+  itself: a request refused for want of one is explained, not answered. No new permissions:
+  the scopes the reading `pim` commands need cover it, and Azure roles work with the Azure
+  CLI's sign-in. Microsoft's reference shows the request that deactivates a role by name
+  only, so that request is the least proven part. See docs/pim.md.
+- For the library: `microsoft.pim.changes` (`Asked`, `plan`, `carry_out`), `Standing`, the
+  PIM clients' `role_standings`, `group_standings`, `standings` and `change`, and
+  `DecodedToken.object_id`.
+
 ### Changed
 
 - The note after `ldo pim approvals` says that `ldo` does not approve requests, where it said

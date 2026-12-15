@@ -128,3 +128,10 @@ def test_an_mde_app_token_with_machine_read_all_passes():
     checks = validate_token(decoded, resource=MDE, tenant_id=TENANT, requirements=REQUIREMENTS)
     assert set(statuses(checks).values()) == {"pass"}
     assert "permissions: machines" in statuses(checks)
+
+
+def test_the_object_id_is_the_oid_claim_when_it_is_text():
+    who = "88888888-8888-8888-8888-888888888888"
+    assert decode_token(make_jwt(graph_claims(oid=who))).object_id == who
+    assert decode_token(make_jwt(graph_claims())).object_id == ""
+    assert decode_token(make_jwt(graph_claims(oid=7))).object_id == ""

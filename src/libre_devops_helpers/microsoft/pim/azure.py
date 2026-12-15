@@ -4,20 +4,25 @@ Access rests on Azure RBAC, so the Azure CLI's token works; the tenant needs Mic
 Entra ID P2 or ID Governance. "Mine" views are asked at the root scope with ARM's own
 filters (``asTarget()``, ``asRequestor()``, ``asApprover()``); a named principal is asked
 per subscription with ``assignedTo()``, which includes roles held through a group and
-those inherited from above.
+those inherited from above. Everything here reads but ``change``, which sends the one
+request that activates or deactivates a role of the signed-in user's own.
 """
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from typing import Any
 
 from libre_devops_helpers.core import fields
-from libre_devops_helpers.core.errors import InputError, NotFoundError
+from libre_devops_helpers.core.errors import ApiError, InputError, NotFoundError
 from libre_devops_helpers.core.util import odata_string, require_guid
 from libre_devops_helpers.microsoft.api_clients import ArmServiceClient
+from libre_devops_helpers.microsoft.pim.changes import Plan, explained
 from libre_devops_helpers.microsoft.pim.models import PimAssignment, PimRequest, PimSettings
 from libre_devops_helpers.microsoft.pim.rules import settings_from_rules
+from libre_devops_helpers.microsoft.pim.standing import Standing, azure_standing, needs_settings
 from libre_devops_helpers.microsoft.resource_ids import parse_resource_id
 
 PIM_API = "2020-10-01"
@@ -88,6 +93,53 @@ class AzurePimClient(ArmServiceClient):
         properties = fields.mapping(items[0].get("properties"))
         rules = properties.get("effectiveRules") or []
         return settings_from_rules("azure", role, scope, rules if isinstance(rules, list) else [])
+
+    def standings(
+        self, roles: Iterable[str], scope: str, *, activating: bool = True
+    ) -> list[Standing]:
+        """Where each of ``roles`` (Azure roles, by name) stands at ``scope`` for the
+        signed-in user, in the order given, a role named twice given once.
+
+        Their eligible and active roles are read once for all of them. With ``activating``
+        their requests are read too, to find one that is waiting, and the settings of each
+        role that an activation would be planned for.
+        """
+        scope = _scope(scope)
+        eligible = self.eligible()
+        active = self.active()
+        requests_ = self.requests() if activating else []
+        found: dict[str, Standing] = {}
+        for role in roles:
+            one = azure_standing(
+                role.strip(), scope, eligible=eligible, active=active, requests=requests_
+            )
+            if one.role_id.casefold() in found:
+                continue
+            if activating and needs_settings(one):
+                one = replace(one, settings=self.settings(one.role, one.place))
+            found[one.role_id.casefold()] = one
+        return list(found.values())
+
+    def change(self, planned: Plan) -> str:
+        """Send the request ``planned`` holds (see ``changes.plan``) for an Azure role, and
+        give the status it came back with: ``Provisioned`` for one that took effect,
+        ``PendingApproval`` for one that waits. It is sent once, under a name made for it:
+        after a timeout it is not sent again, in case it was taken."""
+        if planned.standing.area != "azure":
+            raise ValueError("only an Azure role's request goes through Resource Manager")
+        scope = _scope(planned.standing.place)
+        try:
+            answer = self.api.request(
+                "PUT",
+                f"{scope}/{_AUTHZ}/roleAssignmentScheduleRequests/{uuid.uuid4()}",
+                params={"api-version": PIM_API},
+                json_body=dict(planned.body),
+                allow_empty=True,
+                idempotent=False,
+            )
+        except ApiError as exc:
+            raise explained(exc) from None
+        return fields.text(fields.mapping(answer.get("properties")), "status")
 
     def _instances(
         self, collection: str, state: str, principal_id: str | None, scopes: Iterable[str]

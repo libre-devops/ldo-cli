@@ -3,7 +3,8 @@
 Each command covers three areas: Azure resource roles (ARM), Entra roles and PIM for
 Groups (Graph). An area that cannot be read (no P2 licence, a token without the scope) is
 reported as a warning and the others still show; the command fails only when every area
-it was asked for fails.
+it was asked for fails. These commands read. The two that activate and deactivate a role
+are in ``pim_changes.py``, and join these in ``app.py``.
 """
 
 import re
@@ -86,7 +87,7 @@ def _gather(areas: list[Area], calls: dict[Area, Callable[[], list[T]]]) -> list
         except LdoError as exc:
             failed += 1
             render.warn(f"{area}: {exc}")
-            hint = _hint(area, str(exc)) or exc.hint
+            hint = area_hint(area, str(exc)) or exc.hint
             if hint:
                 render.note(f"hint: {hint}")
     if failed and failed == len(areas):
@@ -94,7 +95,9 @@ def _gather(areas: list[Area], calls: dict[Area, Callable[[], list[T]]]) -> list
     return found
 
 
-def _hint(area: Area, text: str) -> str | None:
+def area_hint(area: Area, text: str) -> str | None:
+    """What to do about an error from one of the PIM areas, when its ``text`` says: a
+    tenant without the licence, or a token without the scopes. None for any other."""
     if "AadPremiumLicenseRequired" in text or "TenantNotOnboarded" in text:
         return "PIM needs Microsoft Entra ID P2 or ID Governance in the tenant"
     if area != "azure" and ("PermissionScopeNotGranted" in text or "HTTP 403" in text):
@@ -118,7 +121,7 @@ def _scopes(runtime: MicrosoftRuntime, profile: Profile, chosen: list[str] | Non
     return [f"/subscriptions/{item}" for item in runtime.subscription_ids(profile, chosen)]
 
 
-def _duration(value: str) -> str:
+def spoken_duration(value: str) -> str:
     """ISO 8601 durations as people say them: PT8H -> 8h, P1DT2H -> 1d 2h."""
     match = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", value.strip())
     if not value or not match or not any(match.groups()):
@@ -246,7 +249,7 @@ def _request_rows(items: list[PimRequest]) -> list[list[render.Cell]]:
             (item.status, colours.get(item.status.casefold())),
             item.role,
             item.scope,
-            _duration(item.duration) if item.duration else render.when(item.ends),
+            spoken_duration(item.duration) if item.duration else render.when(item.ends),
             item.justification,
         ]
         for item in items
@@ -374,21 +377,21 @@ def settings(
             found = runtime.graph_pim(selected).role_settings(role)
     except LdoError as exc:
         # The same error, of the same kind, with what to do about it in this area.
-        exc.hint = _hint(area, str(exc)) or exc.hint
+        exc.hint = area_hint(area, str(exc)) or exc.hint
         raise
     pairs = [
         ("Role", found.role),
         ("Area", found.area),
         ("Scope", found.scope),
-        ("Longest activation", _duration(found.max_activation)),
+        ("Longest activation", spoken_duration(found.max_activation)),
         ("Needs MFA", render.yes_no(found.requires_mfa)),
         ("Needs justification", render.yes_no(found.requires_justification)),
         ("Needs a ticket", render.yes_no(found.requires_ticket)),
         ("Needs approval", render.yes_no(found.requires_approval)),
         ("Approvers", ", ".join(found.approvers)),
         ("Authentication context", found.authentication_context),
-        ("Eligible assignments", _duration(found.eligible_expiry)),
-        ("Active assignments", _duration(found.active_expiry)),
+        ("Eligible assignments", spoken_duration(found.eligible_expiry)),
+        ("Active assignments", spoken_duration(found.active_expiry)),
     ]
     if output is Output.TABLE:
         render.echo(render.pairs(pairs))

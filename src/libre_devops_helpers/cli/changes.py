@@ -8,7 +8,7 @@ how many, and an exit of 3 when there is still something to change.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Annotated, Any, TypeVar
 
 import typer
@@ -53,19 +53,29 @@ def report(
     limit: int,
     write: bool,
     stopped: ApiError | None = None,
+    waiting: str = "",
+    shown: Mapping[str, Callable[[Any], str]] | None = None,
+    called: Callable[[P], str] | None = None,
 ) -> None:
     """Show what became of each plan, say how many changed or would, and end as the run
     did. ``what`` names one of the things changed (``incident``), ``columns`` the two that
     say which it is (``id`` and ``title``), and ``named`` gives those two of a plan.
 
+    ``waiting`` is a result of the feature's own for a change that was asked for and now
+    waits on someone (an approver): how many is said, and the run ends as one with
+    something still to change does. ``shown`` gives, for a change by its field, how the
+    table writes its values when that is not how the JSON has them (a duration, say).
+    ``called`` gives what a plan is called in a sentence, when the first of its two names
+    alone does not say which it is.
+
     Raises the error that stopped the changes, once the table has shown how far they got,
-    and exits 3 when something is still to change or could not be.
+    and exits 3 when something is still to change, waits, or could not be changed.
     """
     rows: list[list[render.Cell]] = []
     records: list[dict[str, Any]] = []
     for outcome in outcomes:
         name, title = named(outcome.plan)
-        rows += _rows(outcome, name, title)
+        rows += _rows(outcome, name, title, shown or {})
         records.append(
             {
                 columns[0]: name,
@@ -81,33 +91,52 @@ def report(
     render.emit(output, headers, rows, records)
     for outcome in outcomes:
         if outcome.plan.problem:
-            name, _title = named(outcome.plan)
+            name = called(outcome.plan) if called is not None else named(outcome.plan)[0]
             render.warn(f"{what} {name} was {outcome.plan.problem}: left alone")
     _summarise([outcome.result for outcome in outcomes], what=what, limit=limit, write=write)
+    # A plan whose problem is that it waits has been warned about above already.
+    sent = [one for one in outcomes if one.result == waiting and not one.plan.problem]
+    if sent:
+        render.note(f"{len(sent)} {what}(s) {waiting}")
     if stopped is not None:
         raise stopped
-    if any(outcome.result == changes.TO_CHANGE or outcome.plan.problem for outcome in outcomes):
+    if sent or any(one.result == changes.TO_CHANGE or one.plan.problem for one in outcomes):
         raise typer.Exit(ATTENTION)
 
 
-def _rows(outcome: Outcome[P], name: str, title: str) -> list[list[render.Cell]]:
+def _rows(
+    outcome: Outcome[P], name: str, title: str, shown: Mapping[str, Callable[[Any], str]]
+) -> list[list[render.Cell]]:
     """A row for each thing that changes, or one saying nothing does."""
     result: render.Cell = (outcome.result, _COLOURS.get(outcome.result, "yellow"))
     if not outcome.plan.changes:
         return [[name, title, "-", "-", "-", result]]
     rows: list[list[render.Cell]] = []
     for change in outcome.plan.changes:
+        write = shown.get(change.field)
         rows.append(
-            [name, title, change.field, _shown(change.before), _shown(change.after), result]
+            [
+                name,
+                title,
+                change.field,
+                _shown(change.before, write),
+                _shown(change.after, write),
+                result,
+            ]
         )
     return rows
 
 
-def _shown(value: Any) -> str:
-    """A value before or after a change, as a table shows it."""
+def _shown(value: Any, write: Callable[[Any], str] | None = None) -> str:
+    """A value before or after a change, as a table shows it: by ``write`` when a field
+    has its own way."""
+    if value is None:
+        return "-"
+    if write is not None:
+        return write(value)
     if isinstance(value, list):
         return ", ".join(value) or "-"
-    return "-" if value is None else str(value)
+    return str(value)
 
 
 def _summarise(results: list[str], *, what: str, limit: int, write: bool) -> None:

@@ -1,13 +1,31 @@
+from dataclasses import replace
 from urllib.parse import unquote, urlsplit
 
 import pytest
+import requests
 
 from fakes.http import fake_session
 from fakes.ids import TENANT
-from fakes.pim import ME, RULES, query
+from fakes.pim import GROUP as PIM_GROUP
+from fakes.pim import (
+    ME,
+    NOW,
+    READER,
+    RULES,
+    SECURITY_ADMIN,
+    UNIT,
+    PimTenant,
+    activated,
+    asked_for,
+    entra_role,
+    group_access,
+    query,
+    rules,
+)
 from fakes.tokens import StaticTokens
-from libre_devops_helpers.core.errors import NotFoundError
-from libre_devops_helpers.microsoft.pim import GraphPimClient
+from libre_devops_helpers.core.errors import ApiError, NotFoundError
+from libre_devops_helpers.microsoft.pim import GraphPimClient, changes
+from libre_devops_helpers.microsoft.pim.changes import Asked
 
 GLOBAL_ADMIN = "62e90394-69f5-4237-9190-012177145e10"
 
@@ -168,3 +186,182 @@ def test_a_request_without_a_group_never_calls_the_groups_collection():
     client, adapter = graph(graph_tenant)
     client.group_requests()
     assert not any(urlsplit(r.url).path == "/v1.0/groups/" for r in adapter.requests)
+
+
+# Activating and deactivating --------------------------------------------------------------
+
+
+def pim(**areas):
+    """A client on a tenant listing what ``areas`` say, and the tenant."""
+    tenant = PimTenant()
+    for name, items in areas.items():
+        kind, area = name.split("_")
+        getattr(tenant, kind)[area] = items
+    session, _adapter = fake_session(tenant)
+    return GraphPimClient.create(StaticTokens(), TENANT, session=session), tenant
+
+
+def test_roles_are_read_once_for_all_of_them_and_a_role_named_twice_is_given_once():
+    client, tenant = pim(eligible_entra=[entra_role(), entra_role(SECURITY_ADMIN)])
+    found = client.role_standings(
+        ["Global Reader", "security administrator", READER.upper(), " Global Reader "]
+    )
+    assert [(one.role, one.place) for one in found] == [
+        ("Global Reader", "/"),
+        ("Security Administrator", "/"),
+    ]
+    assert all(one.settings is not None for one in found)
+    # Each role's settings are read once, however often it is named.
+    assert len([path for path in tenant.read if "roleManagementPolicyAssignments" in path]) == 2
+    reads = [path.rsplit("/", 2)[-2] for path in tenant.read if "filterByCurrentUser" in path]
+    assert sorted(reads) == [
+        "roleAssignmentScheduleInstances",
+        "roleAssignmentScheduleRequests",
+        "roleEligibilityScheduleInstances",
+    ]
+    assert tenant.sent == []
+
+
+def test_a_role_that_would_not_be_activated_has_no_settings_read():
+    client, tenant = pim(eligible_entra=[entra_role()], active_entra=[activated(entra_role())])
+    assert client.role_standings(["Global Reader"])[0].settings is None
+    assert not any("roleManagementPolicyAssignments" in path for path in tenant.read)
+
+
+def test_deactivating_reads_neither_requests_nor_settings():
+    client, tenant = pim(eligible_entra=[entra_role()], requests_entra=[asked_for(entra_role())])
+    found = client.role_standings(["Global Reader"], activating=False)[0]
+    assert found.waiting is None
+    assert found.settings is None
+    assert not any("Requests" in path or "policies" in path for path in tenant.read)
+
+
+def test_a_directory_scope_says_where_a_role_is_meant():
+    client, _tenant = pim(eligible_entra=[entra_role(), entra_role(scope=UNIT)])
+    found = client.role_standings(["Global Reader"], directory_scope=UNIT)
+    assert [one.place for one in found] == [UNIT]
+
+
+def test_a_role_nobody_has_named_so_is_not_found():
+    client, _tenant = pim(eligible_entra=[entra_role()])
+    with pytest.raises(NotFoundError, match="no Entra role is named 'Global Reeder'"):
+        client.role_standings(["Global Reeder"])
+
+
+def test_groups_are_read_once_and_a_group_named_twice_is_given_once():
+    client, tenant = pim(eligible_groups=[group_access(), group_access(access="owner")])
+    found = client.group_standings(["Platform Admins", PIM_GROUP, " platform admins "])
+    assert [(one.role, one.scope, one.place) for one in found] == [
+        ("member", "Platform Admins", PIM_GROUP)
+    ]
+    assert found[0].settings is not None
+    assert len([path for path in tenant.read if "roleManagementPolicyAssignments" in path]) == 1
+    owners = client.group_standings([PIM_GROUP], access="owner", activating=False)
+    assert [(one.role, one.settings) for one in owners] == [("owner", None)]
+    assert tenant.sent == []
+
+
+def test_a_group_is_a_members_or_an_owners_and_nothing_else():
+    client, _tenant = pim()
+    with pytest.raises(ValueError, match="member or owner"):
+        client.group_standings([PIM_GROUP], access="guest")
+
+
+def sent_for(asked, area="entra", **areas):
+    """Plan the one role for ``asked``, send it, and give what the tenant was sent."""
+    client, tenant = pim(**areas)
+    if area == "groups":
+        standing = client.group_standings([PIM_GROUP], activating=asked.activate)[0]
+    else:
+        standing = client.role_standings(["Global Reader"], activating=asked.activate)[0]
+    planned = changes.plan(standing, asked, principal_id=ME, now=NOW)
+    return client, tenant, planned
+
+
+def test_an_entra_request_is_posted_once_and_its_status_given():
+    client, tenant, planned = sent_for(Asked(reason="On call"), eligible_entra=[entra_role()])
+    tenant.answers = ["Granted"]
+    assert client.change(planned) == "Granted"
+    assert tenant.sent == [
+        ("POST", "/v1.0/roleManagement/directory/roleAssignmentScheduleRequests", planned.body)
+    ]
+
+
+def test_a_group_request_goes_to_the_groups_own_collection():
+    client, tenant, planned = sent_for(
+        Asked(activate=False),
+        "groups",
+        eligible_groups=[group_access()],
+        active_groups=[activated(group_access())],
+    )
+    assert client.change(planned) == "Provisioned"
+    assert tenant.sent == [
+        (
+            "POST",
+            "/v1.0/identityGovernance/privilegedAccess/group/assignmentScheduleRequests",
+            planned.body,
+        )
+    ]
+
+
+def test_a_request_answered_with_nothing_has_no_status():
+    client, tenant, planned = sent_for(Asked(reason="On call"), eligible_entra=[entra_role()])
+    tenant.answers = [(201, b"")]
+    assert client.change(planned) == ""
+
+
+@pytest.mark.parametrize("failure", [(503, {}), requests.ConnectionError("reset")])
+def test_a_request_that_may_have_been_taken_is_not_sent_again(failure):
+    client, tenant, planned = sent_for(Asked(reason="On call"), eligible_entra=[entra_role()])
+    client.api._sleep = lambda seconds: None
+    tenant.answers = [failure, "Provisioned"]
+    with pytest.raises(ApiError):
+        client.change(planned)
+    assert len(tenant.sent) == 1
+
+
+def test_a_request_the_service_did_not_take_is_sent_again():
+    client, tenant, planned = sent_for(Asked(reason="On call"), eligible_entra=[entra_role()])
+    client.api._sleep = lambda seconds: None
+    tenant.answers = [(429, {}, {"Retry-After": "0"}), "Provisioned"]
+    assert client.change(planned) == "Provisioned"
+    assert len(tenant.sent) == 2
+
+
+def test_a_refusal_says_what_to_do_when_the_service_says_why():
+    client, tenant, planned = sent_for(Asked(reason="On call"), eligible_entra=[entra_role()])
+    tenant.answers = [
+        (
+            400,
+            {
+                "error": {
+                    "code": "RoleAssignmentRequestPolicyValidationFailed",
+                    "message": 'The following policy rules failed: ["MfaRule"]',
+                }
+            },
+        )
+    ]
+    with pytest.raises(ApiError, match="MfaRule") as raised:
+        client.change(planned)
+    assert "sign in again with MFA" in raised.value.hint
+    assert raised.value.status == 400
+
+
+def test_an_azure_plan_is_not_sent_through_graph():
+    client, tenant, planned = sent_for(Asked(reason="On call"), eligible_entra=[entra_role()])
+    azure = replace(planned, standing=replace(planned.standing, area="azure"))
+    with pytest.raises(ValueError, match="Resource Manager"):
+        client.change(azure)
+    assert tenant.sent == []
+
+
+def test_an_owners_settings_are_the_owners_not_the_members():
+    client, _tenant = pim(
+        eligible_groups=[group_access(), group_access(access="owner")],
+        rules_owners=rules(longest="PT2H"),
+    )
+    owner = client.group_standings([PIM_GROUP], access="owner")[0]
+    member = client.group_standings([PIM_GROUP])[0]
+    assert owner.settings is not None
+    assert member.settings is not None
+    assert (owner.settings.max_activation, member.settings.max_activation) == ("PT2H", "PT8H")
