@@ -1,4 +1,4 @@
-"""The ServiceNow Table API: read records from any table, a page at a time.
+"""The ServiceNow Table API: read records from any table, a page at a time, and make one.
 
 Every ServiceNow feature reads through this. It turns the instance's errors into ones
 that say what to do: a refused sign-in, a missing role (an ACL), a table whose plugin is
@@ -24,6 +24,10 @@ HIBERNATING_HINT = (
     "hibernating (wake it at developer.servicenow.com), or the address is not an instance"
 )
 ACL_HINT = "your account lacks a role (an access control) for this table"
+BUSINESS_RULE_HINT = (
+    "a business rule on the instance refused it (named above): change what it objects to, "
+    "or ask whoever looks after the instance what it checks"
+)
 
 
 def condition(field: str, value: str, operator: str = "=") -> str:
@@ -38,7 +42,7 @@ def condition(field: str, value: str, operator: str = "=") -> str:
 
 
 class TableClient(ServiceClient):
-    """Reads records through ``/api/now/table``, for one instance and one sign-in."""
+    """Reads and makes records through ``/api/now/table``, for one instance and one sign-in."""
 
     @classmethod
     def create(
@@ -101,6 +105,28 @@ class TableClient(ServiceClient):
         rows = self.records(table, query=query, fields=fields, limit=1)
         return rows[0] if rows else None
 
+    def insert(self, table: str, values: Mapping[str, str]) -> dict[str, Any]:
+        """Make one record in ``table`` from ``values`` (each field's stored value), and
+        return it as the instance saved it, defaults and all.
+
+        It is sent once: after a timeout it is not sent again, since the record may have been
+        made.
+        """
+        try:
+            body = self.api.request(
+                "POST",
+                f"/api/now/table/{table}",
+                params={"sysparm_exclude_reference_link": "true"},
+                json_body=dict(values),
+                idempotent=False,
+            )
+        except ApiError as exc:
+            raise _explained(exc) from None
+        record = body.get("result")
+        if not isinstance(record, dict):
+            raise ApiError(f"ServiceNow: the new {table} record came back without a result")
+        return record
+
     def _get(self, path: str, params: Mapping[str, str]) -> dict[str, Any]:
         try:
             return self.api.get(path, params=params)
@@ -118,6 +144,8 @@ def _explained(exc: ApiError) -> ApiError:
             "token. ServiceNow blocks basic sign-in to its APIs for interactive accounts "
             "unless they hold the snc_basic_auth_api_access role"
         )
+    elif exc.status == 403 and "business rule" in text.lower():
+        hint = BUSINESS_RULE_HINT
     elif exc.status == 403:
         hint = ACL_HINT
     elif exc.status == 400 and "invalid table" in text.lower():

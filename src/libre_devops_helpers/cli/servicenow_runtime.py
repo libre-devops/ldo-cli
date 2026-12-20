@@ -30,6 +30,7 @@ from libre_devops_helpers.servicenow.config import (
     URL_ENV,
 )
 from libre_devops_helpers.servicenow.instance import InstanceClient
+from libre_devops_helpers.servicenow.security_incidents import SecurityIncidentClient
 
 
 class _Closeable(Protocol):
@@ -190,6 +191,10 @@ class ServiceNowRuntime:
     def instance(self, profile: Profile) -> InstanceClient:
         """An instance client for ``profile``, over its Table API client."""
         return InstanceClient(self.tables(profile))
+
+    def security_incidents(self, profile: Profile) -> SecurityIncidentClient:
+        """A security incident client for ``profile``, over its Table API client."""
+        return SecurityIncidentClient(self.tables(profile))
 
     @staticmethod
     def oauth_hint(profile: Profile) -> str:

@@ -1,33 +1,38 @@
-"""ServiceNow commands: sign in, who you are, the instance, and its applications."""
+"""ServiceNow commands: sign in, who you are, the instance, and its applications.
+
+The security incident commands are in ``snow_sir.py``, added at the end of this module.
+"""
 
 from typing import Annotated
 
 import typer
 
 from libre_devops_helpers.cli import render
+from libre_devops_helpers.cli.commands import snow_sir
 from libre_devops_helpers.cli.exits import ATTENTION
 from libre_devops_helpers.cli.options import (
     OutputOption,
+    ServiceNowProfileOption,
     SortOption,
     UniqueOption,
     get_runtime,
 )
 from libre_devops_helpers.cli.render import Output
-from libre_devops_helpers.cli.runtime import Runtime
 from libre_devops_helpers.core import brand
-from libre_devops_helpers.core.errors import ConfigError, LdoError
-from libre_devops_helpers.servicenow import OAuthCredential
+from libre_devops_helpers.core.errors import ConfigError
+from libre_devops_helpers.servicenow import OAuthCredential, security_incidents
 from libre_devops_helpers.servicenow import instance as instance_feature
 
 snow_app = typer.Typer(
     rich_markup_mode="markdown",
     name="snow",
-    help="ServiceNow: sign in, who you are, the instance and its applications.",
+    help="ServiceNow: sign in, who you are, the instance and its applications, and security "
+    "incidents.",
     no_args_is_help=True,
 )
 
 # Every ServiceNow feature declares the roles its calls need; whoami reports each one.
-REQUIREMENTS = (*instance_feature.REQUIREMENTS,)
+REQUIREMENTS = (*instance_feature.REQUIREMENTS, *security_incidents.REQUIREMENTS)
 
 
 def register(app: typer.Typer) -> None:
@@ -35,25 +40,8 @@ def register(app: typer.Typer) -> None:
     app.add_typer(snow_app)
 
 
-def _complete_profile(incomplete: str) -> list[str]:
-    try:
-        names = [profile.name for profile in Runtime().servicenow.profiles()]
-    except LdoError:
-        return []
-    return [name for name in sorted(names) if name.startswith(incomplete)]
-
-
-ProfileOption = Annotated[
-    str | None,
-    typer.Option(
-        "--profile",
-        "-p",
-        envvar=brand.env_var("SNOW_PROFILE"),
-        help="ServiceNow profile. Default: default_profile, else the one from the environment.",
-        autocompletion=_complete_profile,
-        show_default=False,
-    ),
-]
+# The --profile option every snow command takes.
+ProfileOption = ServiceNowProfileOption
 
 
 @snow_app.command("sign-in")
@@ -274,3 +262,5 @@ def apps(
 
 # 'plugins' is what people search for; it lists the same applications.
 snow_app.command("plugins", hidden=True)(apps)
+
+snow_sir.register(snow_app)

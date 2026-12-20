@@ -202,6 +202,8 @@ def test_the_battery_is_read_only_and_every_command_in_it_exists():
     writes |= {"pim activate", "pim deactivate"}
     # And for the one that publishes an app to the organisation's catalog.
     writes |= {"copilot apps publish"}
+    # And for raising a security incident, which would make one in the instance.
+    writes |= {"snow sir raise"}
     for case in selftest.CASES:
         line = " ".join(case.args)
         assert not any(line.startswith(write) for write in writes), line

@@ -156,6 +156,8 @@ CASES = (
     Case(("copilot", "apps", "list")),
     Case(("snow", "whoami"), ("snow",)),
     Case(("snow", "instance"), ("snow",)),
+    Case(("snow", "sir", "fields", "--settable"), ("snow",)),
+    Case(("snow", "sir", "list", "--limit", "5"), ("snow",)),
     Case(("jira", "whoami"), ("atlassian",)),
     Case(("jira", "projects"), ("atlassian",)),
     Case(("confluence", "spaces"), ("atlassian",)),

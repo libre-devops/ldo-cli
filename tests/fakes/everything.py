@@ -31,6 +31,7 @@ from fakes.servicenow import (
     PASSWORD,
     USERNAME,
     FakeInstance,
+    add_security_incidents,
 )
 from fakes.tenant import az_responder, runner
 from fakes.terraform import FakeTools
@@ -76,7 +77,7 @@ class Everything:
 
     def __init__(self) -> None:
         self.automation = FakeAutomation()
-        self.instance = FakeInstance()
+        self.instance = add_security_incidents(FakeInstance())
         self.site = FakeSite()
         self.planner = FakePlanner()
         self.kusto = FakeKusto()

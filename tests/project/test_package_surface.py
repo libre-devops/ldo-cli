@@ -39,7 +39,7 @@ VENDORS = {
         "planner",
         "policy",
     ],
-    "servicenow": ["instance"],
+    "servicenow": ["instance", "security_incidents"],
     "atlassian": ["jira", "confluence"],
     "terraform": ["sort", "docs"],
 }

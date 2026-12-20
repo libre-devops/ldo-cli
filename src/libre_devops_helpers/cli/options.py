@@ -127,6 +127,30 @@ AtlassianProfileOption = Annotated[
     ),
 ]
 
+
+def _complete_servicenow_profile(incomplete: str) -> list[str]:
+    """Shell completion for ``--profile`` on ServiceNow commands."""
+    from libre_devops_helpers.cli.runtime import Runtime
+
+    try:
+        names = [profile.name for profile in Runtime().servicenow.profiles()]
+    except LdoError:
+        return []
+    return [name for name in sorted(names) if name.startswith(incomplete)]
+
+
+ServiceNowProfileOption = Annotated[
+    str | None,
+    typer.Option(
+        "--profile",
+        "-p",
+        envvar=brand.env_var("SNOW_PROFILE"),
+        help="ServiceNow profile. Default: default_profile, else the one from the environment.",
+        autocompletion=_complete_servicenow_profile,
+        show_default=False,
+    ),
+]
+
 SchemaOption = Annotated[
     str | None,
     typer.Option(

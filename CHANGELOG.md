@@ -3,6 +3,34 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo snow sir`: ServiceNow security incidents (Security Incident Response). `list` shows
+  them, newest first, open ones unless `--all`, with `--mine` and an encoded `--query`.
+  `fields` lists every field a security incident has as the instance defines it (its type,
+  the table that adds it, what a reference points into, whether it can be set, its default
+  and its choices), and `choices` lists the values and labels of one field or all of them.
+  `raise` raises one: the short description as its argument, `-d` for the description, and
+  any other field with `--set FIELD=VALUE`, a choice by its value or label, a reference by
+  its sys_id or name (a person by name, user ID or email too), a list with commas between.
+  Everything is checked against the instance before anything is sent, including that an
+  `assigned_to` is in the `assignment_group`. It sends nothing without `--write` (a dry run
+  exits 3), makes the security incident once, never again after a timeout, and leaves alone
+  an open one with the same short description, naming it, so a second run raises nothing.
+  `snow whoami` now says whether your roles cover reading and raising security incidents.
+  See docs/servicenow.md, and docs/servicenow-sir-fields.md for every field and its choices.
+- For the library: `servicenow.security_incidents` (`SecurityIncidentClient`, `Field`,
+  `Choice`, `SecurityIncident`, `Asked`, `read`, `carry_out`, `resolve`) and
+  `TableClient.insert`.
+
+### Changed
+
+- A ServiceNow error now says why, as the instance does in its `detail` (an access control,
+  or the business rule that refused a change), where it said only "Operation Failed". A
+  refusal by a business rule gets its own hint, not the one for a missing role.
+
 ## 0.17.0
 
 ### Added

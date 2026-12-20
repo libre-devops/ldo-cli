@@ -39,7 +39,11 @@ def test_whoami_as_json_says_which_features_the_roles_cover():
     result = run(["snow", "whoami", "-o", "json"], FakeInstance(), environ=BASIC)
     record = json.loads(result.stdout)
     assert record["roles"] == ["admin", "itil"]
-    assert record["covers"] == {"instance release and applications": True}
+    assert record["covers"] == {
+        "instance release and applications": True,
+        "read security incidents": True,
+        "raise security incidents": True,
+    }
 
 
 def test_oauth_from_the_environment_signs_in_with_the_password_once():

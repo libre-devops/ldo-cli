@@ -428,7 +428,8 @@ def error_from_response(
 def _error_fields(body: object) -> tuple[str | None, str | None, str | None]:
     """(code, message, request id) from an error body, in the shapes services send.
 
-    Graph, Defender, ARM and Key Vault send ``{"error": {"code", "message"}}``; the Entra
+    Graph, Defender, ARM and Key Vault send ``{"error": {"code", "message"}}``, and
+    ServiceNow ``{"error": {"message", "detail"}}``, whose detail is added; the Entra
     token endpoint ``{"error": "<code>", "error_description": "..."}``; Jira
     ``{"errorMessages": [...], "errors": {"<field>": "..."}}``, and Confluence
     ``{"errors": [{"title", "detail"}]}``.
@@ -443,6 +444,10 @@ def _error_fields(body: object) -> tuple[str | None, str | None, str | None]:
     if isinstance(error, dict):
         code = error.get("code") if isinstance(error.get("code"), str) else None
         message = error.get("message") if isinstance(error.get("message"), str) else None
+        detail = error.get("detail")
+        if message and isinstance(detail, str) and detail.strip() not in ("", message):
+            # ServiceNow's message is general ("Operation Failed"); its detail says why.
+            message = f"{message}: {detail.strip()}"
         inner = error.get("innerError")
         found = inner.get("request-id") if isinstance(inner, dict) else None
         return code, message, found if isinstance(found, str) else None

@@ -37,10 +37,12 @@ In scope:
   that option (and of the default), not a vulnerability.
 - Commands that write (`planner add-news` and `add-rollup`; `xdr incidents assign`,
   `status`, `classify`, `close`, `comment` and `tag`; `jira assign`, `transition`, `label`
-  and `comment`; `pim activate` and `deactivate`; `copilot apps publish`): any way for one
-  to change anything without `--write`, or for an incident, Jira, PIM or Copilot command to
-  change more in one run than `--max-changes` allows; and any way for `copilot apps publish`
-  to send a package that `copilot validate` fails.
+  and `comment`; `pim activate` and `deactivate`; `copilot apps publish`; `snow sir
+  raise`): any way for one to change anything without `--write`, or for an incident,
+  Jira, PIM or Copilot command to change more in one run than `--max-changes` allows; any
+  way for `copilot apps publish` to send a package that `copilot validate` fails; and any
+  way for `snow sir raise` to make more than one security incident in a run, or a second
+  while one with the same short description is open.
 - PIM: any way for `pim activate` or `deactivate` to act for anyone but whoever is signed
   in, to send anything but the request that activates or deactivates a role they are
   eligible for, or to send it twice; and any way for any `pim` command to assign a role,
@@ -58,7 +60,9 @@ In scope:
   token to be logged, printed without `--raw`, written to the config file, or sent to a
   host other than the profile's instance; for the browser sign-in to accept an address
   from another sign-in (its `state` and PKCE checks); and for a kept sign-in to be used
-  for another instance, application or profile. The `snow` commands only read.
+  for another instance, application or profile. The `snow` commands only read, apart from
+  `snow sir raise` with `--write`, which makes one security incident and changes nothing
+  else.
 - Signing in again (`cli/runtime.py`, `microsoft/auth/azure_cli.py`): any way for the offer
   to sign the Azure CLI back in to run without a person at a terminal saying yes, to sign
   in to a tenant other than the one whose sign-in lapsed, or to leave a different active

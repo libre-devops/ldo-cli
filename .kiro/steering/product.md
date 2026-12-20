@@ -18,6 +18,6 @@ tasks, `ldo xdr incidents assign`, `status`, `classify`, `close`, `comment` and 
 with `--write`, which change Jira issues, `ldo pim activate` and `deactivate` with
 `--write`, which activate and deactivate a role of the signed-in user's own,
 `ldo copilot apps publish --write`, which publishes an app package to the organisation's
-catalog, and `ldo terraform sort` and `docs`, which change a module's own files (`--check`
-only reads).
+catalog, `ldo snow sir raise --write`, which raises a ServiceNow security incident, and
+`ldo terraform sort` and `docs`, which change a module's own files (`--check` only reads).
 Never add a command that changes a tenant or an instance without being asked.

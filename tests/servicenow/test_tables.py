@@ -60,3 +60,33 @@ def test_a_condition_refuses_a_value_that_would_add_conditions():
     assert condition("name", "web", "LIKE") == "nameLIKEweb"
     with pytest.raises(InputError, match="cannot be used"):
         condition("name", "web01^ORactive=true")
+
+
+def test_insert_sends_the_values_once_and_returns_the_record():
+    instance = FakeInstance()
+    instance.tables["sn_si_incident"] = []
+    record = client(instance).insert("sn_si_incident", {"short_description": "Phish"})
+    assert (record["number"], record["short_description"]) == ("SIR0010001", "Phish")
+    assert instance.inserted == [{"short_description": "Phish"}]
+    assert instance.requests[0].method == "POST"
+
+
+def test_an_insert_a_business_rule_refuses_names_the_rule():
+    instance = FakeInstance()
+    instance.tables["sn_si_incident"] = []
+    instance.abort_inserts = "Group change validation"
+    with pytest.raises(ApiError) as caught:
+        client(instance).insert("sn_si_incident", {"short_description": "Phish"})
+    assert "aborted by Business Rule 'Group change validation" in str(caught.value)
+    assert "business rule on the instance refused it" in (caught.value.hint or "")
+    assert instance.inserted == []
+
+
+def test_an_insert_that_comes_back_without_a_record_is_an_error():
+    def answer(request):
+        return (201, {"result": "made"})
+
+    session, _ = fake_session(answer)
+    tables = TableClient.create(INSTANCE, lambda: "token", session=session)
+    with pytest.raises(ApiError, match="without a result"):
+        tables.insert("sn_si_incident", {"short_description": "Phish"})
