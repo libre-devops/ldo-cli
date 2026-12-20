@@ -13,7 +13,16 @@ from libre_devops_helpers.cli.options import OutputOption, ProfileOption, get_ru
 from libre_devops_helpers.cli.render import Output
 from libre_devops_helpers.core import brand
 from libre_devops_helpers.core.errors import ConfigError, InputError
-from libre_devops_helpers.microsoft import detections, entra, graph, incidents, intune, pim, xdr
+from libre_devops_helpers.microsoft import (
+    copilot,
+    detections,
+    entra,
+    graph,
+    incidents,
+    intune,
+    pim,
+    xdr,
+)
 from libre_devops_helpers.microsoft.resources import resolve_resource
 from libre_devops_helpers.microsoft.tokens import (
     Check,
@@ -32,6 +41,7 @@ REQUIREMENTS = (
     *incidents.REQUIREMENTS,
     *detections.REQUIREMENTS,
     *graph.REQUIREMENTS,
+    *copilot.REQUIREMENTS,
 )
 
 RequireOption = Annotated[

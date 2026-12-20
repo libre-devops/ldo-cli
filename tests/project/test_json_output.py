@@ -18,8 +18,9 @@ from typing import Any
 
 import pytest
 
+from fakes import copilot
 from fakes.analyzer import write_windows_zip
-from fakes.everything import CONFIG, Everything, invoke
+from fakes.everything import CATALOG_APP_ID, CONFIG, Everything, invoke
 from fakes.ids import SUBSCRIPTION
 from fakes.kusto import HUNT_TESTS, RULE, TESTS, write_hunts, write_suite
 from fakes.logicapps import (
@@ -80,6 +81,10 @@ COMMANDS: dict[str, list[str]] = {
     "devices show": ["devices", "show", "web01", "--intune"],
     "devices watch": ["devices", "watch", "web01", "--max-passes", "1"],
     "confluence page": ["confluence", "page", "101"],
+    "copilot apps list": ["copilot", "apps", "list"],
+    "copilot apps publish": ["copilot", "apps", "publish", "{copilot_package}"],
+    "copilot apps show": ["copilot", "apps", "show", CATALOG_APP_ID],
+    "copilot validate": ["copilot", "validate", "{copilot_broken}", "--store"],
     "confluence pages": ["confluence", "pages", "--space", "OPS"],
     "confluence search": ["confluence", "search", "type = page"],
     "confluence spaces": ["confluence", "spaces"],
@@ -304,6 +309,7 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "analyzer": write_windows_zip(folder),
         "terraform": write_module(folder / "module"),
         **_detection_suite(folder / "detections"),
+        **_copilot_packages(folder / "copilot"),
         **write_policy_suite(folder / "policy"),
         "subscription": SUBSCRIPTION,
         "subnet": f"{_GROUP}/providers/Microsoft.Network/virtualNetworks/vnet1/subnets/snet-app",
@@ -325,6 +331,17 @@ def _detection_suite(folder: Path) -> dict[str, Path]:
         "continuous_rules": continuous,
         "hunts": hunts,
         "hunt_tests": hunt_tests,
+    }
+
+
+def _copilot_packages(folder: Path) -> dict[str, Path]:
+    """An app package that passes, and one with a FAIL, a WARN and an INFO."""
+    broken = copilot.package_files(
+        **{"manifest.json": copilot.manifest("1.18"), "notes.md": "not named"}
+    )
+    return {
+        "copilot_package": copilot.write_zip(folder / "app.zip", copilot.package_files()),
+        "copilot_broken": copilot.write_zip(folder / "broken.zip", broken),
     }
 
 

@@ -46,7 +46,11 @@ VENDORS = {
 
 SHARED = {"microsoft": ["auth"], "servicenow": [], "atlassian": [], "terraform": []}
 
-COMPOSITES = {"microsoft.devices": {"microsoft.entra", "microsoft.xdr", "microsoft.intune"}}
+COMPOSITES = {
+    "microsoft.devices": {"microsoft.entra", "microsoft.xdr", "microsoft.intune"},
+    # Copilot agents' KQL is tested with the detections feature's emulator and tables.
+    "microsoft.copilot": {"microsoft.detections"},
+}
 
 
 def allowed() -> dict[str, set[str]]:

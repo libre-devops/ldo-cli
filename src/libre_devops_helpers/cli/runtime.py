@@ -43,6 +43,7 @@ from libre_devops_helpers.microsoft.azure import AzureClient
 from libre_devops_helpers.microsoft.config import SECTION as MICROSOFT
 from libre_devops_helpers.microsoft.config import MicrosoftConfig, Profile
 from libre_devops_helpers.microsoft.config import from_file as microsoft_from_file
+from libre_devops_helpers.microsoft.copilot.catalog import CatalogClient
 from libre_devops_helpers.microsoft.detections import DetectionsClient
 from libre_devops_helpers.microsoft.entra import EntraClient
 from libre_devops_helpers.microsoft.graph import GraphClient
@@ -345,6 +346,11 @@ class MicrosoftRuntime:
     def incidents(self, profile: Profile) -> IncidentsClient:
         """A Defender XDR incidents client for ``profile``, closed when the command ends."""
         return self._client(IncidentsClient, profile)
+
+    def copilot_catalog(self, profile: Profile) -> CatalogClient:
+        """An app catalog client for ``profile`` (through Graph), for Copilot agents' app
+        packages, closed when the command ends."""
+        return self._client(CatalogClient, profile)
 
     def detections(self, profile: Profile) -> DetectionsClient:
         """A Defender XDR custom detection rules client for ``profile``, closed when the

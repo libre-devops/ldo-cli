@@ -245,6 +245,65 @@
       "url": "string"
     }
   ],
+  "copilot apps list": [
+    {
+      "distribution_method": "string",
+      "id": "string",
+      "manifest_id": "string",
+      "name": "string",
+      "state": "string",
+      "version": "string",
+      "versions": [
+        {
+          "changed": "string",
+          "id": "string",
+          "short_description": "string",
+          "state": "string",
+          "version": "string"
+        }
+      ]
+    }
+  ],
+  "copilot apps publish": [
+    {
+      "app": "string",
+      "changes": [
+        {
+          "field": "string",
+          "from": "null",
+          "to": "string"
+        }
+      ],
+      "package": "string",
+      "result": "string"
+    }
+  ],
+  "copilot apps show": {
+    "distribution_method": "string",
+    "id": "string",
+    "manifest_id": "string",
+    "name": "string",
+    "state": "string",
+    "version": "string",
+    "versions": [
+      {
+        "changed": "string",
+        "id": "string",
+        "short_description": "string",
+        "state": "string",
+        "version": "string"
+      }
+    ]
+  },
+  "copilot validate": [
+    {
+      "file": "string",
+      "level": "string",
+      "message": "string",
+      "path": "null | string",
+      "rule": "string"
+    }
+  ],
   "devices av-signature": [
     {
       "device_id": "string",

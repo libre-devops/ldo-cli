@@ -170,6 +170,9 @@ class Everything:
             return (200, detection_rule())
         if path == "/security/incidents/1":
             return (200, _incident(1))
+        if path == "/appCatalogs/teamsApps" and request.method == "GET":
+            listed = wanted.startswith("distributionMethod") or named == CATALOG_APP_ID
+            return (200, {"value": [_catalog_app()] if listed else []})
         raise AssertionError(f"unexpected Graph path {path}")
 
     def group_members(self, path: str):
@@ -365,6 +368,32 @@ def _group() -> dict:
 
 def _directory_role() -> dict:
     return {"id": "r1", "displayName": "Global Reader", "roleTemplateId": ROLE_ID}
+
+
+CATALOG_APP_ID = "aaaaaaaa-0000-0000-0000-0000000000c1"
+
+
+def _catalog_app() -> dict:
+    """An organisation's app in the catalog, with a published version and one waiting for
+    review."""
+    return {
+        "id": CATALOG_APP_ID,
+        "externalId": "bbbbbbbb-0000-0000-0000-0000000000c1",
+        "displayName": "Hunt Author",
+        "distributionMethod": "organization",
+        "appDefinitions": [
+            {
+                "id": f"def-{version}",
+                "teamsAppId": CATALOG_APP_ID,
+                "displayName": "Hunt Author",
+                "version": version,
+                "publishingState": state,
+                "shortDescription": "Writes hunting queries",
+                "lastModifiedDateTime": iso(-1),
+            }
+            for version, state in (("1.0.0", "published"), ("1.1.0", "submitted"))
+        ],
+    }
 
 
 def _graph_assignment(**extra) -> dict:

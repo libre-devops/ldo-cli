@@ -7,3 +7,7 @@ an organisation's catalog through Graph (``catalog``).
 A composite of ``core``, the shared Microsoft layer and the detections feature, whose Kusto
 emulator and table schemas the KQL tests use.
 """
+
+from libre_devops_helpers.microsoft.copilot.permissions import REQUIREMENTS
+
+__all__ = ["REQUIREMENTS"]
