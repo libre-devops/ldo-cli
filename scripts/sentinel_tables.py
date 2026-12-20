@@ -66,6 +66,28 @@ TABLES = (
     "ThreatIntelIndicators",
     "Usage",
     "Watchlist",
+    # Defender XDR's tables as its connector writes them into a workspace.
+    "AlertEvidence",
+    "AlertInfo",
+    "CloudAppEvents",
+    "DeviceEvents",
+    "DeviceFileCertificateInfo",
+    "DeviceFileEvents",
+    "DeviceImageLoadEvents",
+    "DeviceInfo",
+    "DeviceLogonEvents",
+    "DeviceNetworkEvents",
+    "DeviceNetworkInfo",
+    "DeviceProcessEvents",
+    "DeviceRegistryEvents",
+    "EmailAttachmentInfo",
+    "EmailEvents",
+    "EmailPostDeliveryEvents",
+    "EmailUrlInfo",
+    "IdentityDirectoryEvents",
+    "IdentityLogonEvents",
+    "IdentityQueryEvents",
+    "UrlClickEvents",
 )
 
 # Two columns of one table whose names differ only in their capitals. A page that lists such

@@ -33,7 +33,7 @@ def test_each_case_is_a_row_and_all_passing_exits_0(config_file, tmp_path):
     assert "1 queries: 2 passed, 0 failed" in result.stderr
     assert all("ago(24h)" in text for _database, text in kusto.queries)
     (created,) = [text for _database, text in kusto.commands if text.startswith(".create tables")]
-    # A query that names only tables of its own runs where Defender's and Sentinel's are too.
+    # A query that names only tables of its own runs on Defender's, with a workspace's.
     assert "incidents (['IncidentId']:string, ['Severity']:string" in created
     assert "SigninLogs (" in created
     assert "DeviceInfo (" in created

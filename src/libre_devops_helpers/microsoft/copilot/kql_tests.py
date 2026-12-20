@@ -23,9 +23,13 @@ the source of a query not yet rendered, and is said, not run.
 
 The tables a query runs on are those of the product it targets: a skill's ``Target``
 (Defender, or Sentinel and Log Analytics, or none for Kusto), and for a ``.kql`` file the
-``target`` given, or else the name (``alerts.defender.kql``), or else the tables it names.
-Tables of one's own (``--tables``) come on top. A query that names Defender's and
-Sentinel's tables alike runs where both are, with Defender's ``IdentityInfo``.
+``target`` given, or else its name (``alerts.sentinel.kql``), or else Sentinel's when it
+names a table only a workspace has, and Defender's otherwise. Sentinel's are a Log
+Analytics workspace's, with Defender XDR's tables as its connector writes them there, as
+Azure Monitor's reference lists them (``TimeGenerated``, no ``Timestamp``). Defender's are
+its advanced hunting tables, with a workspace's own (``SigninLogs``) beside them, as
+advanced hunting shows them once a Sentinel workspace is onboarded to the Defender portal.
+Tables of one's own (``--tables``) come on top.
 
 Public API::
 
@@ -66,7 +70,6 @@ AUTO = "auto"
 DEFENDER = "defender"
 SENTINEL = "sentinel"
 NONE = "none"
-BOTH = "both"
 TARGETS = (AUTO, DEFENDER, SENTINEL, NONE)
 # The tables each KQL skill Target runs on.
 SKILL_TARGETS = {
@@ -83,14 +86,14 @@ _INPUT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 @dataclass
 class Query:
     """A query to test: its ``name`` (which names its tests), the file it is in, the query
-    as written there and where, the tables it runs on (``DEFENDER``, ``SENTINEL``, ``NONE``
-    or ``BOTH``), its inputs' default values, and what stops it being tested."""
+    as written there and where, the tables it runs on (``DEFENDER``, ``SENTINEL`` or
+    ``NONE``), its inputs' default values, and what stops it being tested."""
 
     name: str
     path: Path
     text: str = ""
     source: QuerySource | None = None
-    tables: str = BOTH
+    tables: str = DEFENDER
     defaults: dict[str, str] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
 
@@ -147,7 +150,8 @@ def _kql_file(path: Path, target: str) -> Query:
 
 def _target(path: Path, text: str) -> str:
     """The tables a ``.kql`` file runs on, by its name's last part (``.defender``,
-    ``.sentinel``), else by the tables it names that only one product has."""
+    ``.sentinel``), else Sentinel's for a query that names a table only a workspace has
+    and none only Defender has, else Defender's."""
     suffix = path.stem.rpartition(".")[2].lower()
     if suffix in (DEFENDER, SENTINEL) and "." in path.stem:
         return suffix
@@ -155,11 +159,7 @@ def _target(path: Path, text: str) -> str:
     named = tables.referenced(text, [*defender, *sentinel])
     only_defender = any(name not in sentinel for name in named)
     only_sentinel = any(name not in defender for name in named)
-    if only_defender and not only_sentinel:
-        return DEFENDER
-    if only_sentinel and not only_defender:
-        return SENTINEL
-    return BOTH
+    return SENTINEL if only_sentinel and not only_defender else DEFENDER
 
 
 def _manifest(path: Path) -> list[Query]:
@@ -179,7 +179,7 @@ def _manifest(path: Path) -> list[Query]:
         name = fields.text(skill, "Name") or f"skill {where}"
         query = Query(name, path)
         settings = fields.mapping(skill.get("Settings"))
-        query.tables = SKILL_TARGETS.get(fields.text(settings, "Target"), BOTH)
+        query.tables = SKILL_TARGETS.get(fields.text(settings, "Target"), DEFENDER)
         query.defaults = _defaults(skill)
         template = settings.get("Template")
         if isinstance(template, str) and template.strip():
@@ -244,12 +244,12 @@ def load(
 
 
 def known_tables(which: str, extra: tables.Tables) -> tables.Tables:
-    """The tables a query runs on: a product's, both (with Defender's where both have one),
-    or none, and then ``extra``."""
+    """The tables a query runs on, and then ``extra``: a workspace's for ``SENTINEL``;
+    for ``DEFENDER``, Defender's, with a workspace's own beside them; none for ``NONE``."""
     known: tables.Tables = {}
-    if which in (SENTINEL, BOTH):
+    if which in (SENTINEL, DEFENDER):
         known |= tables.sentinel_tables()
-    if which in (DEFENDER, BOTH):
+    if which == DEFENDER:
         known |= tables.defender_tables()
     return known | extra
 

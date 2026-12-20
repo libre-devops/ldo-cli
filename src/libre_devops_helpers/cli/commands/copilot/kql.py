@@ -35,9 +35,9 @@ TargetOption = Annotated[
     str,
     typer.Option(
         "--target",
-        help="The tables a .kql file runs on: defender, sentinel, or none (only --tables). "
-        "auto decides by the file's name (alerts.sentinel.kql) and the tables it names. A "
-        "skill runs on its Target's.",
+        help="The tables a .kql file runs on: defender, sentinel (a workspace's), or none "
+        "(only --tables). auto decides by the file's name (alerts.sentinel.kql), then the "
+        "tables it names. A skill runs on its Target's.",
     ),
 ]
 
@@ -77,8 +77,9 @@ def run_tests(
     columns it gives. A case runs alone, on its own rows, in a scratch database.
 
     A query runs on the tables of the product it targets: a skill's Target, or for a .kql
-    file --target, its name or the tables it names. Defender's and Sentinel's tables are
-    built in; --tables adds your own. A placeholder that is not an input, such as
+    file --target, its name or the tables it names. Defender's advanced hunting tables and
+    a Sentinel workspace's (with Defender's as its connector writes them there) are built
+    in; --tables adds your own. A placeholder that is not an input, such as
     dataset:X, means the query is not rendered yet, and is a failure.
 
     The emulator is Microsoft's Kusto engine in a container. Starting it accepts

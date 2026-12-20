@@ -4,11 +4,13 @@ for testing rules and queries offline.
 The package ships the 66 that Microsoft's advanced hunting reference lists
 (``defender-tables.json``), made by scripts/defender_tables.py from the columns and types on
 each table's page (third_party/microsoft-learn), and Sentinel's own tables with the Entra ID,
-Microsoft 365 and Azure logs it reads most, as a Log Analytics workspace has them
-(``sentinel-tables.json``, made by scripts/sentinel_tables.py from Microsoft's Azure Monitor
-Logs reference). The two are apart, since a table both have (IdentityInfo) has other columns
-in each. A repository can add tables of its own, or replace one, with a file of the same
-shape::
+Microsoft 365 and Azure logs it reads most, and Defender's tables as its connector writes them
+into a workspace, as a Log Analytics workspace has them (``sentinel-tables.json``, made by
+scripts/sentinel_tables.py from Microsoft's Azure Monitor Logs reference). The two are apart,
+since a table both have has other columns in each (``AccountUPN`` in a workspace's
+IdentityInfo, ``AccountUpn`` in Defender's; a workspace's Device tables list
+``TimeGenerated`` and no ``Timestamp``). A repository can add tables of its own, or replace
+one, with a file of the same shape::
 
     {"tables": {"MyTable": {"Timestamp": "datetime", "ReportId": "long", "Detail": "string"}}}
 

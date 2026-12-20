@@ -45,7 +45,10 @@ workspace keeps that Sentinel's analytics and agents read most: its own (Securit
 SecurityAlert, SentinelHealth, BehaviorAnalytics, IdentityInfo, ThreatIntelIndicators,
 Watchlist) and the Entra ID, Microsoft 365 and Azure logs (SigninLogs,
 AADNonInteractiveUserSignInLogs, AADServicePrincipalSignInLogs, AuditLogs, OfficeActivity,
-AzureActivity, Usage). 14 tables, each from its page in Microsoft's
+AzureActivity, Usage), and Defender XDR's tables as its connector writes them into a
+workspace (the Device, Email, Alert, Identity event tables, CloudAppEvents and
+UrlClickEvents), whose pages list `TimeGenerated` and no `Timestamp`. 35 tables, each from its
+page in Microsoft's
 [Azure Monitor Logs reference](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables-index),
 read on 2026-12-20 (the file says when, in `read`, and the day each page was last changed, in
 `updated`). It holds names and types only, none of the pages' own text.
@@ -55,8 +58,14 @@ read on 2026-12-20 (the file says when, in `read`, and the day each page was las
 script makes of this one. `just sentinel-tables --read` reads the pages again; the tables it
 reads are the script's `TABLES`. Read the difference before committing it.
 
-These are the workspace's tables, kept apart from Defender's: IdentityInfo is in both, with
-other columns (`AccountUPN` here, `AccountUpn` in Defender's). Every page lists the columns a
+These are the workspace's tables, kept apart from Defender's: a table both have has other
+columns in each (`AccountUPN` in IdentityInfo here, `AccountUpn` in Defender's; and
+`TimeGenerated` here where Defender's Device and Email tables have `Timestamp`). Defender's
+[advanced hunting page for Sentinel data](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-microsoft-defender)
+(updated 2026-12-05) says a Defender table streamed to Log Analytics can have a `Timestamp`
+that differs from its `TimeGenerated`, so the two references disagree; the tables here are
+as Azure Monitor's pages list them, and a test that needs `Timestamp` in a workspace table
+gives the table again in a tables file of its own. Every page lists the columns a
 workspace adds (`TimeGenerated`, `Type`, `_BilledSize`, `_IsBillable`), but four leave out
 `TenantId` (AuditLogs, SecurityAlert, SigninLogs, Usage) and most leave out `_ResourceId` and
 `_SubscriptionId`. Nothing is added by hand: a query that needs one of those in a test gives

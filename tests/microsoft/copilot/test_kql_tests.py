@@ -51,11 +51,17 @@ def test_a_path_that_is_not_there_or_not_a_manifest_is_refused(tmp_path):
     [
         ("alerts.defender.kql", "IdentityInfo", kql_tests.AUTO, kql_tests.DEFENDER),
         ("identities.sentinel.kql", "IdentityInfo", kql_tests.AUTO, kql_tests.SENTINEL),
+        ("a.kql", "DeviceTvmSoftwareInventory | take 1", kql_tests.AUTO, kql_tests.DEFENDER),
         ("a.kql", "DeviceProcessEvents | take 1", kql_tests.AUTO, kql_tests.DEFENDER),
         ("a.kql", "SigninLogs | take 1", kql_tests.AUTO, kql_tests.SENTINEL),
-        ("a.kql", "IdentityInfo | take 1", kql_tests.AUTO, kql_tests.BOTH),
-        ("a.kql", "SigninLogs | join DeviceInfo on X", kql_tests.AUTO, kql_tests.BOTH),
-        ("a.kql", "MyTable", kql_tests.AUTO, kql_tests.BOTH),
+        ("a.kql", "IdentityInfo | take 1", kql_tests.AUTO, kql_tests.DEFENDER),
+        (
+            "a.kql",
+            "SigninLogs | join DeviceTvmSoftwareInventory on X",
+            kql_tests.AUTO,
+            kql_tests.DEFENDER,
+        ),
+        ("a.kql", "MyTable", kql_tests.AUTO, kql_tests.DEFENDER),
         ("defender.kql", "SigninLogs", kql_tests.AUTO, kql_tests.SENTINEL),
         ("a.kql", "SigninLogs", kql_tests.NONE, kql_tests.NONE),
     ],
@@ -102,13 +108,19 @@ def test_a_manifest_s_kql_skills_with_their_targets_and_defaults(tmp_path):
     )
 
 
-def test_tables_are_a_product_s_both_or_none_with_extra_on_top():
+def test_tables_are_a_workspace_s_or_defender_s_or_none_with_extra_on_top():
     extra = {"MyTable": {"A": "string"}}
     assert set(kql_tests.known_tables(kql_tests.NONE, extra)) == {"MyTable"}
-    both = kql_tests.known_tables(kql_tests.BOTH, extra)
-    assert both["IdentityInfo"] == tables.defender_tables()["IdentityInfo"]
-    assert "SigninLogs" in both
-    assert "DeviceInfo" not in kql_tests.known_tables(kql_tests.SENTINEL, {})
+    defender = kql_tests.known_tables(kql_tests.DEFENDER, extra)
+    assert defender["IdentityInfo"] == tables.defender_tables()["IdentityInfo"]
+    assert "Timestamp" in defender["DeviceProcessEvents"]
+    assert "SigninLogs" in defender
+    assert "MyTable" in defender
+    sentinel = kql_tests.known_tables(kql_tests.SENTINEL, {})
+    assert "DeviceTvmSoftwareInventory" not in sentinel
+    # Azure Monitor's reference lists TimeGenerated, and no Timestamp, for the workspace copy.
+    assert "TimeGenerated" in sentinel["DeviceProcessEvents"]
+    assert "Timestamp" not in sentinel["DeviceProcessEvents"]
 
 
 def _loaded(tmp_path, tests=QUERY_TESTS, query=QUERY, **options):
@@ -121,7 +133,7 @@ def _loaded(tmp_path, tests=QUERY_TESTS, query=QUERY, **options):
 
 def test_each_case_runs_the_query_with_its_inputs_filled(tmp_path):
     ((known, (rule,)),) = _loaded(tmp_path)
-    assert set(known) == {"incidents"}
+    assert set(known) == {"incidents"}  # target none: only the tables given
     assert rule.problems == []
     assert [case.query.splitlines()[2] for case in rule.cases] == [
         "| where CreatedTime > ago(24h)"
@@ -173,7 +185,7 @@ def test_a_query_not_rendered_yet_is_a_problem_where_it_is(tmp_path):
 
 def test_two_queries_of_one_name_and_groups_by_tables(tmp_path):
     first = _kql(tmp_path, "a/q.kql", "SigninLogs")
-    second = _kql(tmp_path, "b/q.kql", "DeviceInfo")
+    second = _kql(tmp_path, "b/q.kql", "DeviceTvmSoftwareInventory")
     tests = tmp_path / "tests"
     tests.mkdir()
     groups = kql_tests.load(kql_tests.find([first, second]), tests, {})
