@@ -161,20 +161,31 @@ class ApiClient:
         headers: Mapping[str, str] | None = None,
         json_body: Any = None,
         form: Mapping[str, str] | None = None,
+        content: bytes | None = None,
         allow_empty: bool = False,
         idempotent: bool = True,
     ) -> dict[str, Any]:
         """Send one request and return the JSON object it responds with.
 
+        The body is ``json_body`` as JSON, ``form`` as form fields, or ``content`` as it
+        is (a zip, say), whose ``Content-Type`` the caller gives in ``headers``.
         ``allow_empty`` accepts a success with no body (some actions answer 200 or 204
         with nothing), returning ``{}`` for it. ``idempotent`` is False for a request that
         would do a thing twice if it were sent twice: it is sent again only after a 429
         (or a 401, with a new token), which say it was not taken, and never after a
         timeout, a dropped connection or a 5xx, when it may have been.
         """
+        if sum(body is not None for body in (json_body, form, content)) > 1:
+            raise ValueError("give a request one body: json_body, form or content")
         url = self.url(path, params)
         response = self._send(
-            method, url, headers, json_body=json_body, form=form, idempotent=idempotent
+            method,
+            url,
+            headers,
+            json_body=json_body,
+            form=form,
+            content=content,
+            idempotent=idempotent,
         )
         if allow_empty and not response.content.strip():
             return {}
@@ -275,6 +286,7 @@ class ApiClient:
         *,
         json_body: Any = None,
         form: Mapping[str, str] | None = None,
+        content: bytes | None = None,
         idempotent: bool = True,
     ) -> requests.Response:
         attempt = 0
@@ -292,7 +304,7 @@ class ApiClient:
                     url,
                     headers=request_headers,
                     json=json_body,
-                    data=form,
+                    data=content if content is not None else form,
                     timeout=self._timeout,
                     verify=self._verify_with(),
                     proxies=network.requests_proxies(url, self._network),

@@ -174,6 +174,29 @@ def test_post_sends_json_and_is_retried_like_a_get():
     assert len(sleeps) == 1
 
 
+def test_content_is_sent_as_it_is_with_the_type_the_caller_gives():
+    api, adapter, _ = client(lambda request: (201, {"id": "new"}))
+    zipped = b"PK\x03\x04 not really a zip"
+    sent = api.request(
+        "POST",
+        "/v1.0/appCatalogs/teamsApps",
+        headers={"Content-Type": "application/zip"},
+        content=zipped,
+        idempotent=False,
+    )
+    assert sent == {"id": "new"}
+    request = adapter.requests[0]
+    assert request.body == zipped
+    assert request.headers["Content-Type"] == "application/zip"
+
+
+def test_a_request_with_two_bodies_is_a_callers_mistake():
+    api, adapter, _ = client(lambda request: (200, {}))
+    with pytest.raises(ValueError, match="one body"):
+        api.request("POST", "/x", json_body={"a": 1}, content=b"x")
+    assert adapter.requests == []
+
+
 @pytest.mark.parametrize("status", [408, 500, 502, 503, 504])
 def test_a_request_that_is_not_idempotent_is_not_sent_again_after_an_error(status):
     api, adapter, sleeps = client(lambda request: (status, {}))
