@@ -3,6 +3,51 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo copilot validate`: checks Copilot agents offline. A Microsoft 365 Copilot app
+  package (a folder or a zip) is checked against Microsoft's JSON schemas for the versions it
+  declares (app manifest 1.19 to 1.31, declarative agent 1.6 to 1.9, API plugin 2.1 to 2.4,
+  all shipped in the package) and the rules the schemas leave out: icon sizes, the files it
+  names, versions, the package's layout and size. Skills (`SKILL.md`), Security Copilot
+  manifests (against the rules in Microsoft's manifest reference, which has no published
+  schema) and Security Store packages are checked too, and a folder is searched for all of
+  them. `--store` adds Marketplace policy 1140.9 and the Security Store's review. Each
+  finding is a FAIL, WARN or INFO with its file and JSON path; exits 3 on a FAIL. See
+  docs/copilot.md.
+- `ldo copilot test`: runs the KQL in `.kql` files and Security Copilot KQL skills in the
+  Kusto emulator, in the hunt test format plus two keys: `inputs`, values for the query's
+  `{{Name}}` placeholders (a skill input's `DefaultValue` fills one a case leaves out), and
+  `output`, rows the result must hold, each matched by a result row of its own on the
+  columns it gives, in any order. A query runs on Defender's tables or a Sentinel
+  workspace's, by a skill's `Target`, or for a file by `--target`, its name
+  (`alerts.sentinel.kql`) or the tables it names; `--tables` adds your own.
+- `ldo copilot apps list` and `show`: the organisation's own apps in the Teams app catalog,
+  with each version's state. `ldo copilot apps publish ZIP`: publishes an app package, or
+  with `--update` a new version, or with `--review` submits it for review. It checks the
+  package as `validate` does first, reads the catalog and leaves alone what is there
+  already, and sends nothing without `--write` (a dry run exits 3). Delegated only; see
+  docs/permissions.md for what it needs.
+- Microsoft Sentinel's table schemas beside Defender's: 35 tables as a Log Analytics
+  workspace has them, Defender XDR's Device, Email, Alert and Identity tables among them, as
+  Azure Monitor's reference lists them (read 2026-12-20). `--tables` files may also be
+  written `{"MyTable": [{"name": ..., "type": ...}]}`.
+- JSON Schema checks (`ldo json check --schema`, `ldo yaml check --schema`) now apply
+  `propertyNames` and `dependencies`, and read `\p{L}` and the other Unicode categories in a
+  `pattern`.
+- For the library: `microsoft.copilot` (`validation`, `kql_tests`, `catalog`,
+  `publishing`), `microsoft.detections.expected_rows` and `values`,
+  `detections.tables.sentinel_tables`, `testing.read_tests`, and `ApiClient.request(...,
+  content=bytes)` for a raw request body such as a zip.
+
+### Changed
+
+- `xdr detections test` and `xdr hunts test` work as before; the emulator's result now
+  carries each column's Kusto type, and the value typing they share lives in
+  `microsoft.detections.values`.
+
 ## 0.16.0
 
 ### Added

@@ -37,9 +37,10 @@ In scope:
   that option (and of the default), not a vulnerability.
 - Commands that write (`planner add-news` and `add-rollup`; `xdr incidents assign`,
   `status`, `classify`, `close`, `comment` and `tag`; `jira assign`, `transition`, `label`
-  and `comment`; `pim activate` and `deactivate`): any way for one to change anything
-  without `--write`, or for an incident, Jira or PIM command to change more in one run than
-  `--max-changes` allows.
+  and `comment`; `pim activate` and `deactivate`; `copilot apps publish`): any way for one
+  to change anything without `--write`, or for an incident, Jira, PIM or Copilot command to
+  change more in one run than `--max-changes` allows; and any way for `copilot apps publish`
+  to send a package that `copilot validate` fails.
 - PIM: any way for `pim activate` or `deactivate` to act for anyone but whoever is signed
   in, to send anything but the request that activates or deactivates a role they are
   eligible for, or to send it twice; and any way for any `pim` command to assign a role,

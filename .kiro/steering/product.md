@@ -16,6 +16,8 @@ Everything reads, apart from `ldo az use`, which switches the Azure CLI's accoun
 tasks, `ldo xdr incidents assign`, `status`, `classify`, `close`, `comment` and `tag` with
 `--write`, which change incidents, `ldo jira assign`, `transition`, `label` and `comment`
 with `--write`, which change Jira issues, `ldo pim activate` and `deactivate` with
-`--write`, which activate and deactivate a role of the signed-in user's own, and
-`ldo terraform sort` and `docs`, which change a module's own files (`--check` only reads).
+`--write`, which activate and deactivate a role of the signed-in user's own,
+`ldo copilot apps publish --write`, which publishes an app package to the organisation's
+catalog, and `ldo terraform sort` and `docs`, which change a module's own files (`--check`
+only reads).
 Never add a command that changes a tenant or an instance without being asked.

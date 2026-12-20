@@ -45,6 +45,7 @@ PowerShell module, and importable as a library too.
 | `ldo intune` | managed devices: compliance, last sync, owner | [entra](docs/entra.md) |
 | `ldo xdr` | Defender machines, alerts, vulnerabilities, indicators, Advanced Hunting, a device's timeline, where an address, a hash or a user has been seen, custom detection rules (their export to YAML, checking continuous rules against Defender's limits, and testing them offline in the Kusto emulator), hunting queries kept as files (tested offline the same way), MDE Client Analyzer results | [defender](docs/defender.md) |
 | `ldo xdr incidents` | the Defender XDR queue, Sentinel's included: top, latest, between days, summary; and with `--write`, assign, classify, close, comment on and tag incidents | [defender](docs/defender.md#incidents-sentinels-included) |
+| `ldo copilot` | Copilot agents: check Microsoft 365 Copilot app packages and Security Copilot manifests offline, test their KQL in the Kusto emulator, and list the organisation's app catalog; and with `--write`, publish an app package to it | [copilot](docs/copilot.md) |
 | `ldo graph` | any Graph GET, objects by name, `whoami`, a Graph token, hunting | [graph](docs/graph.md) |
 | `ldo azure` | subscriptions, Resource Graph, role assignments, Defender for Cloud, splitting resource ids into their parts | [azure](docs/azure.md) |
 | `ldo azure policy` | Azure Policy offline: fetch aliases, evaluate a definition against resources (what Azure would deny, audit or change, and why), and test definitions case by case | [azure policy](docs/azure-policy.md) |

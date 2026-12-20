@@ -19,6 +19,7 @@
 | [Devices](devices.md) | `devices check`, `watch`, `show`, `av-signature` |
 | [Entra ID and Intune](entra.md) | `entra ...`, `intune devices`, tokens |
 | [Defender XDR](defender.md) | `xdr ...`: machines, alerts, vulnerabilities, hunting, incidents, analyzer results |
+| [Copilot agents](copilot.md) | `copilot validate`, `test`, `apps list`, `show`, `publish` |
 | [Microsoft Graph](graph.md) | `graph ...` |
 | [Azure, Key Vault and Log Analytics](azure.md) | `azure ...`, `keyvault expiry`, `logs query` |
 | [Azure Policy](azure-policy.md) | `azure policy aliases`, `eval`, `test` |

@@ -153,6 +153,7 @@ CASES = (
     Case(("pim", "eligible")),
     Case(("news", "messages", "--since", "7d", "--limit", "5")),
     Case(("planner", "plans")),
+    Case(("copilot", "apps", "list")),
     Case(("snow", "whoami"), ("snow",)),
     Case(("snow", "instance"), ("snow",)),
     Case(("jira", "whoami"), ("atlassian",)),
