@@ -19,7 +19,7 @@ def test_a_package_that_keeps_the_rules_exits_0(config_file, tmp_path):
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines() == [
         "LEVEL,FILE,PATH,RULE,MESSAGE",
-        f"INFO,{folder}/declarativeAgent.json,$.capabilities,agent-licence,"
+        f"INFO,{folder / 'declarativeAgent.json'},$.capabilities,agent-licence,"
         "a user needs: none (Copilot Chat without a licence)",
     ]
     assert "0 FAIL, 0 WARN, 1 INFO (without the store rules)" in result.stderr
