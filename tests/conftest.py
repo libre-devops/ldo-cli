@@ -2,6 +2,7 @@
 
 import pytest
 
+from libre_devops_helpers.core import brand
 from libre_devops_helpers.core.token_store import FILE_ENV
 
 
@@ -10,6 +11,14 @@ def private_token_cache(tmp_path_factory, monkeypatch):
     """Point the kept sign-in file at a temporary folder, so no test writes to your home."""
     folder = tmp_path_factory.mktemp("token-cache")
     monkeypatch.setenv(FILE_ENV, str(folder / "refresh-tokens.json"))
+
+
+@pytest.fixture(autouse=True)
+def private_config(tmp_path_factory, monkeypatch):
+    """Point the config file at a temporary folder, where there is none, so no test reads
+    the profiles of whoever runs the suite. A test that wants a config file names its own."""
+    folder = tmp_path_factory.mktemp("config")
+    monkeypatch.setenv(brand.CONFIG_ENV, str(folder / "config.toml"))
 
 
 @pytest.fixture(autouse=True)
