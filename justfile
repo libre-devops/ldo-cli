@@ -47,6 +47,11 @@ defender-tables *args:
 sentinel-tables *args:
     uv run --no-sync python scripts/sentinel_tables.py {{ args }}
 
+# Check the Copilot schemas shipped match their index; --read downloads them from Microsoft again
+[group('setup')]
+copilot-schemas *args:
+    uv run --no-sync python scripts/copilot_schemas.py {{ args }}
+
 # Run ldo from the working tree, e.g. just run devices check web01
 [group('run')]
 run *args:
