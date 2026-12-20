@@ -89,6 +89,18 @@ def test_a_query_goes_to_the_query_endpoint_and_its_first_table_is_read():
     assert answered.rows == [[1, "x"], [2, "y"]]
 
 
+def test_each_column_s_kusto_type_is_read_when_every_column_has_one():
+    columns = [
+        {"ColumnName": "a", "DataType": "Int64", "ColumnType": "long"},
+        {"ColumnName": "b", "DataType": "String", "ColumnType": "string"},
+    ]
+    typed_answer = {"Tables": [{"Columns": columns, "Rows": [[1, "x"]]}]}
+    found, _ = emulator(lambda request: (200, typed_answer))
+    assert found.query("T", "db1").types == ["long", "string"]
+    found, _ = emulator(lambda request: result(["a"], [[1]]))
+    assert found.query("T", "db1").types == []
+
+
 def test_an_answer_with_no_tables_is_an_empty_result():
     found, _ = emulator(lambda request: (200, {}))
     answered = found.command(".show version")

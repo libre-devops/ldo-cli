@@ -177,6 +177,14 @@ def run_suite(
     with KustoEmulator.create(engine, session=get_runtime(ctx).session) as emulator:
         emulator.version()
         results = list(testing.run(emulator, suite, known, now=now))
+    show_results(kind, len(suite), results, output)
+
+
+def show_results(
+    kind: testing.Kind, tested: int, results: list[testing.CaseResult], output: Output
+) -> None:
+    """Show how each case of the ``tested`` rules (or hunts, or queries) went, a row each:
+    exits 3 when one failed."""
     render.emit(
         output,
         [kind.noun.upper(), "CASE", "EXPECT", "ROWS", "RESULT", "DETAIL"],
@@ -185,7 +193,7 @@ def run_suite(
     )
     failed = [result for result in results if not result.passed]
     passed = len(results) - len(failed)
-    render.note(f"{len(suite)} {kind.noun}s: {passed} passed, {len(failed)} failed")
+    render.note(f"{tested} {kind.nouns}: {passed} passed, {len(failed)} failed")
     if failed:
         raise typer.Exit(ATTENTION)
 

@@ -25,7 +25,7 @@ import logging
 import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Self
 from urllib.parse import urlsplit
 
@@ -49,10 +49,12 @@ START_HINT = (
 
 @dataclass(frozen=True)
 class Result:
-    """What a query or command answered: its first table's column names and rows."""
+    """What a query or command answered: its first table's column names and rows, and the
+    Kusto type of each column (``long``, ``datetime`` ...) when the engine gives it."""
 
     columns: list[str]
     rows: list[list[Any]]
+    types: list[str] = field(default_factory=list)
 
 
 class KustoEmulator(ServiceClient):
@@ -129,9 +131,8 @@ def _is_loopback(host: str) -> bool:
 
 def _result(body: dict[str, Any]) -> Result:
     first = fields.mapping(fields.items(body.get("Tables"))[0] if body.get("Tables") else None)
-    columns = [
-        fields.text(fields.mapping(column), "ColumnName")
-        for column in fields.items(first.get("Columns"))
-    ]
+    listed = [fields.mapping(column) for column in fields.items(first.get("Columns"))]
+    columns = [fields.text(column, "ColumnName") for column in listed]
+    types = [fields.text(column, "ColumnType") for column in listed]
     rows = [row for row in fields.items(first.get("Rows")) if isinstance(row, list)]
-    return Result(columns, rows)
+    return Result(columns, rows, types if all(types) else [])

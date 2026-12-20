@@ -29,7 +29,7 @@ alert it should not.
 Public API::
 
     from libre_devops_helpers.microsoft.detections import tables, testing
-    from libre_devops_helpers.microsoft.detections.emulator import KustoEmulator
+    from libre_devops_helpers.microsoft.detections.emulator import KustoEmulator, Result
 
     known = tables.defender_tables()
     suite = testing.load(testing.find_rules([Path("rules")]), Path("tests"), known)
@@ -41,22 +41,21 @@ Public API::
 from __future__ import annotations
 
 import json
-import math
-import re
 from collections import Counter
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 from libre_devops_helpers.core import fields, util, yaml_reader
 from libre_devops_helpers.core.errors import ApiError, InputError
 from libre_devops_helpers.core.text_files import read_text
-from libre_devops_helpers.microsoft.detections import exclusions, query_errors
+from libre_devops_helpers.microsoft.detections import exclusions, expected_rows, query_errors
 from libre_devops_helpers.microsoft.detections import tables as schemas
-from libre_devops_helpers.microsoft.detections.emulator import KustoEmulator
+from libre_devops_helpers.microsoft.detections.emulator import KustoEmulator, Result
 from libre_devops_helpers.microsoft.detections.query_errors import QuerySource
+from libre_devops_helpers.microsoft.detections.values import When, typed
 
 ALERT = "alert"
 NO_ALERT = "no_alert"
@@ -65,12 +64,6 @@ NO_ROWS = "no_rows"
 SUFFIXES = (".yaml", ".yml")
 CASE_KEYS = ("name", "description", "expect", "count", "rows")
 HUNT_CASE_KEYS = ("name", "description", "expect", "count", "columns", "rows")
-_GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-_TIMESPAN = re.compile(r"-?(?:\d+\.)?\d{1,2}:\d{2}:\d{2}(?:\.\d{1,7})?")
-_TIME_HINT = (
-    "write now, an offset back from now such as -10m, -2h or -1h30m, or a time with its "
-    "zone such as 2026-12-01T10:00:00Z"
-)
 
 
 @dataclass(frozen=True)
@@ -89,6 +82,13 @@ class Kind:
     named_by: str
     # What a case's count counts.
     counted: str
+    # The noun for more than one, when adding an s will not do.
+    plural: str = ""
+
+    @property
+    def nouns(self) -> str:
+        """The noun for more than one."""
+        return self.plural or f"{self.noun}s"
 
 
 DETECTION = Kind(
@@ -112,28 +112,20 @@ HUNT = Kind(
 
 
 @dataclass(frozen=True)
-class When:
-    """A time a test gives: ``offset`` back from the run's start, or ``fixed``."""
-
-    offset: timedelta | None = None
-    fixed: datetime | None = None
-
-    def at(self, now: datetime) -> str:
-        """This time, in a run that starts at ``now``, as Kusto reads one."""
-        moment = self.fixed if self.fixed is not None else now - (self.offset or timedelta())
-        return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-
-@dataclass(frozen=True)
 class Case:
     """One test of a rule: what it should do, and the rows, by table, it runs on.
-    ``columns`` are those a hunt's result must have."""
+    ``columns`` are those a hunt's result must have, and ``output`` rows the result must
+    hold. ``inputs`` are values for a query's ``{{Name}}`` placeholders, and ``query`` the
+    query with them filled, when the case runs one of its own."""
 
     name: str
     expect: str
     count: int | None
     rows: dict[str, list[dict[str, Any]]]
     columns: tuple[str, ...] = ()
+    inputs: dict[str, str] = field(default_factory=dict)
+    output: tuple[dict[str, Any], ...] = ()
+    query: str = ""
 
 
 @dataclass
@@ -228,9 +220,7 @@ def load(
                 f"{path}: another {kind.noun} file is named {path.stem} too, and {kind.named_by}"
             )
         _read_rule(rule, excluded, today or date.min)
-        _read_tests(rule, tests.get(path.stem, []), tests_folder, known)
-        if cases:
-            rule.cases = [case for case in rule.cases if case.name in cases]
+        read_tests(rule, tests.get(path.stem, []), tests_folder, known, cases=cases)
         suite.append(rule)
     return suite
 
@@ -285,7 +275,25 @@ def _add_columns(value: Any, found: list[str]) -> None:
             _add_columns(item, found)
 
 
-def _read_tests(rule: RuleTests, paths: list[Path], folder: Path, known: schemas.Tables) -> None:
+def read_tests(
+    rule: RuleTests,
+    paths: list[Path],
+    folder: Path,
+    known: schemas.Tables,
+    *,
+    cases: Collection[str] = (),
+) -> None:
+    """Read ``rule``'s tests from ``paths``, the test files under ``folder`` named for it
+    (there should be one), checking their rows against the tables ``known``; with
+    ``cases``, keep only the cases of those names. What is wrong is noted on the rule."""
+    _read_test_file(rule, paths, folder, known)
+    if cases:
+        rule.cases = [case for case in rule.cases if case.name in cases]
+
+
+def _read_test_file(
+    rule: RuleTests, paths: list[Path], folder: Path, known: schemas.Tables
+) -> None:
     if not paths:
         rule.problems.append(
             f"{rule.path}: no tests; write {rule.name}.yaml in {folder} or a folder under it"
@@ -349,9 +357,11 @@ class _TestFile:
         count = self._count(where, raw, expect)
         columns = self._columns([*where, "columns"], raw.get("columns"))
         rows = self._tables([*where, "rows"], raw.get("rows"))
+        inputs = self._inputs([*where, "inputs"], raw.get("inputs"))
+        output = self._output(where, raw.get("output"), expect)
         if len(self.problems) > before:
             return None
-        return Case(str(name), str(expect), count, rows, columns)
+        return Case(str(name), str(expect), count, rows, columns, inputs, output)
 
     def _expect(self, where: list[str | int], raw: dict[str, Any]) -> Any:
         expect = raw.get("expect")
@@ -387,6 +397,38 @@ class _TestFile:
             self._problem(where, "columns is a list of the columns the result must have")
             return ()
         return tuple(listed)
+
+    def _inputs(self, where: list[str | int], raw: Any) -> dict[str, str]:
+        """The values a case gives a query's inputs, each as text: a number or true or
+        false as it is written."""
+        if raw is None:
+            return {}
+        if not isinstance(raw, dict):
+            self._problem(where, "inputs is a map from an input's name to its value")
+            return {}
+        found: dict[str, str] = {}
+        for name, value in raw.items():
+            if isinstance(value, bool):
+                found[str(name)] = "true" if value else "false"
+            elif isinstance(value, str | int | float):
+                found[str(name)] = str(value)
+            else:
+                self._problem([*where, name], f"{name} is a value written as text or a number")
+        return found
+
+    def _output(self, where: list[str | int], raw: Any, expect: Any) -> tuple[dict[str, Any], ...]:
+        """The rows a case says the result must hold, each matched on the columns it gives."""
+        if raw is None:
+            return ()
+        listed = raw if isinstance(raw, list) else []
+        if not listed or not all(isinstance(row, dict) and row for row in listed):
+            self._problem(
+                [*where, "output"], "output is a list of rows, each the columns it must match"
+            )
+            return ()
+        if expect != self.kind.found:
+            self._problem([*where, "output"], f"output goes with expect: {self.kind.found}")
+        return tuple(dict(row) for row in listed)
 
     def _tables(self, where: list[str | int], raw: Any) -> dict[str, list[dict[str, Any]]]:
         if raw is None:
@@ -441,95 +483,6 @@ class _TestFile:
         self.problems.append(f"{self.path}:{line}:{column}: {message}")
 
 
-def typed(kind: str, value: Any) -> Any:
-    """``value`` from a test, as a column of the Kusto type ``kind`` holds it: a ValueError
-    saying how to write it when it does not fit. A time is a ``When``, set when the run
-    starts, and null is null in any column."""
-    if value is None:
-        return None
-    return _TYPED.get(kind, _anything)(value)
-
-
-def _text(value: Any) -> str:
-    if isinstance(value, str):
-        return value
-    if isinstance(value, dict | list):
-        # Defender holds some JSON in a text column (a Device table's AdditionalFields), which
-        # a rule reads with parse_json: the test gives what the column holds.
-        raise ValueError('write the JSON as text, in quotes: \'{"Key": "value"}\'')
-    raise ValueError("put the value in quotes")
-
-
-def _whole(bits: int) -> Callable[[Any], int]:
-    def whole(value: Any) -> int:
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise ValueError(f"{value!r} is not a whole number")
-        if not -(2 ** (bits - 1)) <= value < 2 ** (bits - 1):
-            raise ValueError(f"{value} does not fit in {bits} bits")
-        return value
-
-    return whole
-
-
-def _real(value: Any) -> int | float:
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ValueError(f"{value!r} is not a number")
-    if isinstance(value, float) and not math.isfinite(value):
-        raise ValueError("Kusto takes no infinity or nan from JSON: leave the value out")
-    return value
-
-
-def _boolean(value: Any) -> bool:
-    if not isinstance(value, bool):
-        raise ValueError(f"{value!r} is not true or false")
-    return value
-
-
-def _time(value: Any) -> When:
-    text = value.strip() if isinstance(value, str) else ""
-    if text == "now":
-        return When(offset=timedelta())
-    if text.startswith("-"):
-        try:
-            return When(offset=util.parse_duration(text[1:]))
-        except InputError:
-            raise ValueError(f"{value!r} is not a time: {_TIME_HINT}") from None
-    parsed = util.parse_datetime(text) if re.fullmatch(r"\d{4}-\d{2}-\d{2}T.*", text) else None
-    if parsed is None:
-        raise ValueError(f"{value!r} is not a time: {_TIME_HINT}")
-    return When(fixed=parsed)
-
-
-def _guid(value: Any) -> str:
-    if isinstance(value, str) and _GUID.fullmatch(value):
-        return value
-    raise ValueError(f"{value!r} is not a GUID")
-
-
-def _timespan(value: Any) -> str:
-    if isinstance(value, str) and _TIMESPAN.fullmatch(value):
-        return value
-    raise ValueError(f"{value!r} is not a timespan: write hh:mm:ss or d.hh:mm:ss")
-
-
-def _anything(value: Any) -> Any:
-    return value
-
-
-_TYPED: dict[str, Callable[[Any], Any]] = {
-    "string": _text,
-    "int": _whole(32),
-    "long": _whole(64),
-    "real": _real,
-    "decimal": _real,
-    "bool": _boolean,
-    "datetime": _time,
-    "guid": _guid,
-    "timespan": _timespan,
-    "dynamic": _anything,
-}
-
-
 def run(
     emulator: KustoEmulator, suite: Sequence[RuleTests], known: schemas.Tables, *, now: datetime
 ) -> Iterator[CaseResult]:
@@ -545,7 +498,8 @@ def run(
                 yield CaseResult(rule.name, "", "", None, None, False, problem)
             if not rule.query or not rule.cases:
                 continue
-            refused = _refused(emulator, database, rule, known, loaded)
+            first = rule.cases[0].query or rule.query
+            refused = _refused(emulator, database, rule, first, known, loaded)
             if refused:
                 yield CaseResult(rule.name, "", "", None, None, False, refused)
                 continue
@@ -566,14 +520,15 @@ def _refused(
     emulator: KustoEmulator,
     database: str,
     rule: RuleTests,
+    query: str,
     known: schemas.Tables,
     loaded: set[str],
 ) -> str:
-    """Why the engine will not run a rule's query, tried on empty tables, or nothing. A
-    mistake in the query fails every case alike, so it is said once, where it is in the
-    rule's file, and the cases do not run."""
+    """Why the engine will not run a rule's ``query`` (its first case's, when cases fill
+    inputs), tried on empty tables, or nothing. A mistake in the query fails every case
+    alike, so it is said once, where it is in the rule's file, and the cases do not run."""
     _clear(emulator, database, loaded)
-    error = _failure(emulator, database, rule.query)
+    error = _failure(emulator, database, query)
     if error is None:
         return ""
     if rule.excluded:
@@ -583,7 +538,7 @@ def _refused(
             source = rule.source or QuerySource(rule.path, 1, 1)
             return query_errors.explain_appended(source, rule.excluded, error)
         error = written
-    return _query_failed(rule, error, known)
+    return _query_failed(rule, error, known, query if query != rule.query else "")
 
 
 def _failure(emulator: KustoEmulator, database: str, query: str) -> ApiError | None:
@@ -597,11 +552,12 @@ def _failure(emulator: KustoEmulator, database: str, query: str) -> ApiError | N
     return None
 
 
-def _query_failed(rule: RuleTests, error: ApiError, known: schemas.Tables) -> str:
+def _query_failed(rule: RuleTests, error: ApiError, known: schemas.Tables, filled: str = "") -> str:
     """The engine's reason for refusing a rule's query, placed in the rule's file: by the
-    query as it is written there, which the line its exclusions append comes after."""
+    query as it is written there, which the line its exclusions append comes after, or as
+    a case ``filled`` its inputs."""
     source = rule.source or QuerySource(rule.path, 1, 1)
-    return query_errors.explain(source, rule.written or rule.query, error, known)
+    return query_errors.explain(source, filled or rule.written or rule.query, error, known)
 
 
 def _run_case(
@@ -624,12 +580,14 @@ def _run_case(
             raise
         return failed(f"the rows could not be loaded: {query_errors.reason(exc)}")
     try:
-        result = emulator.query(rule.query, database)
+        result = emulator.query(case.query or rule.query, database)
     except ApiError as exc:
         if exc.status is None:
             raise
-        return failed(_query_failed(rule, exc, known))
-    passed, detail = verdict(case, required, rule.mapped, result.columns, len(result.rows))
+        return failed(_query_failed(rule, exc, known, case.query))
+    passed, detail = verdict(
+        case, required, rule.mapped, result.columns, len(result.rows), result=result, now=now
+    )
     return CaseResult(
         rule.name, case.name, case.expect, case.count, len(result.rows), passed, detail
     )
@@ -664,11 +622,19 @@ def _ingested(row: Mapping[str, Any], now: datetime) -> dict[str, Any]:
 
 
 def verdict(
-    case: Case, required: list[str], mapped: list[str], columns: list[str], rows: int
+    case: Case,
+    required: list[str],
+    mapped: list[str],
+    columns: list[str],
+    rows: int,
+    *,
+    result: Result | None = None,
+    now: datetime | None = None,
 ) -> tuple[bool, str]:
     """Whether a case passed, given the columns and number of rows its query returned, and
     why not. ``required`` are the columns Defender needs; ``mapped`` those the rule maps;
-    and the case's own ``columns`` those a hunt's result must have."""
+    the case's own ``columns`` those a hunt's result must have; and its ``output`` rows
+    the ``result`` must hold, times counted back from ``now``."""
     problems = [
         f"the result has no {column}, which Defender needs to raise the alert"
         for column in required
@@ -684,6 +650,8 @@ def verdict(
         for column in case.columns
         if column not in columns
     ]
+    if case.output and result is not None and rows:
+        problems += expected_rows.problems(case.output, result, now=now or datetime.now(UTC))
     expected = _expected(case, rows)
     if expected:
         problems.insert(0, expected)

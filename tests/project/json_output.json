@@ -295,6 +295,17 @@
       }
     ]
   },
+  "copilot test": [
+    {
+      "case": "string",
+      "count": "null | number",
+      "detail": "null | string",
+      "expect": "string",
+      "passed": "boolean",
+      "query": "string",
+      "rows": "number"
+    }
+  ],
   "copilot validate": [
     {
       "file": "string",

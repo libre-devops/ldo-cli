@@ -208,3 +208,65 @@ def write_hunts(folder: Path, *, hunt: str = HUNT, tests: str = HUNT_TESTS) -> t
         (root / "endpoint").mkdir(parents=True)
         (root / "endpoint" / "rare-parent-of-shell.yaml").write_text(text, encoding="utf-8")
     return hunts, folder / "tests"
+
+
+QUERY = """\
+incidents
+| where Status != "Closed"
+| where CreatedTime > ago({{LookbackHours}}h)
+| summarize Open = count() by Severity
+"""
+
+QUERY_TABLES = {
+    "incidents": [
+        {"name": "IncidentId", "type": "string"},
+        {"name": "Severity", "type": "string"},
+        {"name": "Status", "type": "string"},
+        {"name": "CreatedTime", "type": "datetime"},
+    ]
+}
+
+QUERY_TESTS = """\
+cases:
+  - name: Open incidents by severity
+    inputs: {LookbackHours: 24}
+    expect: rows
+    count: 1
+    columns: [Severity, Open]
+    output:
+      - {Severity: High, Open: 2}
+    rows:
+      incidents:
+        - {IncidentId: "1", Severity: High, Status: New, CreatedTime: -6h}
+        - {IncidentId: "2", Severity: High, Status: Active, CreatedTime: -3h}
+        - {IncidentId: "3", Severity: High, Status: Closed, CreatedTime: -9h}
+  - name: Closed incidents alone make an empty queue
+    inputs: {LookbackHours: 24}
+    expect: no_rows
+    rows:
+      incidents:
+        - {IncidentId: "3", Severity: High, Status: Closed, CreatedTime: -9h}
+"""
+
+
+def open_incidents(query: str, tables: Tables) -> tuple[list[str], list[list[Any]]]:
+    """What the query ``write_queries`` writes returns: open incidents counted by severity
+    (the look-back is not applied)."""
+    counts: dict[str, int] = {}
+    for row in tables.get("incidents", []):
+        if row.get("Status") != "Closed":
+            counts[str(row.get("Severity"))] = counts.get(str(row.get("Severity")), 0) + 1
+    return ["Severity", "Open"], [[severity, count] for severity, count in counts.items()]
+
+
+def write_queries(folder: Path, *, tests: str = QUERY_TESTS) -> dict[str, Path]:
+    """A Copilot agent's query as a .kql file, its tests and its tables under ``folder``:
+    the paths, by ``queries``, ``tests`` and ``tables``."""
+    queries, cases = folder / "queries", folder / "tests"
+    queries.mkdir(parents=True)
+    cases.mkdir(parents=True)
+    (queries / "open-incidents.kql").write_text(QUERY, encoding="utf-8")
+    (cases / "open-incidents.yaml").write_text(tests, encoding="utf-8")
+    tables = folder / "tables.json"
+    tables.write_text(json.dumps(QUERY_TABLES), encoding="utf-8")
+    return {"queries": queries, "tests": cases, "tables": tables}

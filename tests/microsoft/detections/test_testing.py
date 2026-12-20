@@ -2,6 +2,7 @@ import json
 import math
 import os
 import re
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -765,3 +766,114 @@ def test_a_hunt_with_no_query_is_a_problem(tmp_path):
 )
 def test_a_hunts_case_passes_when_it_returns_what_the_case_says(case, columns, rows, detail):
     assert testing.verdict(case, [], [], columns, rows) == (detail == "", detail)
+
+
+# Inputs and output rows: the keys Copilot agents' queries add ---------------------------------
+
+QUERIES = testing.Kind(
+    "query",
+    ROWS,
+    NO_ROWS,
+    (*testing.HUNT_CASE_KEYS, "inputs", "output"),
+    alerts=False,
+    named_by="a query's tests are found by its name",
+    counted="how many rows the query returns",
+    plural="queries",
+)
+
+
+def query_tests(folder: Path, cases: str, *, only=()) -> testing.RuleTests:
+    """A query rule read with the test file holding ``cases``."""
+    tests = folder / "tests"
+    tests.mkdir()
+    (tests / "q.yaml").write_text(cases, encoding="utf-8")
+    rule = testing.RuleTests("q", folder / "q.kql", QUERIES)
+    testing.read_tests(rule, testing.find_tests(tests)["q"], tests, KNOWN, cases=only)
+    return rule
+
+
+def test_a_case_gives_inputs_as_text_and_output_rows(tmp_path):
+    rule = query_tests(
+        tmp_path,
+        "cases:\n"
+        "  - name: a\n"
+        "    inputs: {Hours: 4, Strict: true, Off: false, Name: ana, Ratio: 0.5}\n"
+        "    expect: rows\n"
+        "    output:\n"
+        "      - {DeviceName: web01, Devices: 2}\n"
+        "  - name: b\n"
+        "    expect: no_rows\n",
+        only=["a"],
+    )
+    assert rule.problems == []
+    (case,) = rule.cases
+    assert case.inputs == {
+        "Hours": "4",
+        "Strict": "true",
+        "Off": "false",
+        "Name": "ana",
+        "Ratio": "0.5",
+    }
+    assert case.output == ({"DeviceName": "web01", "Devices": 2},)
+    assert QUERIES.nouns == "queries"
+    assert testing.HUNT.nouns == "hunts"
+
+
+@pytest.mark.parametrize(
+    ("case", "problem"),
+    [
+        (
+            "    inputs: [a]\n    expect: rows\n",
+            "inputs is a map from an input's name to its value",
+        ),
+        ("    inputs: {A: [1]}\n    expect: rows\n", "A is a value written as text or a number"),
+        ("    expect: rows\n    output: {A: 1}\n", "output is a list of rows, each the columns"),
+        ("    expect: rows\n    output: [{}]\n", "output is a list of rows, each the columns"),
+        ("    expect: no_rows\n    output: [{A: 1}]\n", "output goes with expect: rows"),
+    ],
+)
+def test_inputs_and_output_that_cannot_be_used(tmp_path, case, problem):
+    rule = query_tests(tmp_path, f"cases:\n  - name: a\n{case}")
+    assert len(rule.problems) == 1
+    assert problem in rule.problems[0]
+
+
+def test_inputs_are_not_a_hunts_case_key(tmp_path):
+    problems = hunt_problems(
+        tmp_path, HUNT_TESTS.replace("    count: 1\n", "    inputs: {A: 1}\n", 1)
+    )
+    assert any("inputs is not a case's key" in problem for problem in problems)
+
+
+def test_a_case_runs_the_query_it_filled_and_its_output_is_matched(tmp_path):
+    rule = query_tests(
+        tmp_path,
+        "cases:\n"
+        "  - name: matched\n    expect: rows\n    output: [{Devices: 2}]\n"
+        "  - name: missed\n    expect: rows\n    output: [{Devices: 3}]\n",
+    )
+    rule.query = rule.written = "T | where X > {{Hours}}"
+    rule.cases = [replace(case, query="T | where X > 4") for case in rule.cases]
+    seen = []
+
+    def answer(query, tables):
+        seen.append(query)
+        return ["Devices"], [[2]]
+
+    results = ran(FakeKusto(answer), [rule])
+    assert seen == ["T | where X > 4"] * 3
+    assert [(result.case, result.passed) for result in results] == [
+        ("matched", True),
+        ("missed", False),
+    ]
+    assert results[1].detail.startswith("no result row matches output[0] {Devices: 3}")
+
+
+def test_a_filled_query_the_engine_refuses_is_said_as_filled(tmp_path):
+    rule = query_tests(tmp_path, "cases:\n  - name: a\n    expect: rows\n")
+    rule.query = rule.written = "T | take {{Count}}"
+    rule.cases = [replace(rule.cases[0], query="T | take x")]
+    refused = FakeKusto(lambda query, tables: kusto_error("SYN0002", "A recognition error"))
+    (result,) = ran(refused, [rule])
+    assert not result.passed
+    assert "the query failed" in result.detail

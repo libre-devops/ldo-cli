@@ -22,7 +22,7 @@ from fakes import copilot
 from fakes.analyzer import write_windows_zip
 from fakes.everything import CATALOG_APP_ID, CONFIG, Everything, invoke
 from fakes.ids import SUBSCRIPTION
-from fakes.kusto import HUNT_TESTS, RULE, TESTS, write_hunts, write_suite
+from fakes.kusto import HUNT_TESTS, RULE, TESTS, write_hunts, write_queries, write_suite
 from fakes.logicapps import (
     CODE_VIEW,
     CREATED_RESULT,
@@ -84,6 +84,15 @@ COMMANDS: dict[str, list[str]] = {
     "copilot apps list": ["copilot", "apps", "list"],
     "copilot apps publish": ["copilot", "apps", "publish", "{copilot_package}"],
     "copilot apps show": ["copilot", "apps", "show", CATALOG_APP_ID],
+    "copilot test": [
+        "copilot",
+        "test",
+        "{copilot_queries}",
+        "--tests",
+        "{copilot_tests}",
+        "--tables",
+        "{copilot_tables}",
+    ],
     "copilot validate": ["copilot", "validate", "{copilot_broken}", "--store"],
     "confluence pages": ["confluence", "pages", "--space", "OPS"],
     "confluence search": ["confluence", "search", "type = page"],
@@ -339,9 +348,13 @@ def _copilot_packages(folder: Path) -> dict[str, Path]:
     broken = copilot.package_files(
         **{"manifest.json": copilot.manifest("1.18"), "notes.md": "not named"}
     )
+    queries = write_queries(folder / "kql")
     return {
         "copilot_package": copilot.write_zip(folder / "app.zip", copilot.package_files()),
         "copilot_broken": copilot.write_zip(folder / "broken.zip", broken),
+        "copilot_queries": queries["queries"],
+        "copilot_tests": queries["tests"],
+        "copilot_tables": queries["tables"],
     }
 
 
