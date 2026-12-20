@@ -9,6 +9,7 @@ breaking valid ones.
 import copy
 import json
 import random
+from importlib.resources import files
 
 import jsonschema
 import pytest
@@ -282,3 +283,110 @@ def test_a_description_is_one_line_with_no_final_full_stop():
 )
 def test_a_pattern_reads_as_ecma_262_reads_it(pattern, text, matches):
     assert (_messages({"pattern": pattern}, text) == []) is matches
+
+
+@pytest.mark.parametrize(
+    ("pattern", "text", "matches"),
+    [
+        (r"^[\p{L}][\p{L}0-9._]*$", "é1.x", True),
+        (r"^[\p{L}][\p{L}0-9._]*$", "1x", False),
+        (r"^[\p{L}][\p{L}0-9._]*$", "ab-", False),
+        (r"^\p{Lu}+$", "ÉA", True),
+        (r"^\p{Lu}+$", "Éa", False),
+        (r"^\P{L}+$", "12", True),
+        (r"^\P{L}+$", "1a", False),
+    ],
+)
+def test_a_unicode_category_is_the_characters_in_it(pattern, text, matches):
+    assert (_messages({"pattern": pattern}, text) == []) is matches
+
+
+@pytest.mark.parametrize("pattern", [r"[\P{L}]", r"\p{Q}", r"\p{Lq}"])
+def test_a_category_python_cannot_have_is_refused_as_a_pattern(pattern):
+    with pytest.raises(InputError, match="pattern"):
+        _schema({"pattern": pattern})
+
+
+# propertyNames and dependencies ------------------------------------------------------------
+
+NAMED = {
+    "type": "object",
+    "properties": {"name": {"type": "string"}, "version": {"const": "v1.9"}},
+    "propertyNames": {"enum": ["name", "version", "$schema"]},
+}
+
+
+def test_property_names_that_list_the_keys_tell_a_misspelt_one():
+    found = _schema(NAMED).check({"name": "x", "versoin": "v1.9"})
+    assert [(problem.rule, problem.message) for problem in found] == [
+        ("schema-unknown-key", "versoin: not a key here: did you mean version?")
+    ]
+    assert _schema(NAMED).check({"name": "x", "version": "v1.9", "$schema": "s"}) == []
+
+
+def test_property_names_through_a_reference_list_the_keys_too():
+    schema = {
+        "definitions": {"keys": {"enum": ["a", "b"]}},
+        "propertyNames": {"$ref": "#/definitions/keys"},
+    }
+    assert [problem.rule for problem in _schema(schema).check({"a": 1, "c": 2})] == [
+        "schema-unknown-key"
+    ]
+
+
+def test_property_names_of_any_other_kind_check_each_name_at_its_key():
+    schema = {"propertyNames": {"pattern": "^[a-z]+$", "maxLength": 3}}
+    found = _schema(schema).check({"ok": 1, "Bad": 2, "long": 3})
+    assert [(problem.path, problem.key) for problem in found] == [
+        (("Bad",), True),
+        (("long",), True),
+    ]
+
+
+def test_a_key_additional_properties_refuses_is_told_once():
+    schema = {
+        "properties": {"a": {}},
+        "additionalProperties": False,
+        "propertyNames": {"enum": ["a"]},
+    }
+    assert len(_schema(schema).check({"b": 1})) == 1
+
+
+@pytest.mark.parametrize(
+    ("value", "messages"),
+    [
+        ({"a": 1, "b": 2}, []),
+        ({"b": 2}, []),
+        ({"a": 1}, ["a: needs b beside it"]),
+        ({"c": "x"}, ["c: should be a number, but is the text x"]),
+        ({"c": 1}, []),
+    ],
+)
+def test_dependencies_are_key_names_or_a_schema(value, messages):
+    schema = {"dependencies": {"a": ["b"], "c": {"properties": {"c": {"type": "number"}}}}}
+    assert _messages(schema, value) == messages
+
+
+@pytest.mark.parametrize("dependencies", [["a"], {"a": ["b", 1]}], ids=["not a map", "not names"])
+def test_dependencies_that_cannot_be_read_are_refused(dependencies):
+    with pytest.raises(InputError, match="dependenc"):
+        _schema({"dependencies": dependencies})
+
+
+def test_broken_declarative_agents_are_valid_or_not_as_jsonschema_says():
+    """Microsoft's declarative agent schema says draft 4 and uses const and propertyNames;
+    read as draft 7, both checkers agree on a broken agent."""
+    folder = files("libre_devops_helpers.microsoft.copilot").joinpath("schemas")
+    schema = json.loads(folder.joinpath("declarative-agent-1.9.json").read_text("utf-8-sig"))
+    valid = {
+        "version": "v1.9",
+        "name": "Hunt author",
+        "description": "Writes hunting queries.",
+        "instructions": "Write KQL for Defender XDR.",
+        "conversation_starters": [{"title": "Start", "text": "Write a hunt"}],
+        "capabilities": [{"name": "WebSearch", "sites": [{"url": "https://learn.microsoft.com"}]}],
+    }
+    jsonschema.validate(valid, schema, cls=jsonschema.Draft7Validator)
+    differ, invalid = _differ(schema, valid, 1500)
+    assert differ == []
+    assert 500 < invalid < 1490

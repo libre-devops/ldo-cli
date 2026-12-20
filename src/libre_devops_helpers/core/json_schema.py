@@ -6,9 +6,10 @@ It checks the keywords of draft 7, and those later drafts share with it: ``type`
 ``additionalProperties``, ``items`` (one schema for every item), ``minItems``,
 ``maxItems``, ``uniqueItems``, ``minLength``, ``maxLength``, ``pattern``, ``minimum``,
 ``maximum``, ``exclusiveMinimum``, ``exclusiveMaximum``, ``multipleOf`` (a whole number),
-``minProperties``, ``maxProperties``, ``allOf``, ``anyOf``, ``oneOf``, ``not``, ``if``,
-``then``, ``else``, ``$ref`` within the schema (``$defs`` or ``definitions``), and
-``deprecated``, a warning. A ``$ref`` sits beside its siblings, as in later drafts.
+``minProperties``, ``maxProperties``, ``propertyNames``, ``dependencies`` (key names or a
+schema), ``allOf``, ``anyOf``, ``oneOf``, ``not``, ``if``, ``then``, ``else``, ``$ref``
+within the schema (``$defs`` or ``definitions``), and ``deprecated``, a warning. A ``$ref``
+sits beside its siblings, as in later drafts.
 
 A schema that uses what it cannot check is refused, naming the keyword and where it is,
 rather than half checked: a ``$ref`` to another file or a URL (nothing is fetched), and
@@ -17,6 +18,10 @@ like. Annotations (``title``, ``description``, ``default``, ``format`` ...) and 
 it does not know are passed over, as the specification says, and so is ``additionalItems``
 beside an ``items`` that is not a list, where it has no effect. A refusal names the place
 in the schema where the keyword is written, even when a ``$ref`` led there.
+
+A schema that says it is draft 4 is read as draft 7 all the same. Microsoft's Copilot
+schemas say draft 4 and use ``const`` and ``propertyNames``, which draft 4 does not have, so
+a draft 4 reader would let a misspelt key through.
 
 A ``pattern`` is a regular expression as JSON Schema writes them, ECMA 262's: ``\\d`` is 0
 to 9 only, and ``$`` is the end of the text.
@@ -44,9 +49,12 @@ The cases it must meet, with LibreDevOpsHelpers' Test-LdoYaml, are
 
 from __future__ import annotations
 
+import functools
 import math
 import re
-from dataclasses import dataclass
+import sys
+import unicodedata
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import unquote
 
@@ -54,13 +62,13 @@ from libre_devops_helpers.core import field_paths, json_text, util, yaml_text
 from libre_devops_helpers.core.errors import InputError
 
 # What each keyword holds, for checking a schema before it is used.
-_SCHEMAS = ("additionalProperties", "items", "not", "if", "then", "else")
+_SCHEMAS = ("additionalProperties", "items", "not", "if", "then", "else", "propertyNames")
 _SCHEMA_MAPS = ("properties", "patternProperties", "$defs", "definitions")
 _SCHEMA_LISTS = ("allOf", "anyOf", "oneOf")
 _COUNTS = ("minItems", "maxItems", "minLength", "maxLength", "minProperties", "maxProperties")
 _LIMITS = ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum")
 _FLAGS = ("uniqueItems", "deprecated")
-_OTHERS = ("$ref", "type", "enum", "const", "required", "pattern", "multipleOf")
+_OTHERS = ("$ref", "type", "enum", "const", "required", "pattern", "multipleOf", "dependencies")
 _CHECKED = frozenset(
     (*_SCHEMAS, *_SCHEMA_MAPS, *_SCHEMA_LISTS, *_COUNTS, *_LIMITS, *_FLAGS, *_OTHERS)
 )
@@ -74,10 +82,8 @@ _REFUSED = frozenset(
         "contains",
         "minContains",
         "maxContains",
-        "propertyNames",
         "dependentRequired",
         "dependentSchemas",
-        "dependencies",
         "$dynamicRef",
         "$dynamicAnchor",
         "$recursiveRef",
@@ -179,6 +185,8 @@ class Schema:
             self._schema_keyword(keyword, value, where)
         elif keyword in _SCHEMA_MAPS:
             self._schema_map(keyword, value, where)
+        elif keyword == "dependencies":
+            self._dependencies(value, where)
         elif keyword in _SCHEMA_LISTS:
             if not isinstance(value, list) or not value:
                 raise self._refuse(f"{keyword} that is not a list of schemas", where)
@@ -246,6 +254,19 @@ class Schema:
                 where,
                 _REFUSED_HINT,
             )
+
+    def _dependencies(self, value: Any, where: str) -> None:
+        """Each key's dependency: the names of the keys it needs, or a schema the map meets
+        when it has the key."""
+        if not isinstance(value, dict):
+            raise self._refuse("dependencies that is not a map", where)
+        for name, needs in value.items():
+            at = f"{where}/{_escaped(name)}"
+            if isinstance(needs, list):
+                if not all(isinstance(item, str) for item in needs):
+                    raise self._refuse("a dependency that is not a list of key names", at)
+            else:
+                self._walk(needs, at)
 
     def _type(self, value: Any, where: str) -> None:
         names = value if isinstance(value, list) else [value]
@@ -398,9 +419,49 @@ class _Checker:
         for name, schema in properties.items():
             if name in value:
                 found += self.problems(schema, value[name], (*path, name))
+        unknown: set[str] = set()
         for key, item in value.items():
-            found += self._other_key(node, key, item, path)
+            others = self._other_key(node, key, item, path)
+            unknown |= {key for problem in others if problem.rule == "schema-unknown-key"}
+            found += others
+        if "propertyNames" in node:
+            for key in value:
+                if key not in unknown:
+                    found += self._key_name(node["propertyNames"], key, path)
+        if "dependencies" in node:
+            found += self._dependencies(node["dependencies"], value, path)
         found += _size(node, len(value), "key", "Properties", path)
+
+    def _key_name(self, schema: Any, key: str, path: _Path) -> list[Problem]:
+        """What a key's name breaks of ``propertyNames``: a key not among those it lists,
+        when it lists them (as Microsoft's schemas do in place of additionalProperties), or
+        else what the name breaks of it, placed at the key."""
+        names = self._fixed(schema)
+        if names is not None:
+            if any(_same(key, name) for name in names):
+                return []
+            listed = [name for name in names if isinstance(name, str)]
+            return [_unknown_key(key, listed, [], path)]
+        return [replace(problem, key=True) for problem in self.problems(schema, key, (*path, key))]
+
+    def _dependencies(
+        self, dependencies: dict[str, Any], value: dict[str, Any], path: _Path
+    ) -> list[Problem]:
+        """What a map breaks of ``dependencies``: for each key it has, the keys that key
+        needs, or the schema the map must then meet."""
+        found: list[Problem] = []
+        for name, needs in dependencies.items():
+            if name not in value:
+                continue
+            if isinstance(needs, list):
+                for other in needs:
+                    if other not in value:
+                        message = f"needs {other} beside it"
+                        at = (*path, name)
+                        found.append(_problem(at, "schema-dependencies", message, key=True))
+            else:
+                found += self.problems(needs, value, path)
+        return found
 
     def _other_key(self, node: dict[str, Any], key: str, item: Any, path: _Path) -> list[Problem]:
         """What a key beyond those ``properties`` names breaks: of ``patternProperties``
@@ -869,14 +930,15 @@ def _needs(forms: list[Any]) -> list[str]:
 
 def _python_pattern(pattern: str) -> str:
     """An ECMA 262 pattern as Python reads it alike: ``$`` the end of the text (Python's
-    also matches before a final line break), and ``(?<name>`` a named group."""
+    also matches before a final line break), ``(?<name>`` a named group, and ``\\p{L}``,
+    a Unicode general category, the characters in it."""
     written: list[str] = []
     at, in_class = 0, False
     while at < len(pattern):
         char = pattern[at]
         if char == "\\" and at + 1 < len(pattern):
-            written.append(pattern[at : at + 2])
-            at += 2
+            escape, at = _escape(pattern, at, in_class=in_class)
+            written.append(escape)
             continue
         if in_class:
             in_class = char != "]"
@@ -891,6 +953,45 @@ def _python_pattern(pattern: str) -> str:
         written.append(char)
         at += 1
     return "".join(written)
+
+
+def _escape(pattern: str, at: int, *, in_class: bool) -> tuple[str, int]:
+    """The escape at ``at`` as Python reads it, and where the pattern goes on: as written,
+    but for ``\\p{X}`` (and ``\\P{X}`` outside a class), which Python's re does not have."""
+    property_escape = _PROPERTY.match(pattern, at)
+    if property_escape is None:
+        return pattern[at : at + 2], at + 2
+    category, negated = property_escape.group("name"), property_escape.group(1) == "P"
+    if negated and in_class:
+        raise re.error("\\P inside a class")
+    ranges = _category_ranges(category)
+    if in_class:
+        return ranges, property_escape.end()
+    return f"[{'^' if negated else ''}{ranges}]", property_escape.end()
+
+
+_PROPERTY = re.compile(r"\\([pP])\{(?P<name>[A-Za-z]{1,2})\}")
+
+
+@functools.cache
+def _category_ranges(category: str) -> str:
+    """The characters of a Unicode general category (``L``, or ``Lu``), as the inside of
+    a class: a raise of re.error for a name that is not one."""
+    if category[0] not in "LMNPSZC":
+        raise re.error(f"no Unicode category {category}")
+    starts: list[tuple[int, int]] = []
+    for point in range(sys.maxunicode + 1):
+        if unicodedata.category(chr(point)).startswith(category):
+            if starts and starts[-1][1] == point - 1:
+                starts[-1] = (starts[-1][0], point)
+            else:
+                starts.append((point, point))
+    if not starts:
+        raise re.error(f"no Unicode category {category}")
+    return "".join(
+        f"\\U{first:08x}" if first == last else f"\\U{first:08x}-\\U{last:08x}"
+        for first, last in starts
+    )
 
 
 def _escaped(name: str) -> str:
