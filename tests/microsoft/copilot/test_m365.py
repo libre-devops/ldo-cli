@@ -306,7 +306,7 @@ def test_the_store_wants_the_agent_s_names_to_match(tmp_path):
         f.message for f in validation.validate([folder], store=True) if f.rule == "store-review"
     ]
     assert found == [
-        "the agent's names differ, and the store wants one (manifest.json name.short: "
+        "the agent's names differ, and the store wants them identical (manifest.json name.short: "
         "'Hunt Author'; declarativeAgent.json name: 'Hunt Author'; plugin.json "
         "name_for_human: 'Hunts')"
     ]

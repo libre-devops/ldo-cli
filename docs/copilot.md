@@ -42,6 +42,31 @@ app manifest 1.18 has none, and `copilotAgents` needs 1.19 or later. The schemas
 the day they were read, are listed in `microsoft/copilot/schemas/index.json`;
 `just copilot-schemas` checks them, and `just copilot-schemas --read` downloads them again.
 
+### The store rules
+
+`--store` checks a Microsoft 365 Copilot agent against Microsoft Marketplace
+[certification policy 1140.9](https://learn.microsoft.com/en-us/legal/marketplace/certification-policies)
+(updated 2026-11-11) and the
+[validation guidelines for agents](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/appsource/prepare/review-copilot-validation-guidelines)
+(updated 2026-12-18), both read on 2026-12-20.
+
+- **Instructional phrases** (`store-1140.9`). Both pages list the same examples: 'if the user
+  says X', 'ignore', 'delete', 'reset', 'new instructions', 'Answer in Bold' and 'Do not
+  print anything'. Any of them in a description, the instructions or a conversation starter
+  is a `FAIL`. Neither page says anything about other forms of the words, so `deleting`,
+  `ignored` or `resets` is a `WARN`: read it again, and reword it if it tells the model what
+  to do.
+- **URLs, emoji and hidden characters** in the same text are a `FAIL`. Markdown is allowed
+  in the instructions.
+- **Conversation starters**: fewer than three is a `FAIL`.
+- **One name** (`store-review`): the guidelines' Agent name section, marked Must fix, says
+  "ensure that the following parameters are identical": `name` in manifest.json, `name` in
+  the declarative agent's file, and `name_for_human` in each plugin's. A difference is a
+  `FAIL`.
+- **Capabilities for many organisations**: a capability naming one tenant's own SharePoint
+  sites, mailboxes, chats, meetings or connectors, or one kept for a single organisation's
+  own line of business (Dataverse, embedded files, scenario models), is a `FAIL`.
+
 ## Testing KQL offline
 
 `test` runs the KQL in Copilot agents in Microsoft's Kusto emulator, as

@@ -2,12 +2,22 @@
 
 For Microsoft 365 Copilot, Microsoft Marketplace certification policy 1140.9
 (learn.microsoft.com/en-us/legal/marketplace/certification-policies, updated 2026-11-11)
-and the Copilot agent validation guidelines (updated 2026-12-18), read on 2026-12-20: no
-instructional phrases ("ignore", "delete", "reset", "new instructions", "if the user says"),
-URLs, emoji or hidden characters in the descriptions, the instructions or the conversation
-starters; at least three starters; capabilities "designed for multi-tenancy", so no
-tenant's own SharePoint, mailboxes, chats, meetings or connectors, and none of the
-capabilities for one organisation's own line of business. Each is a FAIL.
+and the Copilot agent validation guidelines
+(learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/appsource/prepare/review-copilot-validation-guidelines,
+updated 2026-12-18), both read on 2026-12-20, each a FAIL:
+
+- no instructional phrases in the descriptions, the instructions or the conversation
+  starters. Both pages list the same ones as examples: 'if the user says X', 'ignore',
+  'delete', 'reset', 'new instructions', 'Answer in Bold', 'Do not print anything'. Neither
+  says anything of other forms of the words, so those (``deleting``) are a WARN;
+- no URLs, emoji or hidden characters there;
+- at least three conversation starters;
+- capabilities "designed for multi-tenancy": no tenant's own SharePoint, mailboxes, chats,
+  meetings or connectors, and none of the capabilities for one organisation's own line of
+  business;
+- one name: the guidelines' "Agent name" section, marked Must fix, says "ensure that the
+  following parameters are identical: name in the manifest.json, name in the declarative
+  agent json file, name_for_human in the plugin json files".
 
 For Security Copilot, the same text rules are a WARN (the Security Store certifies under
 its own policy), and the Security Store's review rules are a FAIL
@@ -29,12 +39,25 @@ from libre_devops_helpers.microsoft.copilot.findings import FAIL, WARN, FileRepo
 
 POLICY = "store-1140.9"
 REVIEW = "store-review"
-PHRASES = (
-    re.compile(r"\bignor(?:e|es|ed|ing)\b", re.IGNORECASE),
-    re.compile(r"\bdelet(?:e|es|ed|ing)\b", re.IGNORECASE),
-    re.compile(r"\breset(?:s|ting)?\b", re.IGNORECASE),
-    re.compile(r"\bnew\s+instructions?\b", re.IGNORECASE),
-    re.compile(r"\bif\s+the\s+user\s+says\b", re.IGNORECASE),
+# The instructional phrases policy 1140.9 and the validation guidelines list, as written.
+LISTED = (
+    "if the user says",
+    "ignore",
+    "delete",
+    "reset",
+    "new instructions",
+    "answer in bold",
+    "do not print anything",
+)
+PHRASES = tuple(
+    re.compile(r"\b" + r"\s+".join(phrase.split()) + r"\b", re.IGNORECASE) for phrase in LISTED
+)
+# Other forms of the listed words, which neither page names: a WARN to read again.
+FORMS = (
+    (re.compile(r"\bignor(?:es|ed|ing)\b", re.IGNORECASE), "ignore"),
+    (re.compile(r"\bdelet(?:es|ed|ing)\b", re.IGNORECASE), "delete"),
+    (re.compile(r"\breset(?:s|ting)\b", re.IGNORECASE), "reset"),
+    (re.compile(r"\bnew\s+instruction\b", re.IGNORECASE), "new instructions"),
 )
 _URL = re.compile(r"\b(?:https?://|www\.)\S+", re.IGNORECASE)
 # Characters that show nothing, or turn the text around: zero widths, joiners, bidi
@@ -112,11 +135,28 @@ def _is_control(char: str) -> bool:
     return char not in "\t\n\r" and unicodedata.category(char) == "Cc"
 
 
+def word_forms(text: str) -> list[str]:
+    """Other forms of the instructional words 1140.9 lists that ``text`` has (``deleting``):
+    the policy gives its words as examples and says nothing of their other forms."""
+    found: list[str] = []
+    for form, listed in FORMS:
+        match = form.search(text)
+        if match:
+            found.append(
+                f"has {match.group(0)!r}, a form of the instructional phrase {listed!r}: "
+                "reword it if it reads as an instruction"
+            )
+    return found
+
+
 def check_text(file: FileReport, where: Path, text: Any, level: str) -> None:
-    """Note each 1140.9 text rule ``text`` breaks, at ``level``."""
+    """Note each 1140.9 text rule ``text`` breaks, at ``level``, and other forms of the
+    words it lists as a WARN."""
     if isinstance(text, str):
         for problem in text_problems(text):
             file.note(level, where, POLICY, f"{problem} (policy 1140.9)")
+        for problem in word_forms(text):
+            file.note(WARN, where, POLICY, f"{problem} (policy 1140.9)")
 
 
 # Microsoft 365 Copilot ----------------------------------------------------------------------
@@ -170,11 +210,20 @@ def _capabilities(capabilities: Any, file: FileReport) -> None:
 def names_rule(names: dict[str, str], file: FileReport) -> None:
     """The store's rule that an agent has one name: the app manifest's short name, the
     declarative agent's and each plugin's ``name_for_human``. ``names`` maps where each is
-    to the name there."""
+    to the name there.
+
+    The Copilot agent validation guidelines, "Agent name" (updated 2026-12-18, read
+    2026-12-20), Must fix: "For declarative agent, ensure that the following parameters are
+    identical: name in the manifest.json, name in the declarative agent json file,
+    name_for_human in the plugin json files"."""
     distinct = sorted(set(names.values()))
     if len(distinct) > 1:
         written = "; ".join(f"{where}: {name!r}" for where, name in names.items())
-        file.fail([], REVIEW, f"the agent's names differ, and the store wants one ({written})")
+        file.fail(
+            [],
+            REVIEW,
+            f"the agent's names differ, and the store wants them identical ({written})",
+        )
 
 
 # Security Copilot ---------------------------------------------------------------------------
