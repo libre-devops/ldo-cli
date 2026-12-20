@@ -1,17 +1,27 @@
-"""Defender XDR's advanced hunting tables: their columns and types, for testing rules offline.
+"""Defender XDR's advanced hunting tables, and Microsoft Sentinel's: their columns and types,
+for testing rules and queries offline.
 
 The package ships the 66 that Microsoft's advanced hunting reference lists
 (``defender-tables.json``), made by scripts/defender_tables.py from the columns and types on
-each table's page (third_party/microsoft-learn). A repository can add tables of its own, or
-replace one, with a file of the same shape::
+each table's page (third_party/microsoft-learn), and Sentinel's own tables with the Entra ID,
+Microsoft 365 and Azure logs it reads most, as a Log Analytics workspace has them
+(``sentinel-tables.json``, made by scripts/sentinel_tables.py from Microsoft's Azure Monitor
+Logs reference). The two are apart, since a table both have (IdentityInfo) has other columns
+in each. A repository can add tables of its own, or replace one, with a file of the same
+shape::
 
     {"tables": {"MyTable": {"Timestamp": "datetime", "ReportId": "long", "Detail": "string"}}}
+
+or with each table a list of its columns::
+
+    {"MyTable": [{"name": "Timestamp", "type": "datetime"}, {"name": "Detail", "type": "string"}]}
 
 Public API::
 
     from libre_devops_helpers.microsoft.detections import tables
 
     known = tables.defender_tables() | tables.read_tables(Path("tables.json"))
+    sentinel = tables.sentinel_tables()
     tables.referenced(query, known)        # the known tables a query names
     tables.required_columns(query, known)  # the columns Defender needs in its result
 """
@@ -30,6 +40,7 @@ from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.core.text_files import read_text
 
 FILE = "defender-tables.json"
+SENTINEL_FILE = "sentinel-tables.json"
 # The scalar types a Kusto column can have.
 TYPES = frozenset(
     {"bool", "datetime", "decimal", "dynamic", "guid", "int", "long", "real", "string", "timespan"}
@@ -47,15 +58,28 @@ _TOKENS = re.compile(
 Tables = dict[str, dict[str, str]]
 
 
+_WRITTEN = (
+    'write {"tables": {"MyTable": {"Timestamp": "datetime", ...}}}, or '
+    '{"MyTable": [{"name": "Timestamp", "type": "datetime"}, ...]}'
+)
+
+
 @cache
-def _shipped() -> str:
-    return resources.files(__package__).joinpath(FILE).read_text("utf-8")
+def _shipped(name: str) -> str:
+    return resources.files(__package__).joinpath(name).read_text("utf-8")
 
 
 def defender_tables() -> Tables:
     """The Defender XDR tables the package ships: each table's columns, in order, with their
     Kusto types. A new copy each time, so a caller may change it."""
-    return parse_tables(json.loads(_shipped()), FILE)
+    return parse_tables(json.loads(_shipped(FILE)), FILE)
+
+
+def sentinel_tables() -> Tables:
+    """The Microsoft Sentinel tables the package ships, as a Log Analytics workspace has
+    them: each table's columns, in order, with their Kusto types. A new copy each time, so
+    a caller may change it."""
+    return parse_tables(json.loads(_shipped(SENTINEL_FILE)), SENTINEL_FILE)
 
 
 def read_tables(path: Path) -> Tables:
@@ -70,17 +94,49 @@ def read_tables(path: Path) -> Tables:
 
 
 def parse_tables(document: Any, source: str) -> Tables:
-    """``{"tables": {name: {column: type}}}`` checked: names Kusto takes without quoting, and
-    types Kusto has. ``source`` names where it came from, for the errors."""
+    """``{"tables": {name: {column: type}}}``, or ``{name: [{"name": column, "type": type}]}``,
+    checked: names Kusto takes without quoting, and types Kusto has. ``source`` names where
+    it came from, for the errors. In the second shape a key starting with $ (``$schema``,
+    ``$comment``) is a note, not a table."""
+    if isinstance(document, dict) and "tables" not in document:
+        return _listed_tables(document, source)
     tables = document.get("tables") if isinstance(document, dict) else None
     if not isinstance(tables, dict):
-        raise InputError(
-            f"{source} has no tables",
-            hint='write {"tables": {"MyTable": {"Timestamp": "datetime", ...}}}',
-        )
+        raise InputError(f"{source} has no tables", hint=_WRITTEN)
     found: Tables = {}
     for name, columns in tables.items():
         found[_name(name, "table", source)] = _columns(name, columns, source)
+    return found
+
+
+def _listed_tables(document: dict[str, Any], source: str) -> Tables:
+    """Tables written each as a list of its columns, each a name and a type."""
+    found: Tables = {}
+    for name, columns in document.items():
+        if name.startswith("$"):
+            continue
+        if not isinstance(columns, list):
+            raise InputError(f"{source}: table {name} is not a list of columns", hint=_WRITTEN)
+        found[_name(name, "table", source)] = _columns(name, _pairs(name, columns, source), source)
+    if not found:
+        raise InputError(f"{source} has no tables", hint=_WRITTEN)
+    return found
+
+
+def _pairs(table: str, columns: list[Any], source: str) -> dict[str, Any]:
+    """A table's list of columns as a map from each one's name to its type."""
+    found: dict[str, Any] = {}
+    for number, column in enumerate(columns):
+        name = column.get("name") if isinstance(column, dict) else None
+        kind = column.get("type") if isinstance(column, dict) else None
+        if not isinstance(name, str) or not isinstance(kind, str):
+            raise InputError(
+                f"{source}: column {number + 1} of table {table} is not a name and a type",
+                hint='write each column as {"name": "Timestamp", "type": "datetime"}',
+            )
+        if name in found:
+            raise InputError(f"{source}: table {table} lists the column {name} twice")
+        found[name] = kind
     return found
 
 

@@ -39,6 +39,44 @@ def test_each_call_gives_a_copy_of_its_own():
     assert "EmailEvents" in second
 
 
+def test_the_sentinel_tables_are_the_workspaces_and_apart_from_defenders():
+    known = tables.sentinel_tables()
+    for name in (
+        "SecurityIncident",
+        "SecurityAlert",
+        "SigninLogs",
+        "AADNonInteractiveUserSignInLogs",
+        "AADServicePrincipalSignInLogs",
+        "AuditLogs",
+        "IdentityInfo",
+        "SentinelHealth",
+        "Usage",
+        "OfficeActivity",
+        "AzureActivity",
+        "ThreatIntelIndicators",
+        "BehaviorAnalytics",
+        "Watchlist",
+    ):
+        assert known[name]["TimeGenerated"] == "datetime", name
+        assert known[name]["Type"] == "string", name
+    assert known["SecurityIncident"]["IncidentNumber"] == "int"
+    # The reference leaves TenantId off a few pages, and nothing here adds a column by hand.
+    assert "TenantId" in known["SecurityIncident"]
+    assert "TenantId" not in known["SecurityAlert"]
+    # The workspace's own IdentityInfo, not Defender's: the two spell a column differently.
+    assert "AccountUPN" in known["IdentityInfo"]
+    assert "AccountUpn" not in known["IdentityInfo"]
+    assert "AccountUpn" in tables.defender_tables()["IdentityInfo"]
+    every_type = {kind for columns in known.values() for kind in columns.values()}
+    assert every_type <= tables.TYPES
+
+
+def test_each_call_gives_a_sentinel_copy_of_its_own():
+    first = tables.sentinel_tables()
+    first["SecurityIncident"]["Mine"] = "string"
+    assert "Mine" not in tables.sentinel_tables()["SecurityIncident"]
+
+
 def test_tables_of_a_repositorys_own_are_read_from_a_file(tmp_path):
     path = tmp_path / "tables.json"
     path.write_text(
@@ -46,6 +84,72 @@ def test_tables_of_a_repositorys_own_are_read_from_a_file(tmp_path):
         encoding="utf-8",
     )
     assert tables.read_tables(path) == {"MyTable": {"Timestamp": "datetime", "Detail": "string"}}
+
+
+def test_tables_written_as_lists_of_columns_are_read(tmp_path):
+    path = tmp_path / "tables.json"
+    document = {
+        "$comment": "canonical dataset tables",
+        "incidents": [
+            {"name": "IncidentId", "type": "string"},
+            {"name": "CreatedTime", "type": "datetime", "description": "a note is passed over"},
+        ],
+        "Lookup": [{"name": "Value", "type": "string"}],
+    }
+    path.write_text(json.dumps(document), encoding="utf-8")
+    assert tables.read_tables(path) == {
+        "incidents": {"IncidentId": "string", "CreatedTime": "datetime"},
+        "Lookup": {"Value": "string"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("document", "message"),
+    [
+        ({}, "has no tables"),
+        ({"$schema": "x"}, "has no tables"),
+        ({"T": {"a": "string"}}, "table T is not a list of columns"),
+        ({"T": []}, "table T has no columns"),
+        ({"T": ["a"]}, "column 1 of table T is not a name and a type"),
+        ({"T": [{"name": "a"}]}, "column 1 of table T is not a name and a type"),
+        (
+            {"T": [{"name": "a", "type": "string"}, {"name": 2, "type": "string"}]},
+            "column 2 of table T is not a name and a type",
+        ),
+        (
+            {"T": [{"name": "a", "type": "string"}, {"name": "a", "type": "long"}]},
+            "table T lists the column a twice",
+        ),
+        ({"T": [{"name": "a", "type": "varchar"}]}, "T.a has the type 'varchar'"),
+        ({"My Table": [{"name": "a", "type": "string"}]}, "'My Table' is not a table name"),
+        ({"T": [{"name": "1a", "type": "string"}]}, "'1a' is not a column name"),
+    ],
+    ids=[
+        "empty",
+        "notes-only",
+        "map",
+        "no-columns",
+        "text",
+        "no-type",
+        "number-name",
+        "twice",
+        "type",
+        "table-name",
+        "column-name",
+    ],
+)
+def test_a_listed_tables_file_that_cannot_be_used_says_why(document, message):
+    with pytest.raises(InputError) as caught:
+        tables.parse_tables(document, "mine.json")
+    assert message in str(caught.value)
+    assert str(caught.value).startswith("mine.json")
+
+
+def test_a_file_with_no_tables_is_shown_both_shapes():
+    with pytest.raises(InputError) as caught:
+        tables.parse_tables([], "mine.json")
+    assert '{"tables": {"MyTable"' in (caught.value.hint or "")
+    assert '{"MyTable": [{"name": "Timestamp"' in (caught.value.hint or "")
 
 
 @pytest.mark.parametrize(

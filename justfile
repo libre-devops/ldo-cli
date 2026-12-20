@@ -41,6 +41,12 @@ wdl *args:
 defender-tables *args:
     uv run --no-sync python scripts/defender_tables.py {{ args }}
 
+# Write Microsoft Sentinel's table schemas from the columns listed in third_party; with --check say
+# whether the ones shipped are current, and with --read take them from Microsoft's reference again
+[group('setup')]
+sentinel-tables *args:
+    uv run --no-sync python scripts/sentinel_tables.py {{ args }}
+
 # Run ldo from the working tree, e.g. just run devices check web01
 [group('run')]
 run *args:

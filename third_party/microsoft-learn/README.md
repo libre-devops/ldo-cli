@@ -37,3 +37,40 @@ changed table with its page there, and add or take out a pair as the pages say.
 The surest check is a tenant. `TABLE | getschema` in advanced hunting gives a table's real
 columns and types: where it disagrees with what is here, the tenant is right, and the pair,
 or the type, wants settling in the script.
+
+# Microsoft Sentinel's tables, as Azure Monitor's reference lists them
+
+`sentinel-tables.json` holds the name and type of every column of the tables a Sentinel
+workspace keeps that Sentinel's analytics and agents read most: its own (SecurityIncident,
+SecurityAlert, SentinelHealth, BehaviorAnalytics, IdentityInfo, ThreatIntelIndicators,
+Watchlist) and the Entra ID, Microsoft 365 and Azure logs (SigninLogs,
+AADNonInteractiveUserSignInLogs, AADServicePrincipalSignInLogs, AuditLogs, OfficeActivity,
+AzureActivity, Usage). 14 tables, each from its page in Microsoft's
+[Azure Monitor Logs reference](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables-index),
+read on 2026-12-20 (the file says when, in `read`, and the day each page was last changed, in
+`updated`). It holds names and types only, none of the pages' own text.
+
+`scripts/sentinel_tables.py` (`just sentinel-tables`) writes it into the package as
+`microsoft/detections/sentinel-tables.json`, and a test checks the file shipped is what the
+script makes of this one. `just sentinel-tables --read` reads the pages again; the tables it
+reads are the script's `TABLES`. Read the difference before committing it.
+
+These are the workspace's tables, kept apart from Defender's: IdentityInfo is in both, with
+other columns (`AccountUPN` here, `AccountUpn` in Defender's). Every page lists the columns a
+workspace adds (`TimeGenerated`, `Type`, `_BilledSize`, `_IsBillable`), but four leave out
+`TenantId` (AuditLogs, SecurityAlert, SigninLogs, Usage) and most leave out `_ResourceId` and
+`_SubscriptionId`. Nothing is added by hand: a query that needs one of those in a test gives
+the table again, with the column, in a tables file of its own.
+
+## Licence
+
+Every page names its source as `github.com/MicrosoftDocs/azure-monitor-docs`, which answered
+404 on 2026-12-20, so its licence could not be read there. Microsoft's public documentation
+repositories, such as [MicrosoftDocs/azure-docs](https://github.com/MicrosoftDocs/azure-docs),
+are CC BY 4.0; Microsoft Learn's own terms are its
+[terms of use](https://learn.microsoft.com/en-us/legal/termsofuse). Only the names and types
+of columns, facts about Microsoft's service, are taken. The MIT-licensed Azure-Sentinel
+repository's KQL validation schemas (`.script/tests/KqlvalidationsTests/CustomTables`) were
+looked at first and hold 6 of the 14 (not SecurityIncident, SecurityAlert, SigninLogs,
+AADNonInteractiveUserSignInLogs, AuditLogs, OfficeActivity, AzureActivity or
+BehaviorAnalytics), so they could not be the source.
