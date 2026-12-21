@@ -9,6 +9,10 @@ failure handler's own expressions get run too. Any action can be mocked, whateve
 type. Loops run one pass at a time, so the variable races a parallel Foreach can have
 are not reproduced (``check`` warns of those).
 
+The actions in a branch not taken (an If's other branch, a Switch's other cases), and
+everything inside a Skipped action, are Skipped too, as Azure's run history shows them,
+so an expression can read them. They are not steps, since they never ran.
+
 A collection Fails when one of its actions Failed or TimedOut and no action ran after
 that failure to handle it; otherwise it Succeeds. The run's status is its top level's,
 or what a Terminate says.
@@ -163,7 +167,33 @@ class _Runner:
                 self._run(name, path, action)
             else:
                 self._record(name, path, action, {"status": "Skipped"})
+                self._skip_inside(action)
         return _outcome(members, self.evaluator.results)
+
+    def _skip_all(self, actions: Any) -> None:
+        """Record each action of a collection that will not run, and everything inside it, as
+        Skipped, with no inputs or outputs.
+
+        Azure's run history shows these actions as Skipped, and an expression can read them,
+        so a failure handler that reads how every step ended does not stop on one. A result
+        an action already has (from an earlier pass of a loop) is kept. They are not added
+        to the steps, as they never ran."""
+        for name, action in fields.mapping(actions).items():
+            if not isinstance(action, Mapping):
+                continue
+            if name not in self.evaluator.results:
+                self.evaluator.results[name] = {"name": name, "status": "Skipped"}
+            self._skip_inside(action)
+
+    def _skip_inside(self, action: Mapping[str, Any]) -> None:
+        """Record everything an action that will not run holds as Skipped: the actions of a
+        Scope, Foreach or Until, both branches of an If, every case and a Switch's default."""
+        self._skip_all(action.get("actions"))
+        self._skip_all(fields.mapping(action.get("else")).get("actions"))
+        self._skip_all(fields.mapping(action.get("default")).get("actions"))
+        for case in fields.mapping(action.get("cases")).values():
+            if isinstance(case, Mapping):
+                self._skip_all(case.get("actions"))
 
     def _ready(self, action: Mapping[str, Any], members: Mapping[str, Any]) -> bool:
         for before, allowed in fields.mapping(action.get("runAfter")).items():
@@ -273,19 +303,31 @@ class _Runner:
     # Containers ---------------------------------------------------------------------
 
     def _if(self, name: str, path: str, action: Mapping[str, Any]) -> Result:
+        then = action.get("actions")
+        otherwise = fields.mapping(action.get("else")).get("actions")
         if self.evaluator.condition(action.get("expression")):
-            branch = action.get("actions")
+            branch, not_taken = then, otherwise
         else:
-            branch = fields.mapping(action.get("else")).get("actions")
+            branch, not_taken = otherwise, then
+        self._skip_all(not_taken)
         return {"status": self.collection(branch, path, name)}
 
     def _switch(self, name: str, path: str, action: Mapping[str, Any]) -> Result:
+        """The first case the expression's value equals runs, else the default; every other
+        case, and the default when a case matched, is Skipped."""
         chosen = self.evaluator.value(action.get("expression"))
-        branch = fields.mapping(action.get("default")).get("actions")
+        default = fields.mapping(action.get("default")).get("actions")
+        branch = default
+        matched = False
         for case in fields.mapping(action.get("cases")).values():
-            if isinstance(case, Mapping) and case.get("case") == chosen:
-                branch = case.get("actions")
-                break
+            if not isinstance(case, Mapping):
+                continue
+            if not matched and case.get("case") == chosen:
+                branch, matched = case.get("actions"), True
+            else:
+                self._skip_all(case.get("actions"))
+        if matched:
+            self._skip_all(default)
         return {"status": self.collection(branch, path, name)}
 
     def _scope(self, name: str, path: str, action: Mapping[str, Any]) -> Result:

@@ -3,6 +3,18 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- `ldo logicapp eval` no longer stops when an expression reads `actions()`, `body()` or
+  `outputs()` of an action in a branch the run did not take. Every action in an If's other
+  branch, in a Switch's cases not chosen (and its default, when a case was), and inside an
+  action that was itself Skipped, is now Skipped, as Azure's run history shows it, so it
+  reads as any Skipped action does: `actions('X')?['status']` is `Skipped`, and `body('X')`
+  stops, since a Skipped action gave no outputs. A failure exit that reads how every step
+  ended can now be run offline.
+
 ## 0.18.0
 
 ### Added

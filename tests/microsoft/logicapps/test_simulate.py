@@ -310,6 +310,158 @@ def test_an_until_that_never_meets_its_condition_stops_at_its_count():
     assert [action for action, _ in steps(run(actions))] == ["Poll/Tick", "Poll/Tick", "Poll"]
 
 
+# Actions that never run ----------------------------------------------------------------
+
+
+def statuses(names: list[str], after: list[str]) -> dict:
+    """A Compose run after each action in ``after``, however it ended, giving how each
+    action in ``names`` ended."""
+    return {
+        "type": "Compose",
+        "inputs": {name: f"@actions('{name}')?['status']" for name in names},
+        "runAfter": {before: ["Succeeded", "Failed", "Skipped", "TimedOut"] for before in after},
+    }
+
+
+def test_the_branch_an_if_does_not_take_is_skipped_and_can_be_read():
+    actions = {
+        "Decide": {
+            "type": "If",
+            "expression": "@equals(triggerBody()?['kind'], 'mde')",
+            "actions": {"Yes": {"type": "Compose", "inputs": 1}},
+            "else": {"actions": {"No": {"type": "Compose", "inputs": 2}}},
+        },
+        "Read": statuses(["Yes", "No"], ["Decide"]),
+        "Whole": {
+            "type": "Compose",
+            "inputs": "@actions('No')",
+            "runAfter": {"Read": ["Succeeded"]},
+        },
+    }
+    result = run(actions, trigger={"kind": "mde"})
+    assert outputs(result, "Read") == {"Yes": "Succeeded", "No": "Skipped"}
+    assert outputs(result, "Whole") == {"name": "No", "status": "Skipped"}
+    assert ("Decide/No", "Skipped") not in steps(result)  # it never ran, so it is no step
+    other = run(actions, trigger={"kind": "x"})
+    assert outputs(other, "Read") == {"Yes": "Skipped", "No": "Succeeded"}
+
+
+def test_the_body_of_an_action_in_a_branch_not_taken_is_refused_as_for_any_skipped_action():
+    actions = {
+        "Decide": {
+            "type": "If",
+            "expression": "@false",
+            "actions": {"Yes": {"type": "Compose", "inputs": 1}},
+        },
+        "Read": {
+            "type": "Compose",
+            "inputs": "@body('Yes')",
+            "runAfter": {"Decide": ["Succeeded"]},
+        },
+    }
+    refused = r"^Read: outputs\('Yes'\) of an action that gave none \(Skipped\)"
+    with pytest.raises(EvaluationError, match=refused):
+        run(actions)
+
+
+def test_the_cases_a_switch_does_not_choose_are_skipped_and_so_is_its_default():
+    actions = {
+        "Route": {
+            "type": "Switch",
+            "expression": "@triggerBody()?['kind']",
+            "cases": {
+                "Mde": {"case": "mde", "actions": {"Mde_case": {"type": "Compose", "inputs": 1}}},
+                "Mdo": {"case": "mdo", "actions": {"Mdo_case": {"type": "Compose", "inputs": 2}}},
+            },
+            "default": {"actions": {"Fallback": {"type": "Compose", "inputs": 3}}},
+        },
+        "Read": statuses(["Mde_case", "Mdo_case", "Fallback"], ["Route"]),
+    }
+    chose = outputs(run(actions, trigger={"kind": "mdo"}), "Read")
+    assert chose == {"Mde_case": "Skipped", "Mdo_case": "Succeeded", "Fallback": "Skipped"}
+    fell_back = outputs(run(actions, trigger={"kind": "x"}), "Read")
+    assert fell_back == {"Mde_case": "Skipped", "Mdo_case": "Skipped", "Fallback": "Succeeded"}
+
+
+def test_everything_inside_an_action_skipped_by_its_run_after_is_skipped():
+    actions = {
+        "Call": {"type": "Http"},
+        "Try": {
+            "type": "Scope",
+            "runAfter": {"Call": ["Failed"]},
+            "actions": {"In_scope": {"type": "Compose", "inputs": 1}},
+        },
+        "Each": {
+            "type": "Foreach",
+            "foreach": "@createArray(1)",
+            "runAfter": {"Call": ["Failed"]},
+            "actions": {"In_loop": {"type": "Compose", "inputs": "@item()"}},
+        },
+        "Read": statuses(["Try", "In_scope", "Each", "In_loop"], ["Try", "Each"]),
+    }
+    result = run(actions, mocks={"Call": [{}]})
+    assert outputs(result, "Read") == {
+        "Try": "Skipped",
+        "In_scope": "Skipped",
+        "Each": "Skipped",
+        "In_loop": "Skipped",
+    }
+
+
+def test_actions_nested_in_a_branch_not_taken_are_skipped_at_every_depth():
+    inner_switch = {
+        "type": "Switch",
+        "expression": "x",
+        "cases": {
+            "One": {"case": "x", "actions": {"Case_action": {"type": "Compose", "inputs": 1}}},
+        },
+        "default": {"actions": {"Default_action": {"type": "Compose", "inputs": 2}}},
+    }
+    inner_if = {
+        "type": "If",
+        "expression": "@true",
+        "actions": {"Then_action": {"type": "Compose", "inputs": 3}},
+        "else": {"actions": {"Else_action": {"type": "Compose", "inputs": 4}}},
+    }
+    loop = {
+        "type": "Until",
+        "expression": "@true",
+        "limit": {"count": 1},
+        "actions": {"Inner_if": inner_if, "Inner_switch": inner_switch},
+    }
+    nested = ["Outer", "Loop", "Inner_if", "Then_action", "Else_action"]
+    nested += ["Inner_switch", "Case_action", "Default_action"]
+    actions = {
+        "Decide": {
+            "type": "If",
+            "expression": "@false",
+            "actions": {"Outer": {"type": "Scope", "actions": {"Loop": loop}}},
+        },
+        "Read": statuses(nested, ["Decide"]),
+    }
+    assert outputs(run(actions), "Read") == dict.fromkeys(nested, "Skipped")
+
+
+def test_skipping_never_replaces_a_result_an_action_already_has():
+    actions = {
+        "Each": {
+            "type": "Foreach",
+            "foreach": "@createArray(true, false)",
+            "actions": {
+                "Decide": {
+                    "type": "If",
+                    "expression": "@item()",
+                    "actions": {"Yes": {"type": "Compose", "inputs": 1}},
+                    "else": {"actions": {"No": {"type": "Compose", "inputs": 2}}},
+                }
+            },
+        },
+        "Read": statuses(["Yes", "No"], ["Each"]),
+    }
+    # The second pass takes the other branch; Yes keeps what it gave in the first.
+    assert outputs(run(actions), "Read") == {"Yes": "Succeeded", "No": "Succeeded"}
+
+
 # Variables ---------------------------------------------------------------------------
 
 
