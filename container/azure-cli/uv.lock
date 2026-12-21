@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "sys_platform == 'darwin'",
@@ -94,7 +94,7 @@ wheels = [
 
 [[package]]
 name = "azure-cli"
-version = "2.94.0"
+version = "2.94.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "antlr4-python3-runtime" },
@@ -206,14 +206,14 @@ dependencies = [
     { name = "websocket-client" },
     { name = "xmltodict" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b6/dd/9a73b4f1c2acf12a1c3e3f0ae8cb74cf8d5d1f07b821d67587f731a43f45/azure_cli-2.94.0.tar.gz", hash = "sha256:25732160c3cadd5f2b667dab7c901c2e574bd9bf84d2fe24a533db5cec79710e", size = 10823853, upload-time = "2026-11-30T23:44:18.681Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dc/79/2e3fe3390898a5864cac3a4f17d20651ab3335c27d63dea3d221be7c56c2/azure_cli-2.94.1.tar.gz", hash = "sha256:5828d863b33a741c7bd1b1d782a59e1846e97f13753b89c9172f5d819f57bc26", size = 10823199, upload-time = "2026-12-08T03:43:40.842Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/e2/515ecdba6c3f6d95599f705b320bc888435a41d328b480194b71377d2c17/azure_cli-2.94.0-py3-none-any.whl", hash = "sha256:658ede471c896eb977dfc70c4269c3e0540abca0fbcab8540a1fb57f6204f774", size = 15240795, upload-time = "2026-11-30T23:44:24.236Z" },
+    { url = "https://files.pythonhosted.org/packages/88/2e/92e37ea1a4bcd78fcb04e7ded773f39027c58e8395350b46051406029f12/azure_cli-2.94.1-py3-none-any.whl", hash = "sha256:51d79175ffeef3dbb4abe4aba16d0cd951dd128a892aa4a2331179119b679b98", size = 15240800, upload-time = "2026-12-08T04:07:17.766Z" },
 ]
 
 [[package]]
 name = "azure-cli-core"
-version = "2.94.0"
+version = "2.94.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "argcomplete" },
@@ -237,9 +237,9 @@ dependencies = [
     { name = "pyopenssl" },
     { name = "requests", extra = ["socks"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b4/75/1925ed50b3bd394ade375c9d210aac4daf2a8d903aca27a1dc8c0919cbf0/azure_cli_core-2.94.0.tar.gz", hash = "sha256:63b9ca67ad34d633faecc888ae2b59386772d8ed42ae30e385248e0dc671158d", size = 250939, upload-time = "2026-11-30T23:44:22.213Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ba/35/2f92c6bcbd9f3b3facddf655a89b5b7ffc6f59d8425fda006c4b60d6c76d/azure_cli_core-2.94.1.tar.gz", hash = "sha256:2d3419d9a75b45e9e3539d2a67d724230c6bc4c811c8dc789749fc253356f83c", size = 251004, upload-time = "2026-12-08T03:43:44.294Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/14/81/dd4b9212ef466ed6c6dbb2db4ab43d7f5847d987cfbafadf03f591226035/azure_cli_core-2.94.0-py3-none-any.whl", hash = "sha256:5c617bc470348070a70e4266aa09977099e4e42d470f70ebbcc3f9eddfdd6e2f", size = 281541, upload-time = "2026-11-30T23:44:27.732Z" },
+    { url = "https://files.pythonhosted.org/packages/06/3f/1f20fcfb5cdf056247e513d675e3b44085f9c8d83ee781e94a3d2bc17cc4/azure_cli_core-2.94.1-py3-none-any.whl", hash = "sha256:c8ac8b157754aa888151d528ab650a667422d9bb3d83e162e603d4db8344ed30", size = 281554, upload-time = "2026-12-08T04:07:20.669Z" },
 ]
 
 [[package]]
@@ -1720,7 +1720,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "azure-cli", specifier = "==2.94.0" }]
+requires-dist = [{ name = "azure-cli", specifier = "==2.94.1" }]
 
 [[package]]
 name = "cryptography"
