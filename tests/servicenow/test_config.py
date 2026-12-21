@@ -73,9 +73,17 @@ def test_an_instance_must_be_an_https_address_without_a_path(value):
     ("profile", "message"),
     [
         ({"auth": "saml"}, "auth must be one of oauth, basic"),
-        ({"sign_in": "magic"}, "sign_in must be one of browser, password"),
+        ({"sign_in": "magic"}, "sign_in must be one of browser, password, sdk"),
         ({"redirect_uri": "http://example.com/cb"}, "redirect_uri must be"),
         ({"auth": "basic", "sign_in": "browser"}, 'apply to auth = "oauth"'),
+        ({"auth": "basic", "public_client": False}, 'apply to auth = "oauth"'),
+        ({"public_client": "yes"}, "public_client must be true or false"),
+        ({"sign_in": "password", "public_client": True}, "needs a client secret"),
+        ({"sign_in": "sdk", "client_id": "abc"}, "so it takes no client_id"),
+        (
+            {"sign_in": "sdk", "redirect_uri": DEFAULT_REDIRECT_URI, "public_client": True},
+            "so it takes no redirect_uri, public_client",
+        ),
         ({"auth": "basic", "token_cache": "file"}, 'token_cache applies to auth = "oauth"'),
         ({"token_cache": "disk"}, "token_cache must be one of"),
         ({"password_env": "not a name"}, "must be an environment variable name"),
@@ -85,6 +93,21 @@ def test_an_instance_must_be_an_https_address_without_a_path(value):
 def test_bad_profiles_are_refused(profile, message):
     with pytest.raises(ConfigError, match=message):
         parse(**profile)
+
+
+def test_the_sdk_sign_in_needs_nothing_but_the_instance():
+    dev = parse(sign_in="sdk").profiles["dev"]
+    assert (dev.auth, dev.sign_in, dev.client_id, dev.public_client) == (
+        "oauth",
+        "sdk",
+        None,
+        False,
+    )
+
+
+def test_a_public_client_is_read():
+    dev = parse(client_id="abc", public_client=True).profiles["dev"]
+    assert (dev.sign_in, dev.public_client) == ("browser", True)
 
 
 def test_an_instance_is_required_and_default_profile_must_exist():

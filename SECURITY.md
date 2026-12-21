@@ -59,8 +59,9 @@ In scope:
 - ServiceNow sign-in (`servicenow/auth.py`): any way for a password, client secret or
   token to be logged, printed without `--raw`, written to the config file, or sent to a
   host other than the profile's instance; for the browser sign-in to accept an address
-  from another sign-in (its `state` and PKCE checks); and for a kept sign-in to be used
-  for another instance, application or profile. The `snow` commands only read, apart from
+  from another sign-in (its `state` and PKCE checks), or the `sdk` sign-in a code from one
+  (its PKCE check); for a public client's or the `sdk` sign-in to send a client secret;
+  and for a kept sign-in to be used for another instance, application or profile. The `snow` commands only read, apart from
   `snow sir raise` with `--write`, which makes one security incident and changes nothing
   else.
 - Signing in again (`cli/runtime.py`, `microsoft/auth/azure_cli.py`): any way for the offer

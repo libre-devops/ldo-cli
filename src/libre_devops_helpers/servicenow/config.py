@@ -3,9 +3,10 @@
 Each profile is one instance and one account on it. Sign-in is OAuth by default, through
 an OAuth application registry entry on the instance: in a browser (single sign-on and
 MFA included, and headless too, by pasting back the address the browser lands on), or
-with a password once. Either way the refresh token is kept, so later commands sign in by
-themselves. ``basic`` (the password with every request) is there for instances that allow
-it.
+with a password once. ``sign_in = "sdk"`` signs in in a browser too, through the
+ServiceNow SDK application that instances come with, so it needs no entry of your own.
+Either way the refresh token is kept, so later commands sign in by themselves. ``basic``
+(the password with every request) is there for instances that allow it.
 
 Passwords and client secrets never go in the file. They come from environment variables
 (``SNOW_INSTANCE_PASSWORD`` and ``SNOW_CLIENT_SECRET`` unless a profile names others), or
@@ -46,12 +47,18 @@ PLACEHOLDER_HOST = "dev00000.service-now.com"
 # Where the browser is sent after an OAuth sign-in: set it as the application registry
 # entry's Redirect URL. Nothing needs to listen there; you paste the address back.
 DEFAULT_REDIRECT_URI = "http://localhost:8765/callback"
+# The ServiceNow SDK application, which instances come with for the platform's own
+# developer tools: a public client (no secret), whose redirect is a page on the instance
+# that shows the code to paste back. Reading that page needs the sdk_support_admin role.
+SDK_CLIENT_ID = "543e5655f77746a28228c6009a599dfb"
+SDK_REDIRECT_URI = "/sdk-oauth.do"
+SDK_ROLE = "sdk_support_admin"
 
 # oauth: a token and a kept refresh token, through an OAuth application registry entry.
 # basic: the username and password with every request.
 AUTH_METHODS = ("oauth", "basic")
 # How an oauth profile signs in when it has no kept refresh token.
-SIGN_INS = ("browser", "password")
+SIGN_INS = ("browser", "password", "sdk")
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _INSTANCE_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 _SECTION_KEYS = frozenset({"default_profile", "profiles"})
@@ -67,8 +74,11 @@ _PROFILE_KEYS = frozenset(
         "token_cache",
         "password_env",
         "client_secret_env",
+        "public_client",
     }
 )
+# What sign_in = "sdk" settles itself, so a profile may not set them too.
+_SDK_SETS = ("client_id", "redirect_uri", "client_secret_env", "public_client")
 
 CONFIG_TEMPLATE = f"""\
 # ServiceNow instances. Each profile is an instance and the account you sign in with.
@@ -86,7 +96,11 @@ instance = "https://{PLACEHOLDER_HOST}"
 client_id = "<client id>"
 # sign_in = "browser"   the default: a link to open in any browser, where you sign in as
 #                       usual (single sign-on and MFA too); paste back where it lands
+# sign_in = "sdk"       the same, but through the ServiceNow SDK application the
+#                       instance comes with, not an entry of your own (no client_id):
+#                       paste back the code the page shows. Needs the {SDK_ROLE} role
 # sign_in = "password"  the username and password, once (from {PASSWORD_ENV}, or asked)
+# public_client = true  the entry is a public client: no secret, PKCE alone
 # username = "admin"    needed for sign_in = "password" and auth = "basic"
 # redirect_uri = "{DEFAULT_REDIRECT_URI}"   must match the entry's Redirect URL
 # token_cache = "file"  where the refresh token is kept: file (the default), keychain
@@ -112,6 +126,7 @@ class Profile:
     token_cache: str = DEFAULT_TOKEN_CACHE
     password_env: str = PASSWORD_ENV
     client_secret_env: str = CLIENT_SECRET_ENV
+    public_client: bool = False  # the entry has no secret; implied by sign_in = "sdk"
     description: str = ""
 
     @property
@@ -226,8 +241,12 @@ def _parse_profile(name: str, value: object, path: str) -> Profile:
     redirect = text(data, "redirect_uri", where)
     if redirect is not None and not _redirect_ok(redirect):
         raise ConfigError(f"{where}: redirect_uri must be http://localhost... or an https:// URL")
-    if auth == "basic" and (sign_in or redirect):
-        raise ConfigError(f'{where}: sign_in and redirect_uri apply to auth = "oauth"')
+    public = _flag(data, "public_client", where)
+    if auth == "basic" and (sign_in or redirect or public is not None):
+        raise ConfigError(
+            f'{where}: sign_in, redirect_uri and public_client apply to auth = "oauth"'
+        )
+    _check_sign_in(data, sign_in, public, where)
     token_cache = text(data, "token_cache", where)
     if token_cache is not None and token_cache not in TOKEN_CACHES:
         raise ConfigError(f"{where}: token_cache must be one of {', '.join(TOKEN_CACHES)}")
@@ -247,8 +266,38 @@ def _parse_profile(name: str, value: object, path: str) -> Profile:
         token_cache=token_cache or DEFAULT_TOKEN_CACHE,
         password_env=_env_name(data, "password_env", where) or PASSWORD_ENV,
         client_secret_env=_env_name(data, "client_secret_env", where) or CLIENT_SECRET_ENV,
+        public_client=bool(public),
         description=text(data, "description", where) or "",
     )
+
+
+def _check_sign_in(
+    data: Mapping[str, Any], sign_in: str | None, public: bool | None, where: str
+) -> None:
+    """What each sign_in allows beside it."""
+    if sign_in == "sdk":
+        given = [key for key in _SDK_SETS if key in data]
+        if given:
+            raise ConfigError(
+                f'{where}: sign_in = "sdk" signs in through the instance\'s own ServiceNow SDK '
+                f"application, so it takes no {', '.join(given)}",
+                hint='for an application registry entry of your own, use sign_in = "browser"',
+            )
+    if sign_in == "password" and public:
+        raise ConfigError(
+            f'{where}: sign_in = "password" needs a client secret, which a public client '
+            "does not have",
+            hint='a public client signs in with sign_in = "browser"',
+        )
+
+
+def _flag(data: Mapping[str, Any], key: str, where: str) -> bool | None:
+    value = data.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, bool):
+        raise ConfigError(f"{where}: {key} must be true or false")
+    return value
 
 
 def _redirect_ok(uri: str) -> bool:

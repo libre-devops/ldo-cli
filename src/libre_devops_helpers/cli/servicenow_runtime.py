@@ -204,7 +204,10 @@ class ServiceNowRuntime:
                 f"set {CLIENT_ID_ENV} to the application registry entry's client id "
                 f"(and {CLIENT_SECRET_ENV}, or let sign-in ask for it)"
             )
-        return f'set auth = "oauth" and a client_id on the profile (see {brand.docs("servicenow")})'
+        return (
+            'set auth = "oauth" on the profile, with sign_in = "sdk" or the client_id of an '
+            f"application registry entry (see {brand.docs('servicenow')})"
+        )
 
     @staticmethod
     def _setup_hint() -> str:

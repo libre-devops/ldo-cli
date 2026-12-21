@@ -16,21 +16,55 @@ ldo snow sir raise "Phishing email" -s severity=High    # what it would raise; -
 
 ## Signing in
 
-Sign-in is OAuth, through an application registry entry on the instance. You sign in once and
+Sign-in is OAuth, through an application registry entry on the instance, or with
+`sign_in = "sdk"` through the ServiceNow SDK application the instance comes with. You sign in once and
 the refresh token is kept (as for Microsoft; see [Keeping a sign-in](authentication.md#keeping-a-sign-in)),
 so later commands sign in by themselves until it lapses, 100 days by default.
 
 | `sign_in` | How |
 | --- | --- |
 | `browser` (the default) | `ldo` shows a link. Open it in any browser, sign in as usual (single sign-on and MFA work), then paste back the `http://localhost:8765/callback?code=...` address the browser lands on; the page not loading is expected. Works headless, and where passwords are not allowed on the API. |
+| `sdk` | the same in a browser, through the ServiceNow SDK application, so nobody has to make an entry: sign in, allow the ServiceNow SDK, and paste back the code the page shows (it is asked for hidden). See [Single sign-on with no entry of your own](#single-sign-on-with-no-entry-of-your-own). |
 | `password` | your username and password, once, from `SNOW_INSTANCE_PASSWORD` or asked for. For a developer instance, or an account with a local password. |
 
 The client secret comes from `SNOW_CLIENT_SECRET`, or `sign-in` asks for it (hidden) and keeps
-it with the sign-in. There is no option to pass it on the command line, where it would land in
+it with the sign-in. A public client (`public_client = true`) and `sdk` have none. There is no option to pass it on the command line, where it would land in
 your shell history.
 
 `auth = "basic"` sends the password with every request instead. ServiceNow refuses that for
 interactive accounts unless they hold the `snc_basic_auth_api_access` role, so prefer OAuth.
+
+## Single sign-on with no entry of your own
+
+Where people sign in to ServiceNow through the organisation's single sign-on (Entra ID, Okta),
+an account usually has no ServiceNow password, so `password` and `auth = "basic"` cannot work.
+A browser sign-in can: the instance sends the browser to the organisation's sign-in, MFA and
+all, and once you are in, it gives `ldo` a token of its own. `ldo` never sees your password.
+
+It needs an OAuth application on the instance to give the token to. `sign_in = "sdk"` uses the
+ServiceNow SDK application, which instances come with for the platform's own developer tools,
+so nobody has to make an entry:
+
+```toml
+[servicenow.profiles.work]
+instance = "https://yourcompany.service-now.com"
+sign_in = "sdk"
+```
+
+```bash
+ldo snow sign-in -p work
+```
+
+Open the link, sign in, choose **Allow**, and paste the code the page shows. The code is
+single use, lasts minutes, and is no good without the proof `ldo` kept back (PKCE). The refresh
+token is kept as for any profile, so you do this again only when it lapses.
+
+- The page that shows the code needs the `sdk_support_admin` role. Admins have it; anyone else
+  needs it granted. Without it the page shows an error, not a code.
+- The instance's OAuth records show these sign-ins as the ServiceNow SDK, so tell whoever runs
+  the instance that you use it.
+- An instance can switch the application off. Sign-in then fails with `invalid_client`, and an
+  entry of your own (below) is the way.
 
 ## Configuration
 
@@ -71,7 +105,8 @@ An admin on the instance makes it once, and everyone signs in through it:
    `redirect_uri`).
 4. **Refresh Token Lifespan**: how long a sign-in lasts; the default 100 days is fine.
    Leave **Access Token Lifespan** at its default.
-5. **Active** ticked, **Public Client** unticked.
+5. **Active** ticked. Tick **Public Client** to have no secret at all, and set
+   `public_client = true` on the profile: the PKCE proof then stands in for the secret.
 
 A token can do what your account can, no more.
 

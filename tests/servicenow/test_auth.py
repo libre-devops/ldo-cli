@@ -9,6 +9,7 @@ from fakes.servicenow import (
     CLIENT_SECRET,
     INSTANCE,
     PASSWORD,
+    PUBLIC_CLIENT_ID,
     REDIRECT,
     USERNAME,
     FakeInstance,
@@ -21,7 +22,12 @@ from libre_devops_helpers.servicenow.auth import (
     OAuthCredential,
     credential_for,
 )
-from libre_devops_helpers.servicenow.config import Profile
+from libre_devops_helpers.servicenow.config import (
+    SDK_CLIENT_ID,
+    SDK_REDIRECT_URI,
+    SDK_ROLE,
+    Profile,
+)
 
 KEY = "servicenow|dev12345.service-now.com|client|dev"
 
@@ -219,12 +225,14 @@ def test_the_factory_reads_secrets_from_the_environment(tmp_path):
         ({"auth": "basic"}, {"SNOW_INSTANCE_PASSWORD": "x"}, "has no username"),
         ({"auth": "basic", "username": "ana"}, {}, "needs a password"),
         ({}, {}, "has no OAuth client id"),
+        ({"sign_in": "browser"}, {}, 'Or sign_in = "sdk"'),
         ({"client_id": "c", "sign_in": "password"}, {}, "has no username"),
     ],
 )
 def test_the_factory_says_what_is_missing(overrides, environ, message):
-    with pytest.raises(AuthError, match=message):
+    with pytest.raises(AuthError) as caught:
         credential_for(profile(**overrides), environ=environ, store=MemoryStore())
+    assert message in f"{caught.value} {caught.value.hint}"
 
 
 class BrokenStore:
@@ -279,3 +287,155 @@ def test_the_credential_needs_a_client_id_and_a_username_for_the_password_grant(
         OAuthCredential(
             OAuthApp(INSTANCE, CLIENT_ID, CLIENT_SECRET, REDIRECT), key=KEY, sign_in="password"
         )
+
+
+# Signing in through the ServiceNow SDK's application, and public clients --------------
+
+
+def link_in(notices: list[str]) -> str:
+    return re.search(r"https://\S+/oauth_auth\.do\?\S+", notices[-1]).group(0)
+
+
+def signing_in(instance, overrides, answer, environ=None, store=None):
+    """A credential for ``profile(**overrides)``, whose person answers with ``answer``."""
+    session, adapter = fake_session(instance)
+    notices: list[str] = []
+    asked: list[tuple[str, bool]] = []
+
+    def ask(question, secret):
+        asked.append((question, secret))
+        return answer(link_in(notices))
+
+    credential = credential_for(
+        profile(**overrides),
+        environ=environ or {},
+        store=store or MemoryStore(),
+        ask=ask,
+        session=session,
+        notify=notices.append,
+        has_browser=lambda: False,
+    )
+    return credential, adapter, notices, asked
+
+
+def test_the_sdk_sign_in_uses_the_instances_own_application_and_the_shown_code():
+    instance = FakeInstance()
+    store = MemoryStore()
+    # A client id and secret in the environment are for another profile: never sent.
+    environ = {"SNOW_CLIENT_ID": "stale", "SNOW_CLIENT_SECRET": "stale"}
+    credential, adapter, notices, asked = signing_in(
+        instance, {"sign_in": "sdk"}, instance.shown_code, environ, store
+    )
+    assert credential.get_token().token in instance.access
+    link = instance.authorised[-1]
+    assert (link["client_id"], link["redirect_uri"], link["scope"]) == (
+        SDK_CLIENT_ID,
+        SDK_REDIRECT_URI,
+        "",
+    )
+    exchange = form_body(adapter.requests[-1])
+    assert exchange["client_id"] == SDK_CLIENT_ID
+    assert exchange["redirect_uri"] == SDK_REDIRECT_URI
+    assert "client_secret" not in exchange
+    assert asked == [("The code the page shows", True)]
+    assert SDK_ROLE in notices[-1]
+    assert credential.key == f"servicenow|dev12345.service-now.com|{SDK_CLIENT_ID}|dev"
+    assert "client_secret" not in json.loads(store.load(credential.key))
+    # The kept sign-in refreshes without a secret, and without asking.
+    again, adapter, _, asked = signing_in(
+        instance, {"sign_in": "sdk"}, instance.shown_code, None, store
+    )
+    assert again.get_token().token in instance.access
+    assert instance.grants[-1] == "refresh_token"
+    assert "client_secret" not in form_body(adapter.requests[-1])
+    assert asked == []
+
+
+def test_the_sdk_sign_in_also_takes_the_pages_whole_address():
+    instance = FakeInstance()
+    credential, *_ = signing_in(instance, {"sign_in": "sdk"}, instance.approve)
+    assert credential.get_token().token in instance.access
+
+
+@pytest.mark.parametrize(
+    ("answer", "message"),
+    [
+        (lambda link: "not a code at all", "not the code from the sign-in page"),
+        (lambda link: f"{SDK_REDIRECT_URI}?code=abcdefgh&state=forged", "state does not match"),
+        (lambda link: f"{SDK_REDIRECT_URI}?error=access_denied", "sign-in failed: access_denied"),
+        (lambda link: "abcdefgh1234", "invalid_grant"),
+    ],
+    ids=["garbage", "forged", "refused", "unknown-code"],
+)
+def test_a_bad_paste_into_the_sdk_sign_in_fails(answer, message):
+    credential, *_ = signing_in(FakeInstance(), {"sign_in": "sdk"}, answer)
+    with pytest.raises(AuthError, match=message):
+        credential.get_token()
+
+
+def test_a_bad_paste_says_which_role_the_page_needs():
+    credential, *_ = signing_in(FakeInstance(), {"sign_in": "sdk"}, lambda link: "no code")
+    with pytest.raises(AuthError) as caught:
+        credential.get_token()
+    assert SDK_ROLE in (caught.value.hint or "")
+
+
+def test_an_instance_without_the_sdk_application_is_explained():
+    instance = FakeInstance()
+    instance.sdk_active = False
+    credential, *_ = signing_in(instance, {"sign_in": "sdk"}, instance.shown_code)
+    with pytest.raises(AuthError) as caught:
+        credential.get_token()
+    assert "no active ServiceNow SDK application" in (caught.value.hint or "")
+
+
+def test_a_public_client_signs_in_without_a_secret():
+    instance = FakeInstance()
+    store = MemoryStore()
+    overrides = {"client_id": PUBLIC_CLIENT_ID, "public_client": True}
+    environ = {"SNOW_CLIENT_SECRET": "for-another-profile"}
+    credential, adapter, _, asked = signing_in(
+        instance, overrides, instance.approve, environ, store
+    )
+    assert credential.app.client_secret is None
+    assert credential.get_token().token in instance.access
+    assert "client_secret" not in form_body(adapter.requests[-1])
+    assert asked == [("The address you landed on", False)]
+    assert "client_secret" not in json.loads(store.load(credential.key))
+
+
+def test_a_public_client_the_instance_does_not_know_is_explained():
+    instance = FakeInstance()
+    # CLIENT_ID is a confidential entry, so without its secret the instance refuses it.
+    overrides = {"client_id": CLIENT_ID, "public_client": True}
+    credential, *_ = signing_in(instance, overrides, instance.approve)
+    with pytest.raises(AuthError) as caught:
+        credential.get_token()
+    assert "is a public client" in (caught.value.hint or "")
+
+
+@pytest.mark.parametrize(
+    ("overrides", "answer"),
+    [
+        ({"sign_in": "sdk"}, "shown_code"),
+        ({"client_id": PUBLIC_CLIENT_ID, "public_client": True}, "approve"),
+    ],
+    ids=["sdk", "browser"],
+)
+def test_the_link_opens_in_a_browser_when_there_is_one(overrides, answer):
+    instance = FakeInstance()
+    session, _ = fake_session(instance)
+    opened: list[str] = []
+    credential = credential_for(
+        profile(**overrides),
+        environ={},
+        store=MemoryStore(),
+        ask=lambda question, secret: getattr(instance, answer)(opened[-1]),
+        session=session,
+        notify=lambda message: None,
+        has_browser=lambda: True,
+        open_browser=opened.append,
+    )
+    assert credential.get_token().token in instance.access
+    assert len(opened) == 1
+    assert "/oauth_auth.do?" in opened[0]

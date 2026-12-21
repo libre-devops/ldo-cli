@@ -21,9 +21,14 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   an open one with the same short description, naming it, so a second run raises nothing.
   `snow whoami` now says whether your roles cover reading and raising security incidents.
   See docs/servicenow.md, and docs/servicenow-sir-fields.md for every field and its choices.
+- ServiceNow sign-in with single sign-on and no application registry entry of your own:
+  `sign_in = "sdk"` signs in in a browser through the ServiceNow SDK application the
+  instance comes with, then takes the code its page shows, hidden. It needs the
+  `sdk_support_admin` role. `public_client = true` signs in through an entry of your own
+  that is a public client, with no secret. See docs/servicenow.md.
 - For the library: `servicenow.security_incidents` (`SecurityIncidentClient`, `Field`,
-  `Choice`, `SecurityIncident`, `Asked`, `read`, `carry_out`, `resolve`) and
-  `TableClient.insert`.
+  `Choice`, `SecurityIncident`, `Asked`, `read`, `carry_out`, `resolve`),
+  `TableClient.insert`, and `OAuthApp.sdk` with `OAuthApp(public=..., scope=...)`.
 
 ### Changed
 

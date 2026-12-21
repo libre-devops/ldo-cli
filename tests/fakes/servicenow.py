@@ -2,7 +2,9 @@
 
 It checks sign-ins as the real one does (basic, or a bearer token it issued), answers
 the encoded queries the tool sends, and runs the password, refresh token and
-authorisation code (with PKCE) grants. ``approve`` plays the person in the browser.
+authorisation code (with PKCE) grants, for the entry ``CLIENT_ID`` (with its secret), a
+public client and the ServiceNow SDK's application (neither with one). ``approve`` plays
+the person in the browser.
 """
 
 import base64
@@ -11,6 +13,7 @@ import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fakes.http import form_body, json_body
+from libre_devops_helpers.servicenow.config import SDK_CLIENT_ID
 
 INSTANCE = "https://dev12345.service-now.com"
 USERNAME = "ana"
@@ -18,6 +21,7 @@ PASSWORD = "p4ss-word"
 CLIENT_ID = "0123456789abcdef0123456789abcdef"
 CLIENT_SECRET = "snow-client-secret"
 REDIRECT = "http://localhost:8765/callback"
+PUBLIC_CLIENT_ID = "fedcba9876543210fedcba9876543210"
 USER_ID = "6816f79cc0a8016401c5a33be04be441"
 BUILD_TAG = "glide-yokohama-12-18-2024__patch4-06-25-2025"
 WAR = "glide-zurich-07-01-2025__patch10-05-22-2026_06-12-2026_2311.zip"
@@ -293,7 +297,9 @@ class FakeInstance:
         self.denied: set[str] = set()
         self.access: set[str] = set()
         self.refresh: set[str] = set()
-        self.codes: dict[str, tuple[str, str]] = {}  # code -> (challenge, redirect)
+        self.codes: dict[str, tuple[str, str, str]] = {}  # code -> (challenge, redirect, client)
+        self.sdk_active = True  # the ServiceNow SDK's application, as instances come with
+        self.authorised: list[dict[str, str]] = []  # each sign-in link's parameters
         self.requests: list = []
         self.grants: list[str] = []
         self.inserted: list[dict] = []
@@ -303,17 +309,24 @@ class FakeInstance:
 
     def approve(self, authorize_url: str, *, deny: bool = False) -> str:
         """Sign in at ``authorize_url``; return the address the browser lands on."""
-        query = {key: values[0] for key, values in parse_qs(urlsplit(authorize_url).query).items()}
-        assert urlsplit(authorize_url).path == "/oauth_auth.do"
-        assert query["client_id"] == CLIENT_ID
+        parts = urlsplit(authorize_url)
+        query = {key: values[0] for key, values in parse_qs(parts.query, True).items()}
+        self.authorised.append(query)
+        assert parts.path == "/oauth_auth.do"
+        assert query["client_id"] in {CLIENT_ID, PUBLIC_CLIENT_ID, SDK_CLIENT_ID}
         assert query["code_challenge_method"] == "S256"
         if deny:
             params = {"error": "access_denied", "state": query["state"]}
         else:
             code = secrets.token_urlsafe(12)
-            self.codes[code] = (query["code_challenge"], query["redirect_uri"])
+            self.codes[code] = (query["code_challenge"], query["redirect_uri"], query["client_id"])
             params = {"code": code, "state": query["state"]}
         return f"{query['redirect_uri']}?{urlencode(params)}"
+
+    def shown_code(self, authorize_url: str) -> str:
+        """Sign in through the SDK's application; return the code its page shows."""
+        landed = self.approve(authorize_url)
+        return parse_qs(urlsplit(landed).query)["code"][0]
 
     # Requests ------------------------------------------------------------------------
 
@@ -390,10 +403,18 @@ class FakeInstance:
         self.tables[name].append(record)
         return (201, {"result": record}, {})
 
+    def _client_ok(self, form: dict[str, str]) -> bool:
+        client = form.get("client_id")
+        if client == SDK_CLIENT_ID:
+            return self.sdk_active and "client_secret" not in form
+        if client == PUBLIC_CLIENT_ID:
+            return "client_secret" not in form
+        return client == CLIENT_ID and form.get("client_secret") == CLIENT_SECRET
+
     def _token(self, form: dict[str, str]):
         grant = form.get("grant_type", "")
         self.grants.append(grant)
-        if form.get("client_id") != CLIENT_ID or form.get("client_secret") != CLIENT_SECRET:
+        if not self._client_ok(form):
             return (401, {"error": "invalid_client", "error_description": "invalid_client"})
         if grant == "password":
             if form.get("username") != USERNAME or form.get("password") != PASSWORD:
@@ -402,13 +423,14 @@ class FakeInstance:
             if form.get("refresh_token") not in self.refresh:
                 return (401, {"error": "invalid_grant", "error_description": "invalid_grant"})
         elif grant == "authorization_code":
-            challenge, redirect = self.codes.pop(form.get("code", ""), ("", ""))
+            challenge, redirect, client = self.codes.pop(form.get("code", ""), ("", "", ""))
             verifier = form.get("code_verifier", "")
             digest = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
             if (
                 not challenge
                 or digest.rstrip(b"=").decode() != challenge
                 or form.get("redirect_uri") != redirect
+                or form.get("client_id") != client
             ):
                 return (401, {"error": "invalid_grant", "error_description": "invalid_grant"})
         else:

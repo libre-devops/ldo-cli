@@ -50,8 +50,10 @@ def sign_in(ctx: typer.Context, profile: ProfileOption = None) -> None:
 
     With sign_in = "browser" (the default) you get a link to open in any browser, where
     you sign in as you do to the instance (single sign-on and MFA too); then paste back
-    the address it lands on. With sign_in = "password" you are asked for the password,
-    unless it is in the environment.
+    the address it lands on. sign_in = "sdk" is the same through the ServiceNow SDK
+    application the instance comes with, so it needs no application registry entry of
+    your own: paste back the code its page shows. With sign_in = "password" you are asked for
+    the password, unless it is in the environment.
     """
     runtime = get_runtime(ctx).servicenow
     selected = runtime.profile(profile)

@@ -1,13 +1,17 @@
 """Signing in to a ServiceNow instance as yourself: OAuth with a kept sign-in, or basic.
 
 ``OAuthCredential`` signs in through an OAuth application registry entry on the
-instance (its client id and secret), and keeps the refresh token it gets, so later
-commands sign in by themselves until it expires (100 days by default) or is revoked:
+instance (its client id, and its secret unless it is a public client), and keeps the
+refresh token it gets, so later commands sign in by themselves until it expires (100 days
+by default) or is revoked:
 
 - ``browser``: the authorisation code flow with PKCE. You open a link in any browser and
   sign in as you would to the instance (single sign-on and MFA included), then paste
   back the address the browser lands on. Nothing has to listen there, so this works on
   a headless machine, and at a workplace that will not allow passwords on the API.
+- ``sdk``: the same flow through the ServiceNow SDK application, which instances come
+  with, so nobody has to make an entry. It is a public client, and its redirect is a page
+  on the instance that shows the code, which you paste back.
 - ``password``: the username and password, once, for the tokens.
 
 ``BasicCredential`` sends the username and password with every request. ServiceNow now
@@ -25,6 +29,7 @@ import base64
 import json
 import logging
 import os
+import re
 import threading
 import webbrowser
 from collections.abc import Callable, Mapping
@@ -42,6 +47,9 @@ from libre_devops_helpers.core.http import ApiClient
 from libre_devops_helpers.core.token_store import MemoryStore, TokenStore, open_store
 from libre_devops_helpers.servicenow.config import (
     CLIENT_ID_ENV,
+    SDK_CLIENT_ID,
+    SDK_REDIRECT_URI,
+    SDK_ROLE,
     USERNAME_ENV,
     Profile,
 )
@@ -52,6 +60,8 @@ log = logging.getLogger(__name__)
 # nothing is asked and a missing sign-in is an error saying how to sign in.
 Ask = Callable[[str, bool], str]
 DEFAULT_ACCESS_LIFETIME = 1800.0  # ServiceNow's default: 30 minutes
+# An authorisation code as the SDK's page shows it: to catch a paste of something else.
+_CODE = re.compile(r"[A-Za-z0-9._~+/=-]{8,2048}")
 
 
 class BasicCredential:
@@ -83,6 +93,14 @@ class OAuthApp:
     client_id: str
     client_secret: str | None  # None: from the kept sign-in, or asked for
     redirect_uri: str
+    public: bool = False  # a public client: no secret is asked for or sent, PKCE alone
+    scope: str | None = None  # sent in the sign-in link when set, even when empty
+
+    @classmethod
+    def sdk(cls, instance: str) -> OAuthApp:
+        """The instance's own ServiceNow SDK application, which needs no entry of yours. Its
+        scope is empty, as the SDK's own tools ask for it."""
+        return cls(instance, SDK_CLIENT_ID, None, SDK_REDIRECT_URI, public=True, scope="")
 
 
 class OAuthCredential:
@@ -186,19 +204,15 @@ class OAuthCredential:
             return self._grant(form, kept)
         if self._ask is None:
             raise self._needs_sign_in("signing in needs a browser and someone to paste back")
+        if self.sign_in_method == "sdk":
+            return self._sdk_sign_in(kept, self._ask)
         return self._browser_sign_in(kept, self._ask)
 
     def _browser_sign_in(self, kept: dict[str, str], ask: Ask) -> AccessToken:
         """The authorisation code flow with PKCE: a link to open, and the address it lands
         on pasted back through ``ask``."""
         proof = Pkce.new()
-        params = {
-            "response_type": "code",
-            "client_id": self.app.client_id,
-            "redirect_uri": self.app.redirect_uri,
-            **proof.parameters,
-        }
-        url = f"{self.app.instance}/oauth_auth.do?" + urlencode(params, quote_via=quote)
+        url = self._sign_in_link(proof)
         self._notify(
             "Open this link in a browser and sign in to ServiceNow. You will land on an "
             f"address starting {self.app.redirect_uri} (the page may not load: that is "
@@ -207,18 +221,37 @@ class OAuthCredential:
         if self._has_browser():
             open_quietly(self._open_browser, url)
         pasted = ask("The address you landed on", False).strip()
-        query = {key: values[0] for key, values in parse_qs(urlsplit(pasted).query).items()}
-        if "error" in query:
-            detail = query.get("error_description") or query["error"]
-            raise AuthError(f"ServiceNow sign-in failed: {detail}")
-        if query.get("state") != proof.state:
-            raise AuthError(
-                "that address is not from this sign-in (its state does not match)",
-                hint="paste the whole address the browser landed on, from this sign-in",
-            )
-        code = query.get("code")
-        if not code:
-            raise AuthError("that address carries no authorisation code")
+        return self._redeem(_code_from_address(pasted, proof.state), proof, kept)
+
+    def _sdk_sign_in(self, kept: dict[str, str], ask: Ask) -> AccessToken:
+        """The same flow through the ServiceNow SDK application, whose page on the instance
+        shows the code: pasted back, hidden, through ``ask``."""
+        proof = Pkce.new()
+        url = self._sign_in_link(proof)
+        self._notify(
+            "Open this link in a browser and sign in to ServiceNow (through your "
+            "organisation's single sign-on, if it has one), then allow the ServiceNow SDK. "
+            "The page you land on shows a code: copy it and paste it here. Reading that "
+            f"page needs the {SDK_ROLE} role.\n\n{url}\n"
+        )
+        if self._has_browser():
+            open_quietly(self._open_browser, url)
+        pasted = ask("The code the page shows", True).strip()
+        return self._redeem(_pasted_code(pasted, proof.state), proof, kept)
+
+    def _sign_in_link(self, proof: Pkce) -> str:
+        params = {
+            "response_type": "code",
+            "client_id": self.app.client_id,
+            "redirect_uri": self.app.redirect_uri,
+            **proof.parameters,
+        }
+        if self.app.scope is not None:
+            params["scope"] = self.app.scope
+        return f"{self.app.instance}/oauth_auth.do?" + urlencode(params, quote_via=quote)
+
+    def _redeem(self, code: str, proof: Pkce, kept: dict[str, str]) -> AccessToken:
+        """The authorisation code for tokens, with the verifier only this sign-in has."""
         form = {
             "grant_type": "authorization_code",
             "code": code,
@@ -237,23 +270,23 @@ class OAuthCredential:
     # The token endpoint --------------------------------------------------------------
 
     def _grant(self, form: Mapping[str, str], kept: dict[str, str]) -> AccessToken:
-        secret, typed = self._client_secret(kept)
+        # A public client has no secret: PKCE (and the refresh token) prove the caller.
+        secret, typed = ("", False) if self.app.public else self._client_secret(kept)
+        body = {"client_id": self.app.client_id, **form}
+        if secret:
+            body["client_secret"] = secret
         now = self._clock()
         try:
-            data = self._endpoint.request(
-                "POST",
-                "/oauth_token.do",
-                form={"client_id": self.app.client_id, "client_secret": secret, **form},
-            )
+            data = self._endpoint.request("POST", "/oauth_token.do", form=body)
         except ApiError as exc:
-            raise AuthError(str(exc), hint=_hint(exc)) from None
+            raise AuthError(str(exc), hint=_hint(exc, self.app)) from None
         token = data.get("access_token")
         if not isinstance(token, str) or not token:
             raise AuthError("the ServiceNow token response has no access_token")
         refresh = data.get("refresh_token")
         if isinstance(refresh, str) and refresh:
             record = {"refresh_token": refresh}
-            if typed or ("client_secret" in kept and self.app.client_secret is None):
+            if secret and (typed or ("client_secret" in kept and self.app.client_secret is None)):
                 record["client_secret"] = secret
             self._remember(record)
         lifetime = fields.number(data.get("expires_in")) or DEFAULT_ACCESS_LIFETIME
@@ -341,28 +374,15 @@ def credential_for(
                 hint=f"set {profile.password_env}; the config file never holds passwords",
             )
         return BasicCredential(username, password)
-    client_id = profile.client_id or environ.get(CLIENT_ID_ENV, "").strip()
-    if not client_id:
-        raise AuthError(
-            f"ServiceNow profile {profile.name!r} has no OAuth client id",
-            hint=(
-                f"set client_id on the profile, or {CLIENT_ID_ENV}: the client id of an "
-                "entry in System OAuth > Application Registry"
-            ),
-        )
+    app = _oauth_app(profile, environ)
     if profile.sign_in == "password" and not username:
         raise AuthError(
             f"ServiceNow profile {profile.name!r} signs in with a password but has no username",
             hint=f"set username on the profile, or {USERNAME_ENV}",
         )
     return OAuthCredential(
-        OAuthApp(
-            instance=profile.instance,
-            client_id=client_id,
-            client_secret=environ.get(profile.client_secret_env) or None,
-            redirect_uri=profile.redirect_uri,
-        ),
-        key=f"servicenow|{profile.host}|{client_id}|{profile.name}",
+        app,
+        key=f"servicenow|{profile.host}|{app.client_id}|{profile.name}",
         sign_in=profile.sign_in,
         username=username,
         password=lambda: environ.get(profile.password_env) or None,
@@ -377,8 +397,71 @@ def credential_for(
     )
 
 
-def _hint(exc: ApiError) -> str:
+def _oauth_app(profile: Profile, environ: Mapping[str, str]) -> OAuthApp:
+    """The application ``profile`` signs in through: the SDK's, or an entry of its own."""
+    if profile.sign_in == "sdk":
+        return OAuthApp.sdk(profile.instance)
+    client_id = profile.client_id or environ.get(CLIENT_ID_ENV, "").strip()
+    if not client_id:
+        raise AuthError(
+            f"ServiceNow profile {profile.name!r} has no OAuth client id",
+            hint=(
+                f"set client_id on the profile, or {CLIENT_ID_ENV}: the client id of an "
+                'entry in System OAuth > Application Registry. Or sign_in = "sdk", which '
+                "signs in through the instance's own ServiceNow SDK application instead"
+            ),
+        )
+    secret = None if profile.public_client else environ.get(profile.client_secret_env) or None
+    return OAuthApp(
+        instance=profile.instance,
+        client_id=client_id,
+        client_secret=secret,
+        redirect_uri=profile.redirect_uri,
+        public=profile.public_client,
+    )
+
+
+def _code_from_address(pasted: str, state: str) -> str:
+    """The code in the address a sign-in landed on, once it is shown to be this sign-in's."""
+    query = {key: values[0] for key, values in parse_qs(urlsplit(pasted).query).items()}
+    if "error" in query:
+        detail = query.get("error_description") or query["error"]
+        raise AuthError(f"ServiceNow sign-in failed: {detail}")
+    if query.get("state") != state:
+        raise AuthError(
+            "that address is not from this sign-in (its state does not match)",
+            hint="paste the whole address the browser landed on, from this sign-in",
+        )
+    code = query.get("code")
+    if not code:
+        raise AuthError("that address carries no authorisation code")
+    return code
+
+
+def _pasted_code(pasted: str, state: str) -> str:
+    """The code from the SDK's page: the code itself, or the page's whole address."""
+    if "code=" in pasted or "error=" in pasted:
+        return _code_from_address(pasted, state)
+    if not _CODE.fullmatch(pasted):
+        raise AuthError(
+            "that is not the code from the sign-in page",
+            hint=(
+                "paste only the code the page shows, from this sign-in. If the page shows no "
+                f"code, your account needs the {SDK_ROLE} role on the instance"
+            ),
+        )
+    return pasted
+
+
+def _hint(exc: ApiError, app: OAuthApp) -> str:
     text = str(exc).lower()
+    if "invalid_client" in text and app.client_id == SDK_CLIENT_ID:
+        return (
+            "the instance has no active ServiceNow SDK application (System OAuth > "
+            'Application Registry): sign in through an entry of your own (sign_in = "browser")'
+        )
+    if "invalid_client" in text and app.public:
+        return "check the client id, and that the application registry entry is a public client"
     if "invalid_client" in text:
         return "check the client id and secret against the application registry entry"
     if "invalid_grant" in text or "access_denied" in text:

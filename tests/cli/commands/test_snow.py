@@ -98,6 +98,40 @@ client_id = "{CLIENT_ID}"
     assert later.exit_code == 0, later.output
 
 
+def test_sign_in_through_the_sdk_application_needs_no_client_of_your_own(tmp_path):
+    instance = FakeInstance()
+    store = MemoryStore()
+    path = config(
+        tmp_path,
+        f"""
+[servicenow]
+default_profile = "work"
+
+[servicenow.profiles.work]
+instance = "{INSTANCE}"
+sign_in = "sdk"
+""",
+    )
+    shown: list[str] = []
+    asked: list[tuple[str, bool]] = []
+
+    def paste(question, secret):
+        asked.append((question, secret))
+        url = re.search(r"https://\S+/oauth_auth\.do\?\S+", shown[-1]).group(0)
+        return instance.shown_code(url)
+
+    result = run(
+        ["snow", "sign-in"], instance, config=path, ask=paste, store=store, notify=shown.append
+    )
+    assert result.exit_code == 0, result.output
+    assert "Signed in to dev12345.service-now.com as ana" in result.stderr
+    # Only the code is asked for, hidden: no client secret, no address.
+    assert asked == [("The code the page shows", True)]
+    whoami = run(["snow", "whoami"], instance, config=path, store=store)
+    assert whoami.exit_code == 0, whoami.output
+    assert "oauth (sdk)" in whoami.stdout
+
+
 def test_without_a_kept_sign_in_and_no_terminal_it_says_to_sign_in(tmp_path):
     env = {
         "SNOW_INSTANCE_URL": INSTANCE,
@@ -170,3 +204,18 @@ def test_no_profile_at_all_says_how_to_set_one_up():
 def test_sign_in_on_a_basic_profile_says_how_to_use_oauth():
     result = run(["snow", "sign-in"], FakeInstance(), environ=BASIC)
     assert "SNOW_CLIENT_ID" in (result.exception.hint or "")
+
+
+def test_sign_in_on_a_basic_profile_in_the_file_offers_the_sdk_sign_in(tmp_path):
+    path = config(
+        tmp_path,
+        f"""
+[servicenow.profiles.dev]
+instance = "{INSTANCE}"
+auth = "basic"
+username = "{USERNAME}"
+""",
+    )
+    result = run(["snow", "sign-in", "-p", "dev"], FakeInstance(), config=path, environ=BASIC)
+    assert isinstance(result.exception, ConfigError)
+    assert 'sign_in = "sdk"' in (result.exception.hint or "")
