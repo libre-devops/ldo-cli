@@ -3,6 +3,16 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- The Defender table `DisruptionAndResponseEvents` has the columns Microsoft's reference now
+  lists, read again on 2026-12-22: `DataSource` in place of `DataSources`, and `AlertId`,
+  `ActionReason`, `FailureReason`, `AccountObjectId`, `ApplicationId`, `ApplicationObjectId` and
+  `ServicePrincipalObjectId`. A rule, a hunt or a test that names `DataSources` is refused now, as
+  Defender refuses it. No other table changed.
+
 ## 0.19.0
 
 ### Fixed

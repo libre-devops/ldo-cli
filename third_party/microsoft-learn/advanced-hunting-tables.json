@@ -1,6 +1,6 @@
 {
   "source": "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-schema-tables",
-  "read": "2026-12-14",
+  "read": "2026-12-22",
   "tables": {
     "AADSignInEventsBeta": {
       "page": "advanced-hunting-aadsignineventsbeta-table",
@@ -1366,9 +1366,16 @@
         "PolicyName": "string",
         "PolicyVersion": "string",
         "PolicyHash": "string",
-        "DataSources": "string",
+        "DataSource": "string",
         "IsPolicyOn": "boolean",
-        "ReportType": "string"
+        "ReportType": "string",
+        "AlertId": "string",
+        "ActionReason": "string",
+        "FailureReason": "string",
+        "AccountObjectId": "string",
+        "ApplicationId": "string",
+        "ApplicationObjectId": "string",
+        "ServicePrincipalObjectId": "string"
       }
     },
     "EmailAttachmentInfo": {
