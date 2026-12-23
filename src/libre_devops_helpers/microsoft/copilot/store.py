@@ -241,7 +241,7 @@ def security_copilot_rules(
     for where, kind, skill in skills:
         _skill_rules(file, where, kind, skill)
     inputs = {name for _where, _kind, skill in skills for name in _input_names(skill)}
-    for number, definition in enumerate(_definitions(document)):
+    for number, definition in _maps(document.get("AgentDefinitions")):
         _definition_rules(file, ["AgentDefinitions", number], definition, inputs)
 
 
@@ -250,7 +250,7 @@ def _skill_rules(file: FileReport, where: Path, kind: str, skill: dict[str, Any]
     if isinstance(name, str) and _NUMBERED.fullmatch(name):
         file.fail([*where, "Name"], REVIEW, f"{name!r} is not a descriptive skill name")
     check_text(file, [*where, "Description"], skill.get("Description"), WARN)
-    for number, item in enumerate(_inputs(skill)):
+    for number, item in _maps(skill.get("Inputs")):
         if not _filled(item.get("Description")):
             file.fail([*where, "Inputs", number], REVIEW, "every input needs a Description")
     settings = skill.get("Settings")
@@ -307,20 +307,16 @@ def _prompts(skill: dict[str, Any], where: Path) -> Iterator[tuple[Path, Any]]:
             yield [*where, "SuggestedPrompts", number, "Prompt"], prompt.get("Prompt")
 
 
-def _definitions(document: dict[str, Any]) -> list[dict[str, Any]]:
-    definitions = document.get("AgentDefinitions")
-    if not isinstance(definitions, list):
-        return []
-    return [item for item in definitions if isinstance(item, dict)]
-
-
-def _inputs(skill: dict[str, Any]) -> list[dict[str, Any]]:
-    inputs = skill.get("Inputs")
-    return [item for item in inputs if isinstance(item, dict)] if isinstance(inputs, list) else []
+def _maps(listed: Any) -> Iterator[tuple[int, dict[str, Any]]]:
+    """Each map in a list with its place there, which counts the items that are not maps."""
+    for number, item in enumerate(listed if isinstance(listed, list) else []):
+        if isinstance(item, dict):
+            yield number, item
 
 
 def _input_names(skill: dict[str, Any]) -> list[str]:
-    return [item["Name"] for item in _inputs(skill) if isinstance(item.get("Name"), str)]
+    inputs = _maps(skill.get("Inputs"))
+    return [item["Name"] for _number, item in inputs if isinstance(item.get("Name"), str)]
 
 
 def _filled(value: Any) -> bool:

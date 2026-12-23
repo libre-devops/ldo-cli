@@ -293,7 +293,27 @@ def test_a_zip_holds_what_its_manifests_name_and_no_hidden_files(check, tmp_path
 
 def test_a_manifest_that_cannot_be_read(check):
     assert check(_with(**{"manifest.json": "{"})) == [("FAIL", "parse", "")]
-    assert check(_with(**{"manifest.json": "[]"})) == []
+
+
+@pytest.mark.parametrize("text", ["[]", "null", '"text"'])
+def test_json_that_is_not_an_object_fails(check, text):
+    assert check(_with(**{"manifest.json": text})) == [("FAIL", "parse", "")]
+    assert ("FAIL", "parse", "") in check(_with(**{"declarativeAgent.json": text}))
+    files = _agent(actions=[{"id": "hunts", "file": "plugin.json"}])
+    assert ("FAIL", "parse", "") in check({**files, "plugin.json": text})
+
+
+def test_an_address_that_cannot_be_read_is_a_finding(check):
+    sites = [{"url": "https://example.com"}, {"url": "https://[example"}]
+    files = _agent(capabilities=[{"name": "WebSearch", "sites": sites}])
+    assert ("FAIL", "agent-web-search", "$.capabilities[0].sites[1].url") in check(files)
+    files = _agent(actions=[{"id": "hunts", "file": "https://[example"}])
+    assert ("FAIL", "missing-file", "$.actions[0].file") in check(files)
+
+
+def test_a_finding_s_place_counts_every_item(check):
+    files = _agent(capabilities=["text", None, {"name": "EmbeddedKnowledge"}])
+    assert ("WARN", "agent-capability", "$.capabilities[2]") in check(files)
 
 
 def test_the_store_wants_the_agent_s_names_to_match(tmp_path):

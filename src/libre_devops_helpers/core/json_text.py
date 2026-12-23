@@ -223,7 +223,10 @@ class _Reader:
         """Each document in ``text``, with the offsets it starts and ends at."""
         position = _skip_space(text, 0)
         while position < len(text):
-            value, end = self._decoder.raw_decode(text, position)
+            try:
+                value, end = self._decoder.raw_decode(text, position)
+            except RecursionError:
+                raise json.JSONDecodeError("Nested too deep to read", text, position) from None
             yield value, position, end
             position = _skip_space(text, end)
 

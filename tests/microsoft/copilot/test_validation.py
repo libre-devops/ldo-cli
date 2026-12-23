@@ -53,6 +53,7 @@ def test_a_security_store_package_that_keeps_the_rules(tmp_path):
     [
         ({"PackageManifest.yaml": "manifest: [\n"}, [("FAIL", "parse", "")]),
         ({"PackageManifest.yaml": "- a\n"}, [("FAIL", "store-package", "")]),
+        ({"PackageManifest.yaml": "null\n"}, [("FAIL", "store-package", "")]),
         (
             {"PackageManifest.yaml": "manifest: []\nschema:\n  version: '2.0'\n"},
             [

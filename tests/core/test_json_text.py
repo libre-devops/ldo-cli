@@ -57,6 +57,14 @@ def test_strict_reading_says_where_it_broke_and_what_repairing_would_fix(text, m
     assert caught.value.complete == ("1,," not in text)
 
 
+def test_json_nested_too_deep_is_an_error_and_not_a_crash():
+    deep = "[" * 200_000 + "]" * 200_000
+    for repair in (False, True):
+        with pytest.raises(json_text.NotJsonError, match="Nested too deep to read"):
+            json_text.parse(deep, repair=repair)
+    assert [note.rule for note in json_text.check(deep)] == ["not-json"]
+
+
 @pytest.mark.parametrize("text", [" \n", "\ufeff  ", ""])
 def test_nothing_to_read_is_its_own_error(text):
     with pytest.raises(InputError, match="the input is empty"):

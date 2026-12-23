@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import zipfile
+import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -38,6 +39,11 @@ STORE_MANIFEST = "PackageManifest.yaml"
 SKILL_FILE = "SKILL.md"
 # Files read from a folder or a zip: past this, a package is too big for any route.
 MAX_FILE = 64 * 1024 * 1024
+# What a zip's files may come to unpacked: they are read into memory together.
+MAX_UNPACKED = 256 * 1024 * 1024
+# What reading a zip's member raises when it is damaged, encrypted (RuntimeError) or packed in
+# a way Python cannot unpack (NotImplementedError, which is a RuntimeError).
+_BAD_ZIP = (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError)
 # How deep a folder that is not a package is searched for packages.
 MAX_DEPTH = 6
 DATA_SUFFIXES = (".json", ".yaml", ".yml")
@@ -67,7 +73,10 @@ class Bundle:
         return member in self.files
 
     def text(self, member: str) -> str:
-        """The file ``member`` as text: an InputError when it is not UTF-8."""
+        """The file ``member`` as text: an InputError when it is not UTF-8, or was too big
+        to read."""
+        if member not in self.files:
+            raise InputError(f"{self.name(member)} is too big to check")
         try:
             return self.files[member].decode("utf-8-sig")
         except UnicodeDecodeError:
@@ -188,6 +197,8 @@ def load(name: str, text: str) -> Any:
             return json.loads(text)
         except ValueError as exc:
             raise InputError(f"it is not JSON: {exc}") from None
+        except RecursionError:
+            raise InputError("it is not JSON this reads: it is nested too deep") from None
     parsed = yaml_reader.parse(text)
     if len(parsed.documents) != 1:
         raise InputError("it does not hold one YAML document")
@@ -212,6 +223,7 @@ def read_folder(folder: Path) -> Bundle:
 def read_zip(path: Path) -> Target:
     """A zip, as the package its root says it is: UNKNOWN when its root says nothing."""
     bundle = Bundle(str(path), zipped=True, size=path.stat().st_size)
+    unpacked = 0
     try:
         with zipfile.ZipFile(path) as archive:
             for info in archive.infolist():
@@ -219,18 +231,39 @@ def read_zip(path: Path) -> Target:
                     continue
                 if info.file_size > MAX_FILE:
                     bundle.skipped[info.filename] = info.file_size
-                else:
-                    bundle.files[info.filename] = archive.read(info)
-    except (zipfile.BadZipFile, OSError) as exc:
+                    continue
+                unpacked += info.file_size
+                if unpacked > MAX_UNPACKED:
+                    raise InputError(
+                        f"{path} is too big to check",
+                        hint=f"it unpacks to more than {MAX_UNPACKED // (1024 * 1024)} MB",
+                    )
+                bundle.files[info.filename] = archive.read(info)
+    except _BAD_ZIP as exc:
         raise InputError(f"{path} cannot be read as a zip: {exc}") from None
     for marker, kind in (
         (APP_MANIFEST, APP_PACKAGE),
         (STORE_MANIFEST, STORE_PACKAGE),
         (SKILL_FILE, SKILL),
     ):
-        if marker in bundle.files:
+        if marker in bundle.files or marker in bundle.skipped:
             return Target(kind, bundle)
     return Target(UNKNOWN, bundle)
+
+
+def read_member(path: Path, member: str) -> bytes | None:
+    """One file from the zip at ``path``, or None when the zip has no such file: an
+    InputError when it is too big, or the zip cannot be read."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            info = archive.getinfo(member)
+            if info.file_size > MAX_FILE:
+                raise InputError(f"{path}: {member} is too big to read")
+            return archive.read(info)
+    except KeyError:
+        return None
+    except _BAD_ZIP as exc:
+        raise InputError(f"{path} cannot be read as a zip: {exc}") from None
 
 
 def _read(path: Path) -> bytes:

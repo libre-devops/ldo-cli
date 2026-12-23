@@ -159,6 +159,17 @@ def test_the_security_store_s_review(check_manifest):
     ]
 
 
+def test_a_finding_s_place_counts_every_item(check_manifest):
+    document = copilot.security_copilot()
+    document["AgentDefinitions"].insert(0, "text")
+    document["AgentDefinitions"][1]["Publisher"] = "Custom"
+    kql = document["SkillGroups"][1]["Skills"][0]
+    kql["Inputs"].insert(0, "text")
+    kql["Inputs"][2].pop("Description")
+    found = [path for _level, rule, path in check_manifest(document) if rule == "store-review"]
+    assert found == ["$.SkillGroups[1].Skills[0].Inputs[2]", "$.AgentDefinitions[1].Publisher"]
+
+
 def test_the_security_store_s_text_rules_are_warnings(check_manifest):
     document = copilot.security_copilot()
     document["Descriptor"]["Description"] = "Triage. See https://example.com"

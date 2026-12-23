@@ -24,9 +24,10 @@ from __future__ import annotations
 import posixpath
 import re
 import struct
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.core.json_schema import Problem
@@ -77,8 +78,8 @@ def check_package(bundle: Bundle, report: Report, *, store_rules: bool) -> None:
     """Check the app package ``bundle``: its manifest and everything that names."""
     package = _Package(bundle, report, store_rules, {packages.APP_MANIFEST})
     file = report.file(bundle.name(packages.APP_MANIFEST))
-    manifest = document(bundle, packages.APP_MANIFEST, file)
-    if not isinstance(manifest, dict):
+    manifest = json_object(bundle, packages.APP_MANIFEST, file)
+    if manifest is None:
         return
     _manifest_schema(manifest, file)
     _manifest_rules(manifest, file)
@@ -95,13 +96,18 @@ def check_package(bundle: Bundle, report: Report, *, store_rules: bool) -> None:
         store.names_rule(package.names, file)
 
 
-def document(bundle: Bundle, member: str, file: FileReport) -> Any:
-    """A JSON file of the package, read: None, with a FAIL, when it cannot be."""
+def json_object(bundle: Bundle, member: str, file: FileReport) -> dict[str, Any] | None:
+    """A JSON file of the package that holds an object: None, with a FAIL, when it cannot be
+    read or holds anything else."""
     try:
-        return packages.load(member, bundle.text(member))
+        found = packages.load(member, bundle.text(member))
     except InputError as exc:
         file.fail([], "parse", str(exc))
         return None
+    if isinstance(found, dict):
+        return found
+    file.fail([], "parse", "it does not hold a JSON object")
+    return None
 
 
 def schema_findings(kind: str, version: str, value: Any, file: FileReport) -> None:
@@ -218,12 +224,22 @@ def png_header(data: bytes) -> tuple[int, int, bool] | None:
 def resolve(base: str, reference: str) -> str | None:
     """The path inside the package of a file that the file ``base`` names: None for an
     address, an absolute path, or one that leaves the package."""
-    if urlsplit(reference).scheme or reference.startswith("/") or "\\" in reference:
+    address = _address(reference)
+    if address is None or address.scheme or reference.startswith("/") or "\\" in reference:
         return None
     joined = posixpath.normpath(posixpath.join(posixpath.dirname(base), reference))
     if joined.startswith("../") or joined == "..":
         return None
     return joined
+
+
+def _address(text: str) -> SplitResult | None:
+    """``text`` split as an address, or None for one that cannot be, such as
+    ``https://[example``."""
+    try:
+        return urlsplit(text)
+    except ValueError:
+        return None
 
 
 def _agents(package: _Package, manifest: dict[str, Any], file: FileReport) -> None:
@@ -245,8 +261,8 @@ def _agents(package: _Package, manifest: dict[str, Any], file: FileReport) -> No
 def check_agent(package: _Package, member: str) -> None:
     """Check the declarative agent ``member`` of the package, and what it names."""
     file = package.report.file(package.bundle.name(member))
-    agent = document(package.bundle, member, file)
-    if not isinstance(agent, dict):
+    agent = json_object(package.bundle, member, file)
+    if agent is None:
         return
     _versioned(schemas.DECLARATIVE_AGENT, agent.get("version"), agent, file)
     if isinstance(agent.get("name"), str):
@@ -291,7 +307,7 @@ def _agent_rules(agent: dict[str, Any], file: FileReport) -> None:
         )
     if not agent.get("conversation_starters"):
         file.warn(["conversation_starters"], "agent-starters", "has no conversation starters")
-    for number, capability in enumerate(_capabilities(agent)):
+    for number, capability in _capabilities(agent):
         if capability.get("name") == "EmbeddedKnowledge":
             file.warn(
                 ["capabilities", number],
@@ -301,22 +317,26 @@ def _agent_rules(agent: dict[str, Any], file: FileReport) -> None:
             )
 
 
-def _capabilities(agent: dict[str, Any]) -> list[dict[str, Any]]:
+def _capabilities(agent: dict[str, Any]) -> Iterator[tuple[int, dict[str, Any]]]:
+    """Each capability with its place in the list, which counts the items that are not maps."""
     capabilities = agent.get("capabilities")
-    if not isinstance(capabilities, list):
-        return []
-    return [item for item in capabilities if isinstance(item, dict)]
+    for number, item in enumerate(capabilities if isinstance(capabilities, list) else []):
+        if isinstance(item, dict):
+            yield number, item
 
 
 def _web_search(agent: dict[str, Any], file: FileReport) -> None:
-    for number, capability in enumerate(_capabilities(agent)):
+    for number, capability in _capabilities(agent):
         sites = capability.get("sites") if capability.get("name") == "WebSearch" else None
         for site_number, site in enumerate(sites if isinstance(sites, list) else []):
             url = site.get("url") if isinstance(site, dict) else None
             if not isinstance(url, str):
                 continue
             where: Path = ["capabilities", number, "sites", site_number, "url"]
-            parts = urlsplit(url)
+            parts = _address(url)
+            if parts is None:
+                file.fail(where, "agent-web-search", "is not a web address")
+                continue
             if parts.query:
                 file.fail(where, "agent-web-search", "a site has no query string")
             if len([part for part in parts.path.split("/") if part]) > 2:
@@ -325,7 +345,7 @@ def _web_search(agent: dict[str, Any], file: FileReport) -> None:
 
 def _tier(agent: dict[str, Any], file: FileReport) -> None:
     tier, why = 0, ""
-    for capability in _capabilities(agent):
+    for _number, capability in _capabilities(agent):
         name = str(capability.get("name"))
         if TIERS.get(name, 0) > tier:
             tier, why = TIERS[name], name
@@ -350,8 +370,8 @@ def _actions(package: _Package, member: str, agent: dict[str, Any], file: FileRe
 def check_plugin(package: _Package, member: str) -> None:
     """Check the API plugin ``member`` of the package, and the files it names."""
     file = package.report.file(package.bundle.name(member))
-    plugin = document(package.bundle, member, file)
-    if not isinstance(plugin, dict):
+    plugin = json_object(package.bundle, member, file)
+    if plugin is None:
         return
     _versioned(schemas.API_PLUGIN, plugin.get("schema_version"), plugin, file)
     if isinstance(plugin.get("name_for_human"), str):

@@ -37,6 +37,7 @@ from libre_devops_helpers.core.changes import (
 )
 from libre_devops_helpers.core.errors import ApiError, InputError
 from libre_devops_helpers.core.util import is_guid
+from libre_devops_helpers.microsoft.copilot import packages
 from libre_devops_helpers.microsoft.copilot.catalog import (
     PUBLISHED,
     REJECTED,
@@ -136,20 +137,20 @@ def read_package(path: Path) -> Package:
 
 def _manifest(path: Path) -> dict[str, object]:
     """The JSON of the ``manifest.json`` at the root of the zip at ``path``."""
-    try:
-        with zipfile.ZipFile(path) as archive:
-            text = archive.read(MANIFEST)
-    except zipfile.BadZipFile:
-        raise InputError(f"{path} is not a zip", hint="give the app package's .zip") from None
-    except KeyError:
+    if not zipfile.is_zipfile(path):
+        raise InputError(f"{path} is not a zip", hint="give the app package's .zip")
+    text = packages.read_member(path, MANIFEST)
+    if text is None:
         raise InputError(
             f"{path} has no {MANIFEST} at its root",
             hint="an app package holds manifest.json beside its icons, in no folder",
-        ) from None
+        )
     try:
         manifest = json.loads(text.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError) as exc:
         raise InputError(f"{path}: {MANIFEST} is not JSON: {exc}") from None
+    except RecursionError:
+        raise InputError(f"{path}: {MANIFEST} is nested too deep to read") from None
     if not isinstance(manifest, dict):
         raise InputError(f"{path}: {MANIFEST} is not a JSON object")
     return manifest

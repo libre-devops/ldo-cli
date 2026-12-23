@@ -107,8 +107,8 @@ def _single(target: Target, report: Report) -> None:
     """A declarative agent or a plugin file on its own: checked against its schema, with no
     package to look for the files it names in."""
     file = report.file(target.bundle.name(target.member))
-    document = m365.document(target.bundle, target.member, file)
-    if not isinstance(document, dict):
+    document = m365.json_object(target.bundle, target.member, file)
+    if document is None:
         return
     kind, key = _SINGLE[target.kind]
     written = str(document.get(key, "")).removeprefix("v")
@@ -128,11 +128,11 @@ def _store_package(bundle: Bundle, report: Report, *, store: bool) -> None:
         document = packages.load(packages.STORE_MANIFEST, bundle.text(packages.STORE_MANIFEST))
     except InputError as exc:
         file.fail([], "parse", str(exc))
-        document = None
-    if isinstance(document, dict):
-        _store_manifest(document, file)
-    elif document is not None:
-        file.fail([], "store-package", "PackageManifest.yaml is a map")
+    else:
+        if isinstance(document, dict):
+            _store_manifest(document, file)
+        else:
+            file.fail([], "store-package", "PackageManifest.yaml is a map")
     agents = sorted(
         member for member in bundle.files if posixpath.basename(member) == AGENT_MANIFEST
     )

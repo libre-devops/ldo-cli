@@ -33,6 +33,13 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   Azure refused the way they asked for your requests (`InsufficientPermissions`), whatever your
   role. `pim requests` now lists the requests for your roles, whoever made them, as it does for
   Entra roles and groups.
+- `ldo copilot validate` no longer crashes on a damaged, encrypted or oddly packed zip, a manifest
+  over 64 MB, an address such as `https://[example`, or JSON nested thousands deep: each is an
+  error or a finding, and `copilot apps publish` refuses such a package. An app manifest, agent
+  or plugin that is JSON but not an object fails, where it passed, and so does an empty
+  `PackageManifest.yaml`. A finding's place counts every item of its list. A zip that unpacks to
+  more than 256 MB is refused.
+- JSON nested thousands deep is an error in the `json` commands, and no longer a crash.
 
 ## 0.19.0
 
