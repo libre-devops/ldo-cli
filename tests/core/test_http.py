@@ -583,6 +583,22 @@ def test_log_analytics_nested_errors_give_the_deepest_reason():
 
 
 @pytest.mark.parametrize(
+    ("inner", "hint"),
+    [
+        ("ForbiddenByFirewall", "firewall does not allow"),
+        ("ForbiddenByRbac", "lacks the permission"),
+    ],
+)
+def test_a_key_vaults_firewall_is_not_taken_for_a_missing_permission(inner, hint):
+    # Key Vault gives the reason in a nested code alone, with no message beside it.
+    body = {"error": {"code": "Forbidden", "message": "Refused.", "innererror": {"code": inner}}}
+    api, _, _ = client(lambda request: (403, body))
+    with pytest.raises(ApiError) as caught:
+        api.get("/secrets")
+    assert hint in (caught.value.hint or "")
+
+
+@pytest.mark.parametrize(
     ("message", "found"),
     [
         (

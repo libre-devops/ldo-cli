@@ -541,7 +541,9 @@ def _readable(message: str) -> str:
 def _hint(status: int, text: str) -> str | None:
     if status == 403 and "suspended" in text:
         return "the service is suspended in this tenant, usually because its licence or trial ended"
-    if status == 403 and "client address is not authorized" in text:
+    if status == 403 and (
+        "client address is not authorized" in text or "forbiddenbyfirewall" in text
+    ):
         return "the resource's firewall does not allow this machine's IP address"
     if status in {401, 403} and ("forbidden" in text or "permission" in text):
         return "the token was accepted but lacks the permission this call needs"
