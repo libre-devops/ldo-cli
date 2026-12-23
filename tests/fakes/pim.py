@@ -140,6 +140,25 @@ def asked_for(item: dict, *, status: str = "PendingApproval", action: str = "sel
     return {**item, "id": "request-1", "status": status, "action": action}
 
 
+def given_back(
+    item: dict, *, since: str = "2026-09-24T09:00:00Z", at: str = "2026-09-24T09:58:00Z"
+) -> tuple[dict, list[dict]]:
+    """An Azure role that was activated at ``since`` and deactivated at ``at``, as Resource
+    Manager lists it for some minutes after: assigned, with no end. With it, the person's own
+    requests, which say what happened."""
+    left = {"assignmentType": "Assigned", "startDateTime": since}
+    asked = {"requestType": "SelfActivate", "status": "Provisioned", "createdOn": since}
+    ended = {"requestType": "SelfDeactivate", "status": "Revoked", "createdOn": at}
+    properties = item["properties"]
+    return {**item, "properties": {**properties, **left}}, [
+        {
+            "id": "request-1",
+            "properties": {**properties, **asked, "scheduleInfo": {"startDateTime": since}},
+        },
+        {"id": "request-2", "properties": {**properties, **ended}},
+    ]
+
+
 class PimTenant:
     """A tenant's PIM, as whoever is signed in sees it.
 

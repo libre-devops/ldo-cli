@@ -49,6 +49,7 @@ __all__ = [
     "AS_ASKED",
     "CHANGED",
     "FAILED",
+    "JUST_ENDED",
     "MAX_CHANGES",
     "NOT_ATTEMPTED",
     "STANDING",
@@ -74,6 +75,8 @@ WAITING = "waiting for approval"
 # Why a role that is held cannot be deactivated.
 STANDING = "assigned outright, not activated"
 TOO_SOON = "activated less than five minutes ago"
+# Why a role that is not held cannot be activated yet.
+JUST_ENDED = "deactivated too recently to be activated again"
 
 # Microsoft refuses to deactivate a role in its first five minutes.
 _SETTLE = timedelta(minutes=5)
@@ -115,7 +118,10 @@ _REFUSALS = (
         "ActiveDurationTooShort",
         "a role cannot be deactivated in its first five minutes: try again shortly",
     ),
-    ("RoleAssignmentExists", "the role is active already"),
+    (
+        "RoleAssignmentExists",
+        "the role is active already, or was deactivated moments ago: try again in a few minutes",
+    ),
     ("PendingRoleAssignmentRequest", "a request for this role is waiting already"),
     ("JustificationRule", "the role wants a reason it will accept"),
     ("TicketingRule", "the role wants a ticket: give its number with --ticket"),
@@ -144,9 +150,9 @@ class Plan:
     """What would change about one role: the changes a person is shown (its ``state``, and
     for an activation its ``duration``, as ISO 8601) and the ``body`` the API is sent to
     make them. ``problem`` says why a role that is not as asked is left alone all the same:
-    its activation is waiting for approval, or it is held in a way that cannot be
-    deactivated. ``notes`` are what a person should know before the request goes: that the
-    role needs approval, MFA or an authentication context.
+    its activation is waiting for approval, it was deactivated too recently, or it is held
+    in a way that cannot be deactivated. ``notes`` are what a person should know before the
+    request goes: that the role needs approval, MFA or an authentication context.
     """
 
     standing: Standing
@@ -298,6 +304,8 @@ def _activation(standing: Standing, wanted: Asked, me: str, now: datetime) -> Pl
         return Plan(standing)
     if standing.waiting is not None:
         return Plan(standing, problem=WAITING)
+    if standing.given_back:
+        return Plan(standing, problem=JUST_ENDED)
     settings = standing.settings
     if settings is None:
         raise ValueError("an activation is planned with the role's settings read")

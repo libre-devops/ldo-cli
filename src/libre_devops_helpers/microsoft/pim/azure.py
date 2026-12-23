@@ -22,7 +22,12 @@ from libre_devops_helpers.microsoft.api_clients import ArmServiceClient
 from libre_devops_helpers.microsoft.pim.changes import Plan, explained
 from libre_devops_helpers.microsoft.pim.models import PimAssignment, PimRequest, PimSettings
 from libre_devops_helpers.microsoft.pim.rules import settings_from_rules
-from libre_devops_helpers.microsoft.pim.standing import Standing, azure_standing, needs_settings
+from libre_devops_helpers.microsoft.pim.standing import (
+    Standing,
+    azure_standing,
+    needs_settings,
+    outright_at,
+)
 from libre_devops_helpers.microsoft.resource_ids import parse_resource_id
 
 PIM_API = "2020-10-01"
@@ -106,12 +111,13 @@ class AzurePimClient(ArmServiceClient):
 
         Their eligible and active roles are read once for all of them. With ``activating``
         their requests are read too, to find one that is waiting, and the settings of each
-        role that an activation would be planned for.
+        role that an activation would be planned for. Their requests are also read when a
+        role is listed there as assigned outright, to tell one they have just given back.
         """
         scope = _scope(scope)
         eligible = self.eligible()
         active = self.active()
-        requests_ = self.requests() if activating else []
+        requests_ = self.requests() if activating or outright_at(active, scope) else []
         found: dict[str, Standing] = {}
         for role in roles:
             one = azure_standing(

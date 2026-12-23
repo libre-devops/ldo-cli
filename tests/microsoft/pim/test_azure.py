@@ -15,6 +15,7 @@ from fakes.pim import (
     activated,
     asked_for,
     azure_role,
+    given_back,
     query,
 )
 from fakes.tokens import StaticTokens
@@ -193,6 +194,31 @@ def test_deactivating_an_azure_role_reads_neither_requests_nor_settings():
     assert found.waiting is None
     assert found.settings is None
     assert not any("Requests" in path or "Policy" in path for path in tenant.read)
+
+
+@pytest.mark.parametrize("activating", [True, False])
+def test_an_azure_role_just_given_back_is_neither_held_nor_activated_again_yet(activating):
+    left, requests = given_back(azure_role())
+    client, tenant = pim(
+        eligible_azure=[azure_role()], active_azure=[left], requests_azure=requests
+    )
+    found = client.standings(["Owner"], SCOPE, activating=activating)[0]
+    assert found.active is None
+    assert found.settings is None
+    asked = Asked(reason="Change 12") if activating else Asked(activate=False)
+    planned = changes.plan(found, asked, principal_id=ME, now=NOW)
+    assert planned.problem == (changes.JUST_ENDED if activating else "")
+    assert planned.changes == ()
+    assert changes.JUST_ENDED == "deactivated too recently to be activated again"
+    assert len([path for path in tenant.read if "Requests" in path]) == 1
+
+
+def test_a_role_assigned_outright_elsewhere_costs_a_deactivation_no_more_reading():
+    elsewhere = f"/subscriptions/{SUBSCRIPTION}/resourceGroups/rg-other"
+    left, _requests = given_back(azure_role(scope=elsewhere))
+    client, tenant = pim(active_azure=[activated(azure_role()), left])
+    assert client.standings(["Owner"], SCOPE, activating=False)[0].active is not None
+    assert not any("Requests" in path for path in tenant.read)
 
 
 def test_a_scope_that_is_not_one_is_refused_before_anything_is_read():

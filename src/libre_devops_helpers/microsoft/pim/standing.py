@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 
 from libre_devops_helpers.core import fields
 from libre_devops_helpers.core.errors import AmbiguousError, NotFoundError
@@ -26,6 +27,8 @@ from libre_devops_helpers.microsoft.resource_ids import try_parse_resource_id
 
 # How many scopes or groups a hint names before it stops.
 _NAMED = 10
+# How far apart Resource Manager may put the start of an activation and of the role it gave.
+_SAME_MOMENT = timedelta(seconds=2)
 
 
 @dataclass(frozen=True)
@@ -36,8 +39,9 @@ class Standing:
     the API has them: a role definition's id and a directory or resource scope, or for a
     group ``member`` or ``owner`` and the group's id. ``eligible`` is set when the role can
     be activated, ``active`` when it is held now, ``waiting`` when an activation has been
-    asked for and not yet approved. ``settings`` is what activating it takes, read only
-    when an activation is being planned.
+    asked for and not yet approved. ``given_back`` is set for an Azure role deactivated so
+    recently that Azure will not activate it again yet. ``settings`` is what activating it
+    takes, read only when an activation is being planned.
     """
 
     area: Area
@@ -48,6 +52,7 @@ class Standing:
     eligible: PimAssignment | None = None
     active: PimAssignment | None = None
     waiting: PimRequest | None = None
+    given_back: bool = False
     settings: PimSettings | None = None
 
     @property
@@ -59,8 +64,13 @@ class Standing:
 
 def needs_settings(standing: Standing) -> bool:
     """Whether an activation would be planned for a role as it stands, and so what its
-    settings ask is worth reading: it can be activated, and neither is nor waits to be."""
-    return standing.eligible is not None and standing.active is None and standing.waiting is None
+    settings ask is worth reading: it can be activated now, and neither is nor waits to be."""
+    return (
+        standing.eligible is not None
+        and standing.active is None
+        and standing.waiting is None
+        and not standing.given_back
+    )
 
 
 def entra_standing(
@@ -166,7 +176,8 @@ def azure_standing(
 
     The role is looked for at exactly that scope: one given at a management group is
     activated there, not at a subscription below it. NotFoundError when it is not theirs
-    there, saying where it is.
+    there, saying where it is. A role they have just given back is not held, whatever
+    ``active`` says of it (see ``outright_at``).
     """
     named = [item for item in [*eligible, *active] if _same(item.role, role)]
     here = [item for item in named if _same(_arm(item, "scope"), scope)]
@@ -181,6 +192,14 @@ def azure_standing(
     role_id = _arm(here[0], "roleDefinitionId")
     definition = _definition(here[0])
     same = [item for item in here if _same(_definition(item), definition)]
+    # The person's own requests for this role here.
+    own = [
+        request
+        for request in requests
+        if _same(_definition(request), definition) and _same(_arm(request, "scope"), scope)
+    ]
+    left = [item for item in same if _given_back(item, own)]
+    active_now = _held([item for item in same if item not in left])
     return Standing(
         area="azure",
         role=here[0].role,
@@ -188,14 +207,38 @@ def azure_standing(
         role_id=role_id,
         place=_arm(here[0], "scope"),
         eligible=_first(same, "eligible"),
-        active=_held(same),
-        waiting=_waiting(
-            requests,
-            lambda request: (
-                _same(_definition(request), definition) and _same(_arm(request, "scope"), scope)
-            ),
-        ),
+        active=active_now,
+        waiting=_waiting(own, lambda request: True),
+        given_back=bool(left) and active_now is None,
     )
+
+
+def outright_at(active: Iterable[PimAssignment], scope: str) -> bool:
+    """Whether an Azure role is listed at ``scope`` as assigned outright.
+
+    For some minutes after a role is deactivated Resource Manager lists it that way, with no
+    end, though the role assignment behind it has gone, and refuses to activate it again
+    (``RoleAssignmentExists``). The person's own requests tell the two apart, so they are
+    worth reading when this is true.
+    """
+    return any(not item.activated and _same(_arm(item, "scope"), scope) for item in active)
+
+
+def _given_back(item: PimAssignment, requests: Iterable[PimRequest]) -> bool:
+    """Whether an Azure role listed as assigned outright was in fact activated, and has been
+    deactivated since: it began with an activation of theirs, which a role that was assigned
+    did not. ``requests`` are the person's own for that role at that scope."""
+    if item.state != "active" or item.activated or item.starts is None:
+        return False
+    began = ended = False
+    for request in requests:
+        action = request.action.casefold()
+        if action == "selfactivate" and request.starts is not None:
+            began = began or abs(request.starts - item.starts) <= _SAME_MOMENT
+        elif action == "selfdeactivate" and request.created is not None:
+            done = request.status.casefold() in {"revoked", "provisioned"}
+            ended = ended or (done and request.created > item.starts)
+    return began and ended
 
 
 def _directory(mine: Sequence[PimAssignment], name: str, asked: str | None) -> str:

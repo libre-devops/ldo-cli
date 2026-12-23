@@ -15,6 +15,9 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 
 ### Fixed
 
+- An Azure role deactivated in the last few minutes is said to be that. Azure goes on listing it as
+  assigned with no end, and will not activate it again until it stops, so `ldo pim activate` called
+  it active already and `ldo pim deactivate` said it was assigned outright.
 - A key vault whose firewall refuses this machine is said to be that. The hint named a missing
   permission.
 - Key Vault's own words for a refusal are shown, with the address its firewall refused. Only the

@@ -17,6 +17,7 @@ from fakes.pim import (
     asked_for,
     azure_role,
     entra_role,
+    given_back,
     group_access,
 )
 from fakes.tokens import StaticTokens
@@ -344,3 +345,59 @@ def test_a_definition_that_is_not_an_id_is_compared_as_it_is():
 def test_a_name_and_a_scope_are_matched_whatever_the_space_around_them():
     found = azure(" Owner ", f" {SCOPE} ", eligible_azure=[azure_role()])
     assert (found.role, found.place) == ("Owner", SCOPE)
+
+
+# A role that was given back a moment ago ---------------------------------------------------
+
+
+def test_an_azure_role_just_given_back_is_not_held_though_it_is_still_listed():
+    left, requests = given_back(azure_role())
+    found = azure(eligible_azure=[azure_role()], active_azure=[left], requests_azure=requests)
+    assert found.active is None
+    assert found.eligible is not None
+    assert found.given_back
+    assert not needs_settings(found)
+
+
+def test_an_azure_role_given_back_and_activated_since_is_held():
+    left, requests = given_back(azure_role())
+    again = {**activated(azure_role(), since="2026-09-24T09:59:00Z"), "id": "again"}
+    found = azure(active_azure=[left, again], requests_azure=requests)
+    assert found.active is not None
+    assert found.active.activated
+    assert not found.given_back
+
+
+def test_the_starts_of_an_activation_and_its_role_may_be_a_moment_apart():
+    left, requests = given_back(azure_role(), since="2026-09-24T09:00:00.44Z")
+    requests[0]["properties"]["scheduleInfo"]["startDateTime"] = "2026-09-24T09:00:01.4464317Z"
+    assert azure(active_azure=[left], requests_azure=requests).active is None
+
+
+@pytest.mark.parametrize(
+    ("why", "change"),
+    [
+        ("it was assigned before the activation", {"since": "2026-01-01T00:00:00Z"}),
+        ("the deactivation was refused", {"status": "Failed"}),
+        ("the deactivation came before it", {"ended": "2026-09-24T08:00:00Z"}),
+        ("no deactivation was asked for", {"requests": 1}),
+        ("the requests are another role's", {"definition": OWNER.replace("8e3af657", "11111111")}),
+        ("the requests are at another scope", {"scope": f"/subscriptions/{OTHER_SUBSCRIPTION}"}),
+        ("no requests were read", {"requests": 0}),
+    ],
+)
+def test_an_azure_role_assigned_outright_is_held_whatever_was_activated_beside_it(why, change):
+    left, requests = given_back(azure_role())
+    if "since" in change:
+        left["properties"]["startDateTime"] = change["since"]
+    if "status" in change:
+        requests[1]["properties"]["status"] = change["status"]
+    if "ended" in change:
+        requests[1]["properties"]["createdOn"] = change["ended"]
+    for request in requests:
+        request["properties"]["roleDefinitionId"] = change.get("definition", OWNER)
+        request["properties"]["scope"] = change.get("scope", SCOPE)
+    found = azure(active_azure=[left], requests_azure=requests[: change.get("requests", 2)])
+    assert found.active is not None, why
+    assert not found.active.activated
+    assert not found.given_back
