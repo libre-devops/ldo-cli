@@ -118,6 +118,24 @@ def test_a_reference_that_finds_none_or_two_is_refused():
         sir.reference("sys_user_group", "Twins")
 
 
+@pytest.mark.parametrize("name", ["", "  "])
+def test_an_empty_name_finds_nobody(name):
+    # Asked as it is, it would find the one person with no email.
+    instance = add_security_incidents(FakeInstance())
+    instance.tables["sys_user"].append(
+        {"sys_id": "e" * 32, "name": "No Email", "user_name": "noemail", "email": ""}
+    )
+    with pytest.raises(NotFoundError, match="no sys_user record is"):
+        client(instance).reference("sys_user", name)
+
+
+def test_a_missing_table_is_not_said_to_be_security_incident_response():
+    sir = client(add_security_incidents(FakeInstance()))
+    with pytest.raises(NotFoundError, match="has no cmn_nowhere table") as caught:
+        sir.reference("cmn_nowhere", "Here")
+    assert caught.value.hint is None
+
+
 def test_a_table_with_no_display_field_is_shown_by_name():
     instance = add_security_incidents(FakeInstance())
     instance.tables["sys_db_object"].append({"name": "cmn_location", "super_class.name": ""})

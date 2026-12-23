@@ -15,6 +15,7 @@ import requests
 
 from libre_devops_helpers.core.errors import ApiError, InputError
 from libre_devops_helpers.core.http import ApiClient, ServiceClient
+from libre_devops_helpers.core.util import ascii_lower
 
 log = logging.getLogger(__name__)
 
@@ -28,15 +29,20 @@ BUSINESS_RULE_HINT = (
     "a business rule on the instance refused it (named above): change what it objects to, "
     "or ask whoever looks after the instance what it checks"
 )
+# What a value starts with that the instance runs as a script of its own
+# (javascript:gs.getUserID()), comparing with what the script gives.
+_SCRIPT = "javascript:"
 
 
 def condition(field: str, value: str, operator: str = "=") -> str:
     """One encoded query condition, refusing values that would change the query.
 
     ``^`` separates conditions in an encoded query, so a value holding one could add
-    conditions of its own; such values are refused rather than escaped.
+    conditions of its own, and one starting ``javascript:`` is run rather than compared
+    with; such values are refused rather than escaped.
     """
-    if any(mark in value for mark in ("^", "\n", "\r")):
+    script = ascii_lower(value.strip()).startswith(_SCRIPT)
+    if script or any(mark in value for mark in ("^", "\n", "\r")):
         raise InputError(f"{field}: {value!r} cannot be used in a ServiceNow query")
     return f"{field}{operator}{value}"
 

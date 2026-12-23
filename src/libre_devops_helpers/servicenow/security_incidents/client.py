@@ -82,7 +82,9 @@ class SecurityIncidentClient:
             if not found:
                 raise NotFoundError(
                     f"this instance has no {start} table",
-                    hint="Security Incident Response is not installed: see snow instance",
+                    hint="Security Incident Response is not installed: see snow instance"
+                    if start == TABLE
+                    else None,
                 )
             self._hierarchies[start] = tuple(found)
         return self._hierarchies[start]
@@ -169,9 +171,16 @@ class SecurityIncidentClient:
     def reference(self, table: str, text: str) -> tuple[str, str]:
         """The record of ``table`` that ``text`` names, as its sys_id and the name it is shown
         by. ``text`` is a sys_id, or the record's display value (a group's or a person's
-        name); a person may be named by user ID or email too."""
+        name); a person may be named by user ID or email too. An empty name finds nobody:
+        asked as it is, it would find whoever has no email."""
         table = _table_name(table)
         display = self.display_field(table)
+        nobody = NotFoundError(
+            f"no {table} record is {text!r}",
+            hint=f"give its {display} exactly, or its sys_id",
+        )
+        if not text.strip():
+            raise nobody
         if is_sys_id(text):
             query = condition("sys_id", text)
         else:
@@ -180,10 +189,7 @@ class SecurityIncidentClient:
                 query += f"^OR{condition('user_name', text)}^OR{condition('email', text)}"
         rows = self.tables.records(table, query=query, fields=("sys_id", display), limit=2)
         if not rows:
-            raise NotFoundError(
-                f"no {table} record is {text!r}",
-                hint=f"give its {display} exactly, or its sys_id",
-            )
+            raise nobody
         if len(rows) > 1:
             raise AmbiguousError(
                 f"more than one {table} record is {text!r}",

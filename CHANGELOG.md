@@ -20,6 +20,10 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 - A profile with an app of its own, used for an API that app has no permission for, says so and
   keeps the sign-in. It said the refresh token was refused, forgot the sign-in and asked for a
   new one, which is refused the same way.
+- `ldo snow sir raise` refuses a short description or a name that starts `javascript:`, which an
+  instance runs as a script when it is looked for, and an empty name (`-s assigned_to=`), which
+  found whoever has no email. A table a field points into that is not there no longer brings the
+  hint that Security Incident Response is not installed.
 
 ## 0.19.0
 

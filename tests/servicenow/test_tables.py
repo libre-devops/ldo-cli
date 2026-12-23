@@ -62,6 +62,14 @@ def test_a_condition_refuses_a_value_that_would_add_conditions():
         condition("name", "web01^ORactive=true")
 
 
+@pytest.mark.parametrize("value", ["javascript:gs.getUserID()", " JavaScript:alert(1)"])
+def test_a_condition_refuses_a_value_the_instance_would_run_as_a_script(value):
+    with pytest.raises(InputError, match="cannot be used"):
+        condition("short_description", value)
+    link = "a javascript: link"
+    assert condition("short_description", link) == f"short_description={link}"
+
+
 def test_insert_sends_the_values_once_and_returns_the_record():
     instance = FakeInstance()
     instance.tables["sn_si_incident"] = []
