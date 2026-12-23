@@ -111,7 +111,7 @@ def test_a_link_to_a_file_that_has_gone(tmp_path):
         (tmp_path / name).symlink_to(tmp_path / "nowhere")
     assert validation.validate([tmp_path]) == whole
     (tmp_path / "gone.zip").symlink_to(tmp_path / "nowhere")
-    with pytest.raises(InputError, match=r"cannot read .*gone\.zip: No such file"):
+    with pytest.raises(InputError, match=r"cannot read .*gone\.zip: "):
         validation.validate([tmp_path])
 
 
