@@ -92,6 +92,8 @@ def read_tables(path: Path) -> Tables:
         document = json.loads(text)
     except ValueError as exc:
         raise InputError(f"{path} is not JSON: {exc}") from None
+    except RecursionError:
+        raise InputError(f"{path} is nested too deep to read") from None
     return parse_tables(document, str(path))
 
 
@@ -148,7 +150,7 @@ def _columns(table: str, columns: Any, source: str) -> dict[str, str]:
     found: dict[str, str] = {}
     for column, kind in columns.items():
         _name(column, "column", source)
-        if kind not in TYPES:
+        if not isinstance(kind, str) or kind not in TYPES:
             raise InputError(
                 f"{source}: {table}.{column} has the type {kind!r}, which Kusto does not have",
                 hint="use one of " + ", ".join(sorted(TYPES)),

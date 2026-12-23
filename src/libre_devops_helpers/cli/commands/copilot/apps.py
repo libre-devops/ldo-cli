@@ -164,7 +164,7 @@ def publish(
     selected = runtime.profile(profile)
     _refuse_an_application(selected)
     read = publishing.read_package(package)
-    _refuse_failures(package)
+    _refuse_failures(read)
     _refuse_an_application_token(runtime, selected)
     client = runtime.copilot_catalog(selected)
     planned = _plan(client, read, update, review)
@@ -201,9 +201,12 @@ def _refuse_an_application_token(microsoft: MicrosoftRuntime, profile: Profile) 
         )
 
 
-def _refuse_failures(path: Path) -> None:
-    """An InputError naming the first few things the offline check fails ``path`` on."""
-    failures = [finding for finding in validation.validate([path]) if finding.failed]
+def _refuse_failures(package: Package) -> None:
+    """An InputError naming the first few things the offline check fails ``package`` on:
+    the bytes that would be sent, whatever has become of the file since."""
+    path = package.path
+    found = validation.validate_zip(path, package.content)
+    failures = [finding for finding in found if finding.failed]
     if not failures:
         return
     named = "; ".join(_failure(finding) for finding in failures[:_FAILS_NAMED])

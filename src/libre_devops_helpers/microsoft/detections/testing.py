@@ -491,7 +491,8 @@ def run(
     test gives as offsets are counted back from ``now``. Raises ApiError when the emulator
     stops answering, since nothing after would run."""
     with emulator.scratch_database() as database:
-        emulator.command(_create_tables(known), database)
+        if known:
+            emulator.command(_create_tables(known), database)
         loaded: set[str] = set()
         for rule in suite:
             for problem in rule.problems:

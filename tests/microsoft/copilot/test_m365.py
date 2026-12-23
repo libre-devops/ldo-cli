@@ -311,6 +311,17 @@ def test_an_address_that_cannot_be_read_is_a_finding(check):
     assert ("FAIL", "missing-file", "$.actions[0].file") in check(files)
 
 
+def test_an_address_that_cannot_be_read_is_a_missing_file_wherever_it_is(check):
+    odd = "https://[example"
+    files = _agent(actions=[{"id": "hunts", "file": "plugin.json"}])
+    plugin = copilot.plugin()
+    plugin["runtimes"][0]["spec"] = {"url": odd}
+    found = check({**files, "plugin.json": plugin})
+    assert ("FAIL", "missing-file", "$.runtimes[0].spec.url") in found
+    language = {"defaultLanguageTag": "en", "defaultLanguageFile": odd}
+    assert ("FAIL", "missing-file", "") in check(_manifest(localizationInfo=language))
+
+
 def test_a_finding_s_place_counts_every_item(check):
     files = _agent(capabilities=["text", None, {"name": "EmbeddedKnowledge"}])
     assert ("WARN", "agent-capability", "$.capabilities[2]") in check(files)

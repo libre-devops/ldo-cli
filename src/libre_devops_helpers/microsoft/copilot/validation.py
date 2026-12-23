@@ -50,6 +50,14 @@ def validate(paths: Sequence[FilePath], *, store: bool = False) -> list[Finding]
     return report.findings
 
 
+def validate_zip(path: FilePath, content: bytes) -> list[Finding]:
+    """What ``validate`` finds, without the store rules, in the zip whose bytes are
+    ``content``, whatever has become of the file at ``path`` since they were read."""
+    report = Report()
+    check(packages.read_zip(path, content), report, store=False)
+    return report.findings
+
+
 def check(target: Target, report: Report, *, store: bool) -> None:
     """Check one thing found, as its kind says."""
     bundle, kind = target.bundle, target.kind
@@ -205,7 +213,7 @@ def _store_layout(bundle: Bundle, report: Report) -> None:
             report.file(bundle.name(member)).fail(
                 [], "store-package", "a hidden or macOS file has no place in the package"
             )
-    if packages.STORE_MANIFEST not in bundle.files:
+    if packages.STORE_MANIFEST not in bundle.files | bundle.skipped:
         report.file(bundle.shown).fail(
             [], "store-package", "PackageManifest.yaml is at the root, not in a parent folder"
         )

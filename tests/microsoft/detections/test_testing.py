@@ -379,6 +379,13 @@ def test_a_time_is_set_when_the_run_starts():
 # Running ----------------------------------------------------------------------------------
 
 
+def test_with_no_tables_none_are_made():
+    kusto = FakeKusto()
+    with KustoEmulator.create(ENGINE, session=fake_session(kusto)[0]) as emulator:
+        assert list(testing.run(emulator, [], {}, now=NOW)) == []
+    assert [text.split()[1] for _, text in kusto.commands] == ["database", "database"]
+
+
 def test_each_case_runs_alone_in_a_scratch_database(tmp_path):
     kusto = FakeKusto()
     results = ran(kusto, suite_of(tmp_path))

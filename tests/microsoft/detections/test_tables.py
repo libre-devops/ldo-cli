@@ -185,6 +185,19 @@ def test_a_wrong_type_is_told_the_types_kusto_has():
     assert caught.value.hint == "use one of " + ", ".join(sorted(tables.TYPES))
 
 
+@pytest.mark.parametrize("kind", [["string"], {"a": 1}, None, 3])
+def test_a_type_that_is_not_text_is_an_error(kind):
+    with pytest.raises(InputError, match=r"T\.a has the type"):
+        tables.parse_tables({"tables": {"T": {"a": kind}}}, "mine.json")
+
+
+def test_a_file_nested_too_deep_is_an_error(tmp_path):
+    path = tmp_path / "mine.json"
+    path.write_text("[" * 200_000 + "]" * 200_000)
+    with pytest.raises(InputError, match="nested too deep"):
+        tables.read_tables(path)
+
+
 KNOWN = ["DeviceProcessEvents", "EmailEvents", "AlertInfo", "AlertEvidence"]
 
 

@@ -377,13 +377,7 @@ def check_plugin(package: _Package, member: str) -> None:
     if isinstance(plugin.get("name_for_human"), str):
         package.names[f"{member} name_for_human"] = plugin["name_for_human"]
     for path, reference in _plugin_files(plugin):
-        found = resolve(member, reference)
-        if found is None:
-            continue
-        if package.bundle.has(found):
-            package.referenced.add(found)
-        else:
-            file.fail(path, "missing-file", f"{reference} is not in the package")
+        _named_file(package, member, reference, file, path)
 
 
 def _plugin_files(plugin: dict[str, Any]) -> list[tuple[Path, str]]:
@@ -467,24 +461,36 @@ def _other_files(package: _Package, manifest: dict[str, Any]) -> None:
     for connector in connectors if isinstance(connectors, list) else []:
         tools = _dig(connector, "toolSource", "remoteMcpServer", "mcpToolDescription")
         if isinstance(tools, dict) and isinstance(tools.get("file"), str):
-            _named_file(package, tools["file"])
+            _app_file(package, tools["file"])
     localisation = manifest.get("localizationInfo")
     if isinstance(localisation, dict):
         if isinstance(localisation.get("defaultLanguageFile"), str):
-            _named_file(package, localisation["defaultLanguageFile"])
+            _app_file(package, localisation["defaultLanguageFile"])
         languages = localisation.get("additionalLanguages")
         for language in languages if isinstance(languages, list) else []:
             if isinstance(language, dict) and isinstance(language.get("file"), str):
-                _named_file(package, language["file"])
+                _app_file(package, language["file"])
 
 
-def _named_file(package: _Package, reference: str) -> None:
-    found = resolve(packages.APP_MANIFEST, reference)
+def _app_file(package: _Package, reference: str) -> None:
+    """A file the app manifest names, wherever in it."""
     file = package.report.file(package.bundle.name(packages.APP_MANIFEST))
+    _named_file(package, packages.APP_MANIFEST, reference, file, [], "is named and ")
+
+
+def _named_file(
+    package: _Package, base: str, reference: str, file: FileReport, path: Path, said: str = ""
+) -> None:
+    """Note that the file ``base`` names another: a FAIL when it is not in the package, or
+    is an address that cannot be, and nothing for any other address or a path that leaves
+    the package."""
+    found = resolve(base, reference)
+    if found is None and _address(reference) is not None:
+        return
     if found is not None and package.bundle.has(found):
         package.referenced.add(found)
-    elif found is not None:
-        file.fail([], "missing-file", f"{reference} is named and is not in the package")
+        return
+    file.fail(path, "missing-file", f"{reference} {said}is not in the package")
 
 
 def _layout(package: _Package) -> None:

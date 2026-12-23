@@ -69,7 +69,7 @@ class Catalog:
 def checked(monkeypatch):
     """The offline check, finding nothing wrong unless a test says otherwise."""
     found: list[Finding] = []
-    monkeypatch.setattr(validation, "validate", lambda paths, store=False: found)
+    monkeypatch.setattr(validation, "validate_zip", lambda path, content: found)
     return found
 
 
@@ -215,6 +215,23 @@ def test_a_version_published_already_is_as_asked(config_file, checked, package):
     assert result.exit_code == 0, result.output
     assert table(result) == [["Helper", "appPackage.zip", "-", "-", "-", "as asked already"]]
     assert catalog.sent == []
+
+
+def test_the_bytes_checked_are_the_bytes_sent(config_file, package, monkeypatch):
+    read = []
+
+    def replaced(path, content):
+        path.write_bytes(b"another file by now")
+        read.append(content)
+        return []
+
+    monkeypatch.setattr(validation, "validate_zip", replaced)
+    catalog = Catalog()
+    kept = package.read_bytes()
+    result = apps(config_file, catalog, "publish", str(package), "--write")
+    assert result.exit_code == 0, result.output
+    assert read == [kept]
+    assert [sent[3] for sent in catalog.sent] == [kept]
 
 
 def test_a_package_that_fails_the_offline_check_is_refused(config_file, checked, package):

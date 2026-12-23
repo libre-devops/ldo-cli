@@ -38,7 +38,13 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   error or a finding, and `copilot apps publish` refuses such a package. An app manifest, agent
   or plugin that is JSON but not an object fails, where it passed, and so does an empty
   `PackageManifest.yaml`. A finding's place counts every item of its list. A zip that unpacks to
-  more than 256 MB is refused.
+  more than 256 MB is refused, and so is a link to a file that has gone.
+- `ldo copilot validate` fails a plugin, language or connector file named by an address that cannot
+  be one, and no longer says that a store manifest too big to read is not at the root.
+- `ldo copilot apps publish` reads the package once, so the bytes checked are the bytes sent, and
+  refuses one over 64 MB.
+- `ldo copilot test` and `xdr detections test` make no tables when there are none to make, and a
+  `--tables` file whose column type is not text is an error, where it crashed.
 - JSON nested thousands deep is an error in the `json` commands, and no longer a crash.
 
 ## 0.19.0

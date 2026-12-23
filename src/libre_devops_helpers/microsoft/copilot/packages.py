@@ -14,6 +14,7 @@ by their paths inside it, so a folder and a zip are checked alike.
 
 from __future__ import annotations
 
+import io
 import json
 import zipfile
 import zlib
@@ -43,7 +44,14 @@ MAX_FILE = 64 * 1024 * 1024
 MAX_UNPACKED = 256 * 1024 * 1024
 # What reading a zip's member raises when it is damaged, encrypted (RuntimeError) or packed in
 # a way Python cannot unpack (NotImplementedError, which is a RuntimeError).
-_BAD_ZIP = (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError)
+_BAD_ZIP = (
+    zipfile.BadZipFile,
+    zlib.error,
+    EOFError,
+    OSError,
+    RuntimeError,
+    UnicodeDecodeError,
+)
 # How deep a folder that is not a package is searched for packages.
 MAX_DEPTH = 6
 DATA_SUFFIXES = (".json", ".yaml", ".yml")
@@ -220,12 +228,14 @@ def read_folder(folder: Path) -> Bundle:
     return bundle
 
 
-def read_zip(path: Path) -> Target:
-    """A zip, as the package its root says it is: UNKNOWN when its root says nothing."""
-    bundle = Bundle(str(path), zipped=True, size=path.stat().st_size)
+def read_zip(path: Path, content: bytes | None = None) -> Target:
+    """A zip, as the package its root says it is: UNKNOWN when its root says nothing.
+    ``content`` is its bytes when they have been read already."""
+    size = _size(path) if content is None else len(content)
+    bundle = Bundle(str(path), zipped=True, size=size)
     unpacked = 0
     try:
-        with zipfile.ZipFile(path) as archive:
+        with zipfile.ZipFile(path if content is None else io.BytesIO(content)) as archive:
             for info in archive.infolist():
                 if info.is_dir():
                     continue
@@ -251,11 +261,11 @@ def read_zip(path: Path) -> Target:
     return Target(UNKNOWN, bundle)
 
 
-def read_member(path: Path, member: str) -> bytes | None:
-    """One file from the zip at ``path``, or None when the zip has no such file: an
-    InputError when it is too big, or the zip cannot be read."""
+def read_member(path: Path, content: bytes, member: str) -> bytes | None:
+    """One file from the zip at ``path``, whose bytes are ``content``, or None when the zip
+    has no such file: an InputError when it is too big, or the zip cannot be read."""
     try:
-        with zipfile.ZipFile(path) as archive:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
             info = archive.getinfo(member)
             if info.file_size > MAX_FILE:
                 raise InputError(f"{path}: {member} is too big to read")
@@ -267,9 +277,18 @@ def read_member(path: Path, member: str) -> bytes | None:
 
 
 def _read(path: Path) -> bytes:
-    if path.stat().st_size > MAX_FILE:
+    if _size(path) > MAX_FILE:
         raise InputError(f"{path} is too big to check")
     return path.read_bytes()
+
+
+def _size(path: Path) -> int:
+    """A file's size: an InputError for one that cannot be read, such as a link to a file
+    that has gone."""
+    try:
+        return path.stat().st_size
+    except OSError as exc:
+        raise InputError(f"cannot read {path}: {exc.strerror or exc}") from None
 
 
 def depth(member: str) -> int:

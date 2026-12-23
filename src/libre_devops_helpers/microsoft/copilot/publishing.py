@@ -17,6 +17,7 @@ same manifest id.
 
 from __future__ import annotations
 
+import io
 import json
 import zipfile
 from collections.abc import Iterable
@@ -115,13 +116,17 @@ class Publisher(Protocol):
 
 def read_package(path: Path) -> Package:
     """The package at ``path``, with what its manifest says of the app: an InputError for
-    a file that is not a zip, or holds no readable ``manifest.json`` at its root, or one
-    whose id is not a GUID or that has no version."""
+    a file that is not a zip, or is too big to publish, or holds no readable
+    ``manifest.json`` at its root, or one whose id is not a GUID or that has no version."""
+    most = packages.MAX_FILE
     try:
-        content = path.read_bytes()
+        with path.open("rb") as file:
+            content = file.read(most + 1)
     except OSError as exc:
         raise InputError(f"cannot read {path}: {exc.strerror or exc}") from None
-    manifest = _manifest(path)
+    if len(content) > most:
+        raise InputError(f"{path} is too big to publish: more than {most // (1024 * 1024)} MB")
+    manifest = _manifest(path, content)
     app_id = fields.text(manifest, "id").strip()
     if not is_guid(app_id):
         raise InputError(
@@ -135,11 +140,11 @@ def read_package(path: Path) -> Package:
     return Package(path, content, app_id, version, name or app_id)
 
 
-def _manifest(path: Path) -> dict[str, object]:
+def _manifest(path: Path, content: bytes) -> dict[str, object]:
     """The JSON of the ``manifest.json`` at the root of the zip at ``path``."""
-    if not zipfile.is_zipfile(path):
+    if not zipfile.is_zipfile(io.BytesIO(content)):
         raise InputError(f"{path} is not a zip", hint="give the app package's .zip")
-    text = packages.read_member(path, MANIFEST)
+    text = packages.read_member(path, content, MANIFEST)
     if text is None:
         raise InputError(
             f"{path} has no {MANIFEST} at its root",
