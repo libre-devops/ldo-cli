@@ -147,7 +147,8 @@ class PimTenant:
     and ``rules`` each area's role settings (a group's owners have those under ``owners``,
     when they are given any of their own). ``sent`` is every request that would change
     something, as (method, path, body); ``answers`` is what the next of them come back
-    with, in order (a status, or a whole reply), ``Provisioned`` once they run out.
+    with, in order (a status, or a whole reply). Once they run out it is ``Provisioned``,
+    or ``Revoked`` for a deactivation, as the service gives them.
     """
 
     def __init__(self) -> None:
@@ -189,7 +190,8 @@ class PimTenant:
         if request.method != wanted or not fits:
             raise AssertionError(f"unexpected {request.method} {path}")
         self.sent.append((request.method, path, json.loads(request.body)))
-        answer = self.answers.pop(0) if self.answers else "Provisioned"
+        done = "Revoked" if b"selfdeactivate" in request.body.lower() else "Provisioned"
+        answer = self.answers.pop(0) if self.answers else done
         if isinstance(answer, tuple | Exception):
             return answer
         return (201, {"properties": {"status": answer}} if azure else {"status": answer})

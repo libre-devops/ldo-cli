@@ -29,6 +29,8 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   instance runs as a script when it is looked for, and an empty name (`-s assigned_to=`), which
   found whoever has no email. A table a field points into that is not there no longer brings the
   hint that Security Incident Response is not installed.
+- `ldo pim deactivate` takes a request that comes back `Revoked` as done, which is how PIM says
+  that a role was given back. It called it a failure, and left the roles after it alone.
 - `ldo pim requests` for Azure, and `ldo pim activate` with `--scope`, work on a real tenant.
   Azure refused the way they asked for your requests (`InsufficientPermissions`), whatever your
   role. `pim requests` now lists the requests for your roles, whoever made them, as it does for

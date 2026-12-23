@@ -80,7 +80,8 @@ _SETTLE = timedelta(minutes=5)
 _ISO = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", re.IGNORECASE)
 # The control characters a line of text cannot hold.
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-# What a request can come back as that says it will not happen.
+# What a request can come back as that says it will not happen. A deactivation that worked
+# comes back revoked, since it is the role that was.
 _REFUSED = frozenset(
     {
         "denied",
@@ -253,7 +254,7 @@ def carry_out(
 
     def send(planned: Plan) -> None:
         status = client.change(planned)
-        if status.casefold() in _REFUSED:
+        if _is_refused(planned, status):
             raise ApiError(f"the request for {planned.standing.name} came back {status}")
         answers[id(planned)] = status
 
@@ -275,6 +276,12 @@ def explained(exc: ApiError) -> ApiError:
     return ApiError(
         str(exc), status=exc.status, code=exc.code, request_id=exc.request_id, hint=hint
     )
+
+
+def _is_refused(planned: Plan, status: str) -> bool:
+    said = status.casefold()
+    deactivates = any(change.after == "eligible" for change in planned.changes)
+    return said in _REFUSED and not (deactivates and said == "revoked")
 
 
 def _settled(outcome: Outcome, answers: Mapping[int, str]) -> Outcome:

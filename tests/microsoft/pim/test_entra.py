@@ -294,7 +294,7 @@ def test_a_group_request_goes_to_the_groups_own_collection():
         eligible_groups=[group_access()],
         active_groups=[activated(group_access())],
     )
-    assert client.change(planned) == "Provisioned"
+    assert client.change(planned) == "Revoked"
     assert tenant.sent == [
         (
             "POST",

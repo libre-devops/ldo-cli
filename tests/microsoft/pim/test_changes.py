@@ -586,6 +586,13 @@ def test_a_request_that_comes_back_refused_is_a_failure_and_stops_the_rest(statu
     assert len(client.sent) == 1
 
 
+def test_a_deactivation_that_comes_back_revoked_is_done():
+    off = planned(OFF, active_entra=[activated(entra_role())])
+    outcomes, stopped = changes.carry_out(Client("Revoked"), [off], write=True)
+    assert [outcome.result for outcome in outcomes] == ["changed"]
+    assert stopped is None
+
+
 def test_a_request_the_service_refuses_stops_the_rest():
     refusal = ApiError("Graph PIM: HTTP 400", status=400)
     client = Client(refusal)
