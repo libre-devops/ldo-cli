@@ -17,6 +17,9 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 
 - A key vault whose firewall refuses this machine is said to be that. The hint named a missing
   permission.
+- A profile with an app of its own, used for an API that app has no permission for, says so and
+  keeps the sign-in. It said the refresh token was refused, forgot the sign-in and asked for a
+  new one, which is refused the same way.
 
 ## 0.19.0
 

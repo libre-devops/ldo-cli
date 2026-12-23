@@ -34,7 +34,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 import requests
 
-from libre_devops_helpers.core import fields
+from libre_devops_helpers.core import brand, fields
 from libre_devops_helpers.core.auth import AccessToken, Pkce, utc_now
 from libre_devops_helpers.core.browser import can_launch_browser, open_quietly
 from libre_devops_helpers.core.errors import ApiError, AuthError, LdoError
@@ -48,6 +48,8 @@ log = logging.getLogger(__name__)
 
 DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 SIGN_IN_TIMEOUT = 300.0
+# Entra's code for an app that nobody has allowed to use the API asked for.
+_NO_CONSENT = "AADSTS65001"
 SIGNED_IN_PAGE = b"<h1>Signed in</h1><p>You can close this tab and go back to the terminal.</p>"
 
 
@@ -97,6 +99,9 @@ class _DelegatedCredential:
                         {"grant_type": "refresh_token", "refresh_token": refresh},
                     )
                 except AuthError as exc:
+                    if _NO_CONSENT in str(exc):
+                        # The sign-in is good, and another would be refused the same way.
+                        raise self._not_allowed(resource) from None
                     # Revoked or expired: sign in again rather than fail the command.
                     self._forget(tenant_id)
                     reason = lapse_reason(str(exc)) or "the refresh token was refused"
@@ -107,6 +112,17 @@ class _DelegatedCredential:
         """Forget the kept sign-in for ``tenant_id``. True when there was one."""
         with self._lock:
             return self._store.delete(self._key(tenant_id))
+
+    def _not_allowed(self, resource: str) -> AuthError:
+        return AuthError(
+            f"the app {self.client_id} has no permission for {resource} in this tenant",
+            hint=(
+                "the sign-in itself is fine. Add a permission for that API to the app and have "
+                "an administrator consent to it, or use a profile that signs in with the Azure "
+                f"CLI. To consent yourself, run {brand.command('entra sign-out')} for this "
+                "profile, then the command again"
+            ),
+        )
 
     def _key(self, tenant_id: str) -> str:
         # One sign-in per cloud, app and tenant.

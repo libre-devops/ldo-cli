@@ -289,6 +289,27 @@ def test_a_refused_kept_sign_in_is_forgotten_and_replaced(tmp_path):
     assert any("went unused for too long" in notice for notice in notices)
 
 
+def test_an_api_the_app_may_not_use_keeps_the_sign_in_and_asks_for_no_other():
+    store = MemoryStore()
+    refusal = {
+        "error": "invalid_grant",
+        "suberror": "consent_required",
+        "error_description": "AADSTS65001: The user or administrator has not consented to use it.",
+    }
+    replies = iter([token_reply("graph-token"), (400, refusal), token_reply("graph-again")])
+    browser = Browser()
+    notices: list[str] = []
+    credential, _ = interactive(lambda request: next(replies), browser, notices, store=store)
+    credential.get_token(GRAPH, TENANT)
+    with pytest.raises(AuthError, match="has no permission for https://management") as caught:
+        credential.get_token(ARM, TENANT)
+    assert "administrator consent" in (caught.value.hint or "")
+    assert not any("again" in notice for notice in notices)
+    # The kept sign-in still gets tokens for the API the app may use.
+    assert credential.get_token(GRAPH, TENANT).token == "graph-again"
+    assert len(browser.urls) == 1
+
+
 class BrokenStore:
     def load(self, key):
         raise AuthError("the keychain is locked")
