@@ -17,6 +17,11 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 
 - A key vault whose firewall refuses this machine is said to be that. The hint named a missing
   permission.
+- Key Vault's own words for a refusal are shown, with the address its firewall refused. Only the
+  code was.
+- An Entra or group role that PIM refuses to activate or deactivate says why (MFA, too soon, the
+  wrong ticket). A general hint about scopes took its place.
+- A ServiceNow instance written with a username or password in its address is refused.
 - A profile with an app of its own, used for an API that app has no permission for, says so and
   keeps the sign-in. It said the refresh token was refused, forgot the sign-in and asked for a
   new one, which is refused the same way.

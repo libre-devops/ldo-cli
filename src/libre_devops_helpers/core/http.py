@@ -484,6 +484,9 @@ def _kusto_fields(error: Mapping[str, Any]) -> tuple[str | None, str | None, str
         inner = inner["innererror"]
     code = inner.get("code") if isinstance(inner.get("code"), str) else None
     message = inner.get("message") if isinstance(inner.get("message"), str) else None
+    if message is None and isinstance(error.get("message"), str):
+        # Key Vault nests a code alone, and says the rest (the address refused) outside it.
+        message = error["message"]
     full = inner.get("@message")
     place = _KUSTO_PLACE.search(full) if isinstance(full, str) else None
     if message and place:

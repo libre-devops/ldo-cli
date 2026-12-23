@@ -62,7 +62,12 @@ def test_instance_addresses_are_normalised(value, expected):
 
 @pytest.mark.parametrize(
     "value",
-    ["http://dev12345.service-now.com", "https://dev12345.service-now.com/now/nav", "ftp://x"],
+    [
+        "http://dev12345.service-now.com",
+        "https://dev12345.service-now.com/now/nav",
+        "ftp://x",
+        "https://me:pw@x",
+    ],
 )
 def test_an_instance_must_be_an_https_address_without_a_path(value):
     with pytest.raises(ConfigError, match="instance must be"):

@@ -228,7 +228,9 @@ def _change(
             render.note(note)
     outcomes, stopped = changes.carry_out(client, plans, write=write, limit=limit)
     if stopped is not None:
-        stopped.hint = area_hint(area, str(stopped)) or stopped.hint
+        # Why the role itself was refused says more than what a 403 most often means.
+        refused = changes.refusal_hint(stopped)
+        stopped.hint = refused or area_hint(area, str(stopped)) or stopped.hint
     report(
         output,
         outcomes,

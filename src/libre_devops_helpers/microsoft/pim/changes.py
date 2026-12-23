@@ -261,15 +261,20 @@ def carry_out(
     return tuple(_settled(outcome, answers) for outcome in outcomes), stopped
 
 
+def refusal_hint(exc: ApiError) -> str | None:
+    """What to do about a request the service refused, when its answer says why."""
+    text = f"{exc.code or ''} {exc}".casefold()
+    return next((hint for marker, hint in _REFUSALS if marker.casefold() in text), None)
+
+
 def explained(exc: ApiError) -> ApiError:
     """A request the service refused, with what to do about it when its answer says why."""
-    text = f"{exc.code or ''} {exc}"
-    for marker, hint in _REFUSALS:
-        if marker.casefold() in text.casefold():
-            return ApiError(
-                str(exc), status=exc.status, code=exc.code, request_id=exc.request_id, hint=hint
-            )
-    return exc
+    hint = refusal_hint(exc)
+    if hint is None:
+        return exc
+    return ApiError(
+        str(exc), status=exc.status, code=exc.code, request_id=exc.request_id, hint=hint
+    )
 
 
 def _settled(outcome: Outcome, answers: Mapping[int, str]) -> Outcome:

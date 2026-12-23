@@ -182,6 +182,8 @@ def instance_url(value: str, where: str) -> str:
         raise ConfigError(f"{where}: instance must be an https:// URL or an instance name")
     if parts.path.strip("/") or parts.query or parts.fragment:
         raise ConfigError(f"{where}: instance must be the instance's address, with no path")
+    if "@" in parts.netloc:
+        raise ConfigError(f"{where}: instance must be the instance's address, with no sign-in")
     return f"https://{parts.netloc.lower()}"
 
 

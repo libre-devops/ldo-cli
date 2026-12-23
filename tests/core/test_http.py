@@ -596,6 +596,7 @@ def test_a_key_vaults_firewall_is_not_taken_for_a_missing_permission(inner, hint
     with pytest.raises(ApiError) as caught:
         api.get("/secrets")
     assert hint in (caught.value.hint or "")
+    assert str(caught.value) == f"API: HTTP 403 {inner}: Refused."
 
 
 @pytest.mark.parametrize(

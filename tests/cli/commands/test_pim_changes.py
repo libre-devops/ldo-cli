@@ -475,6 +475,15 @@ def test_a_token_without_the_scopes_says_which_sign_in_has_them(tmp_path, tenant
     assert 'auth = "interactive"' not in (azure.exception.hint or "")
 
 
+def test_a_refused_role_says_why_and_not_what_a_403_most_often_means(tmp_path, tenant):
+    said = 'The following policy rules failed: ["MfaRule"]'
+    code = "RoleAssignmentRequestPolicyValidationFailed"
+    tenant.answers = [(403, {"error": {"code": code, "message": said}})]
+    result = pim(tmp_path, tenant, "activate", "Global Reader", *WHY, "--write")
+    assert isinstance(result.exception, ApiError)
+    assert "sign in again with MFA" in result.exception.hint
+
+
 # How the roles are named ------------------------------------------------------------------
 
 
