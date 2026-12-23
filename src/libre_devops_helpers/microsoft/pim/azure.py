@@ -2,10 +2,10 @@
 
 Access rests on Azure RBAC, so the Azure CLI's token works; the tenant needs Microsoft
 Entra ID P2 or ID Governance. "Mine" views are asked at the root scope with ARM's own
-filters (``asTarget()``, ``asRequestor()``, ``asApprover()``); a named principal is asked
-per subscription with ``assignedTo()``, which includes roles held through a group and
-those inherited from above. Everything here reads but ``change``, which sends the one
-request that activates or deactivates a role of the signed-in user's own.
+filters (``asTarget()``, ``asApprover()``); a named principal is asked per subscription
+with ``assignedTo()``, which includes roles held through a group and those inherited from
+above. Everything here reads but ``change``, which sends the one request that activates or
+deactivates a role of the signed-in user's own.
 """
 
 from __future__ import annotations
@@ -50,14 +50,18 @@ class AzurePimClient(ArmServiceClient):
     def requests(
         self, *, approver: bool = False, principal_id: str | None = None, scopes: Iterable[str] = ()
     ) -> list[PimRequest]:
-        """Requests the signed-in user made, or ones waiting on them with ``approver``."""
+        """Requests for the signed-in user's own roles, or ones waiting on them with
+        ``approver``."""
         if principal_id:
             pairs = [
                 (scope, f"principalId eq {odata_string(_guid(principal_id))}")
                 for scope in _scopes(scopes)
             ]
         else:
-            pairs = [("", "asApprover()" if approver else "asRequestor()")]
+            # At the root Resource Manager refuses asRequestor() to everyone, a Global
+            # Administrator included, and says to use asTarget(). A role someone activates is
+            # a request with them as its target.
+            pairs = [("", "asApprover()" if approver else "asTarget()")]
         found: dict[str, PimRequest] = {}
         for scope, expression in pairs:
             for item in self._list(scope, "roleAssignmentScheduleRequests", expression):

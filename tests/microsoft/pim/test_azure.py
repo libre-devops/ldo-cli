@@ -101,7 +101,7 @@ def test_a_named_principal_needs_a_real_id_and_a_scope():
     assert adapter.requests == []
 
 
-def test_azure_requests_use_requestor_or_approver_filters():
+def test_azure_requests_use_target_or_approver_filters():
     request_item = {
         "id": "r1",
         "properties": {
@@ -119,7 +119,7 @@ def test_azure_requests_use_requestor_or_approver_filters():
     assert mine[0].pending
     assert (mine[0].action, mine[0].duration, mine[0].role) == ("SelfActivate", "PT4H", "Owner")
     client.requests(approver=True)
-    assert [query(r)["$filter"] for r in adapter.requests] == ["asRequestor()", "asApprover()"]
+    assert [query(r)["$filter"] for r in adapter.requests] == ["asTarget()", "asApprover()"]
 
 
 def test_azure_settings_find_the_role_then_read_its_effective_rules():

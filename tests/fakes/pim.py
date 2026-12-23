@@ -170,7 +170,7 @@ class PimTenant:
             return self.change(request, parts.netloc, path)
         self.read.append(path)
         if parts.netloc == "management.azure.com":
-            return self.arm(path)
+            return self.arm(path, query(request).get("$filter", ""))
         return self.graph(path, query(request).get("$filter", ""))
 
     def change(self, request, host: str, path: str):
@@ -220,8 +220,12 @@ class PimTenant:
             return (200, {"value": listed[path]})
         raise AssertionError(f"unexpected Graph path {path}")
 
-    def arm(self, path: str):
+    def arm(self, path: str, asked: str = ""):
         root = "/providers/Microsoft.Authorization/"
+        if path.startswith(root) and asked not in ("asTarget()", "asApprover()"):
+            # As Resource Manager answers asRequestor() at the root, whoever asks.
+            message = "The requestor does not have permissions. Please use $filter=asTarget()"
+            return (400, {"error": {"code": "InsufficientPermissions", "message": message}})
         listed = {
             f"{root}roleEligibilityScheduleInstances": self.eligible["azure"],
             f"{root}roleAssignmentScheduleInstances": self.active["azure"],

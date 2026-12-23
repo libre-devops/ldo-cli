@@ -282,7 +282,7 @@ def requests_(
     unique: UniqueOption = None,
     output: OutputOption = Output.TABLE,
 ) -> None:
-    """List PIM requests you (or --user) made, newest first, and where each has got to."""
+    """List PIM requests for your (or --user's) roles, newest first, and where each has got to."""
     runtime = get_runtime(ctx).microsoft
     selected = runtime.profile(profile)
     principal = _principal(runtime, selected, user)
