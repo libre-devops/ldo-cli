@@ -119,9 +119,12 @@ def test_a_fault_of_the_system_that_is_no_full_disk_is_not_called_one(monkeypatc
 
 @pytest.mark.parametrize("shape", ["table", "json", "html"])
 def test_with_stdout_closed_the_exit_code_still_says_what_was_found(monkeypatch, tmp_path, shape):
+    monkeypatch.chdir(tmp_path)
     ended = lint_wrong(monkeypatch, tmp_path, None, "-o", shape)
     assert isinstance(ended, SystemExit)
     assert ended.code == 3
+    assert not list(tmp_path.glob("*.html"))  # a page is written here only for a terminal
+    sys.stdout.write("caf\udce9")  # a file name that is not UTF-8
     sys.stdout.close()
 
 

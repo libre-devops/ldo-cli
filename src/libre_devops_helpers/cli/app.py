@@ -201,11 +201,20 @@ def command_name(arguments: list[str]) -> str:
     return " ".join(words)
 
 
+class _Nowhere(io.TextIOWrapper):
+    """The stdout of a run that was given none. Windows calls its null device a terminal, for
+    which ``-o html`` would write its page to a file here and open it."""
+
+    def isatty(self) -> bool:
+        return False
+
+
 def _ready_stdout() -> None:
     """Have a stdout that takes whatever a command writes, where Python would stop with a
     traceback."""
     if sys.stdout is None:  # it was closed (>&-), so what is written goes nowhere
-        sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115 - for the whole run
+        null = open(os.devnull, "wb")  # noqa: SIM115 - for the whole run
+        sys.stdout = _Nowhere(null, encoding="utf-8", errors="surrogateescape")
     elif isinstance(sys.stdout, io.TextIOWrapper) and sys.stdout.errors == "strict":
         # A file name need not be UTF-8 text: the bytes that are not are written as they were.
         sys.stdout.reconfigure(errors="surrogateescape")
