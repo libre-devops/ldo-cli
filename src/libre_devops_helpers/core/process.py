@@ -14,13 +14,30 @@ import os
 import shutil
 import subprocess
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
+from libre_devops_helpers.core import colour
 from libre_devops_helpers.core.errors import CommandError
 
 log = logging.getLogger(__name__)
 
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """How a command ended: its exit ``code``, and what it wrote to stdout (``out``) and to
+    stderr (``err``), without the colour that some tools write even to a pipe."""
+
+    code: int
+    out: str
+    err: str = ""
+
+    @property
+    def text(self) -> str:
+        """All it wrote: stdout, then stderr. Read as one stream, their lines could mix."""
+        return "\n".join(part for part in (self.out, self.err) if part)
 
 
 class CommandRunner:
@@ -65,27 +82,73 @@ class CommandRunner:
 
         ``interactive`` connects the terminal instead of capturing output.
         """
-        label = " ".join(
-            [self.name, *itertools.takewhile(lambda arg: not arg.startswith("-"), args)]
-        )
-        log.debug("running %s", " ".join([self.name, *args]))
         try:
-            result = self._runner(
-                [self.executable, *args],
+            result = self._start(
+                args,
+                timeout=None if interactive else self.timeout_seconds,
+                env=env,
                 capture_output=not interactive,
                 text=True,
-                env={**os.environ, **env} if env else None,
-                timeout=None if interactive else self.timeout_seconds,
-                check=False,
             )
-        except subprocess.TimeoutExpired:
-            raise self.error_type(f"{label} timed out after {self.timeout_seconds}s") from None
         except OSError as exc:
-            raise self.error_type(f"cannot run {label}: {exc}") from None
+            raise self.error_type(f"cannot run {self._label(args)}: {exc}") from None
         if result.returncode != 0:
             detail = self.clean_stderr(result.stderr) or f"exit code {result.returncode}"
-            raise self.error_type(f"{label} failed: {detail}", hint=self.hint_for(detail))
+            raise self.error_type(
+                f"{self._label(args)} failed: {detail}", hint=self.hint_for(detail)
+            )
         return result.stdout or ""
+
+    def attempt(self, *args: str, env: Mapping[str, str] | None = None) -> Outcome:
+        """Run the tool with ``args`` and say how it ended, whatever its exit code, for one
+        whose exit code is its answer. Raises only when it gave none: it could not be run, took
+        too long, or was stopped."""
+        try:
+            result = self._start(
+                args,
+                timeout=self.timeout_seconds,
+                env=env,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except OSError as exc:
+            raise self._not_run(exc.strerror or str(exc)) from None
+        if result.returncode < 0:
+            raise self._not_run(f"it was stopped by signal {-result.returncode}")
+        return Outcome(result.returncode, _plain(result.stdout), _plain(result.stderr))
+
+    def _not_run(self, why: str) -> CommandError:
+        return self.error_type(
+            f"{self.name} could not be run: {why}", hint=f"check that {self.name} works by itself"
+        )
+
+    def _start(
+        self,
+        args: tuple[str, ...],
+        *,
+        timeout: int | None,
+        env: Mapping[str, str] | None,
+        **options: Any,
+    ) -> subprocess.CompletedProcess[str]:
+        """Run the tool to its end, with ``env`` added to this program's own: an error when it
+        takes too long."""
+        log.debug("running %s", " ".join([self.name, *args]))
+        whole = {**os.environ, **env} if env else None
+        try:
+            return self._runner(
+                [self.executable, *args], timeout=timeout, check=False, env=whole, **options
+            )
+        except subprocess.TimeoutExpired:
+            raise self.error_type(
+                f"{self._label(args)} timed out after {self.timeout_seconds}s"
+            ) from None
+
+    def _label(self, args: tuple[str, ...]) -> str:
+        """The tool and its subcommand, without the options after them."""
+        return " ".join(
+            [self.name, *itertools.takewhile(lambda arg: not arg.startswith("-"), args)]
+        )
 
     def run_json(self, *args: str) -> Any:
         """Run the tool and parse its stdout as JSON (None for no output)."""
@@ -104,3 +167,8 @@ class CommandRunner:
     def hint_for(self, detail: str) -> str | None:
         """A next step for a failed command, when the message points to one."""
         return None
+
+
+def _plain(text: str | None) -> str:
+    """What a tool wrote to one stream, without colour or blank lines around it."""
+    return colour.strip(text or "").strip("\r\n")

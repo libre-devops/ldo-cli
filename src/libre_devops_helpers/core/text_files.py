@@ -26,16 +26,25 @@ class TextFile:
     newline: str = "\n"
 
 
+class NotTextError(InputError):
+    """A file that is not UTF-8 text: ``line`` is the first that is not."""
+
+    def __init__(self, path: Path, line: int) -> None:
+        super().__init__(f"{path} is not UTF-8 text")
+        self.line = line
+
+
 def read_text(path: Path) -> TextFile:
-    """The file at ``path``: an InputError when it cannot be read, or is not UTF-8."""
+    """The file at ``path``: an InputError when it cannot be read, and a NotTextError when it
+    is not UTF-8."""
     try:
         raw = path.read_bytes()
     except OSError as exc:
         raise InputError(f"cannot read {path}: {exc.strerror or exc}") from None
     try:
         text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        raise InputError(f"{path} is not UTF-8 text") from None
+    except UnicodeDecodeError as exc:
+        raise NotTextError(path, raw.count(b"\n", 0, exc.start) + 1) from None
     bom = text.startswith(_BOM)
     text = text.removeprefix(_BOM)
     return TextFile(path, text, bom, "\r\n" if "\r\n" in text else "\n")

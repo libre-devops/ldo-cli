@@ -128,7 +128,7 @@ def finish_report() -> None:
         return
     name = re.sub(r"[^a-z0-9]+", "-", f"{brand.COMMAND} {_Report.heading}".lower()).strip("-")
     path = os.path.abspath(f"{name}-{datetime.now(UTC):%Y%m%d-%H%M%S}.html")
-    with open(path, "w", encoding="utf-8") as handle:
+    with open(path, "w", encoding="utf-8", errors="surrogateescape") as handle:
         handle.write(page)
     note(f"wrote {path}")
     _open_in_browser(path)
@@ -161,8 +161,19 @@ def warn(text: str) -> None:
     typer.secho(f"warning: {text}", fg="yellow", err=True)
 
 
+def tool_output(text: str) -> None:
+    """What another program wrote, as it wrote it, on stderr (a WARNING record in a structured
+    log format): for one whose own words say best what is wrong."""
+    _Report.notes.append(("output", text))
+    if _Mode.structured:
+        _log.warning(text)
+        return
+    typer.echo(text, err=True)
+
+
 def error(text: str, hint: str | None = None) -> None:
     """An error, and what to do about it, on stderr (an ERROR record, hint attached)."""
+    _Report.notes.append(("error", text))
     if _Mode.structured:
         _log.error(text, extra={"hint": hint} if hint else None)
         return

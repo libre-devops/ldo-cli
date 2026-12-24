@@ -60,6 +60,7 @@ PowerShell module, and importable as a library too.
 | `ldo jira` | Jira Cloud: issues by JQL or project, one issue with its description as Markdown, projects; assign, transition, label and comment on issues, with `--write` | [atlassian](docs/atlassian.md) |
 | `ldo confluence` | Confluence Cloud: spaces, pages, one page as Markdown, CQL search | [atlassian](docs/atlassian.md) |
 | `ldo terraform` | a Terraform module's variables and outputs in name order, and its README from HEADER.md and terraform-docs | [terraform](docs/terraform.md) |
+| `ldo terraform policy` | Terraform policies and their tests offline: their layout, the Libre DevOps standard, tfpolicy's own checks, and whether a test would notice each policy going wrong | [terraform](docs/terraform.md#terraform-policies) |
 | `ldo az` | switch the Azure CLI between profiles | [signing in](docs/authentication.md) |
 | `ldo network test` | test the way out through a corporate proxy: the proxy, the certificates, each service | [network](docs/network.md) |
 | `ldo json` | show any JSON tidy or as YAML, get values out of it (`ldo json get rule.json query \| ldo xdr hunt`), check it (against a JSON Schema too), merge it, and repair what is nearly JSON | [json and yaml](docs/json-and-yaml.md) |
@@ -146,6 +147,7 @@ ldo planner add-rollup "SOC changes" --bucket "To be discussed" -p me   # a task
 ldo jira issues --project OPS                          # a Jira project's issues not done
 ldo confluence page 123456 --markdown > runbook.md     # a Confluence page as Markdown
 ldo terraform sort -r && ldo terraform docs -r        # a Terraform module's variables, outputs and README
+ldo terraform policy check                             # its Terraform policies and their tests
 ```
 
 Incidents, Graph hunting, PIM for Entra roles, Message Center and raising Planner tasks need

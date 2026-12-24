@@ -1,8 +1,11 @@
-"""A made-up Terraform module on disk, and stand-ins for the tools run on it: terraform fmt
-and terraform-docs, found on a fake PATH only when a test says they are there."""
+"""A made-up Terraform module on disk, and stand-ins for the tools run on it: terraform fmt,
+terraform-docs and tfpolicy, found on a fake PATH only when a test says they are there."""
 
+import re
 import subprocess
 from pathlib import Path
+
+from fakes import tfpolicy
 
 VARIABLES = """\
 # The region, as Azure names it.
@@ -37,6 +40,8 @@ output "fqdn" {
 HEADER = "# A module\n\nWhat it makes.\n"
 README = "# Old title\n\n<!-- BEGIN_TF_DOCS -->\nold tables\n<!-- END_TF_DOCS -->\n"
 GENERATED = "<!-- BEGIN_TF_DOCS -->\n## Inputs\n<!-- END_TF_DOCS -->\n"
+# What the terraform fmt here cannot read, though it splits into attributes and blocks.
+REFUSED = "= ="
 
 
 def write_module(folder: Path) -> Path:
@@ -58,8 +63,10 @@ def write_module(folder: Path) -> Path:
 
 class FakeTools:
     """``find`` stands in for shutil.which and ``run`` for subprocess.run: terraform fmt
-    formats nothing, and terraform-docs writes GENERATED between a README's markers, or
-    with --output-check fails as the real one does when the README differs."""
+    formats nothing, or with -list=false drops the blanks that end a line in the .tf files of
+    the folder it is given; terraform-docs writes GENERATED between a README's markers, or with
+    --output-check fails as the real one does when the README differs; and tfpolicy is
+    ``fakes.tfpolicy``."""
 
     def __init__(self, *present: str) -> None:
         self.present = set(present)
@@ -74,6 +81,10 @@ class FakeTools:
         tool, *args = cmd
         if tool.endswith("terraform-docs"):
             return self._docs(cmd, args)
+        if tool.endswith("tfpolicy"):
+            return tfpolicy.run(cmd)
+        if "-list=false" in args:
+            return self._fmt(cmd, Path(args[-1]))
         return subprocess.CompletedProcess(cmd, 0, "".join(f"{f}\n" for f in self.formatted), "")
 
     def _docs(self, cmd: list[str], args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -89,3 +100,17 @@ class FakeTools:
             return subprocess.CompletedProcess(cmd, 0, "", "")
         readme.write_text(wanted, encoding="utf-8")
         return subprocess.CompletedProcess(cmd, 0, f"{readme} updated successfully\n", "")
+
+    def _fmt(self, cmd: list[str], folder: Path) -> subprocess.CompletedProcess[str]:
+        """Fails, once it has formatted the rest, when a file holds what terraform cannot
+        read (REFUSED), and passes over hidden files, as the real one does."""
+        said = ""
+        for file in sorted(folder.glob("**/*.tf" if "-recursive" in cmd else "*.tf")):
+            text = file.read_bytes().decode("utf-8")
+            if file.name.startswith("."):
+                continue
+            if REFUSED in text:
+                said += f"\x1b[31mError: Invalid expression\x1b[0m on {file}\n"
+                continue
+            file.write_bytes(re.sub(r"[ \t]+(?=\r?\n)", "", text).encode("utf-8"))
+        return subprocess.CompletedProcess(cmd, 2 if said else 0, "", said)

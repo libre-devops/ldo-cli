@@ -1,10 +1,14 @@
+import io
 import json
+import os
 import re
 import runpy
+import sys
 
 import pytest
 
 from fakes.tenant import invoke, runner
+from fakes.tfpolicy import policy, write_policies
 from libre_devops_helpers import cli
 from libre_devops_helpers.cli import app
 from libre_devops_helpers.core import brand
@@ -53,6 +57,21 @@ def test_main_prints_library_errors_with_hint_and_exit_code(monkeypatch, capsys,
     err = capsys.readouterr().err
     assert "error: config file not found" in err
     assert "hint: create one with 'ldo config init'" in err
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="names are text on the other systems")
+@pytest.mark.parametrize("shape", ["table", "csv", "tsv", "html"])
+def test_a_file_name_that_is_not_utf8_is_written_as_it_is(monkeypatch, tmp_path, shape):
+    folder = tmp_path / os.fsdecode(b"caf\xe9")
+    write_policies(folder, {"a.policy.hcl": policy("Wrong")})
+    argv = ["ldo", "terraform", "policy", "lint", str(folder), "-o", shape]
+    monkeypatch.setattr("sys.argv", argv)
+    written = io.BytesIO()
+    monkeypatch.setattr("sys.stdout", io.TextIOWrapper(written, encoding="utf-8"))
+    with pytest.raises(SystemExit) as caught:
+        cli.main()
+    assert caught.value.code == 3
+    assert b"caf\xe9/a.policy.hcl:1" in written.getvalue()
 
 
 def commands():

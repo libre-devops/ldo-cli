@@ -5,6 +5,7 @@ subpackages. Library errors are turned into a message and an exit code here,
 and only here.
 """
 
+import io
 import shlex
 import sys
 from pathlib import Path
@@ -198,6 +199,10 @@ def command_name(arguments: list[str]) -> str:
 
 def main() -> None:
     """Console entry point: run the app and report library errors cleanly."""
+    # A file name need not be UTF-8 text: the bytes that are not are written as they were read,
+    # where Python would stop at them with a traceback.
+    if isinstance(sys.stdout, io.TextIOWrapper) and sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="surrogateescape")
     # The command line as typed, for a page -o html writes (tokens never go on it).
     arguments = sys.argv[1:]
     render.begin_report(

@@ -1,5 +1,5 @@
-"""``terraform``: a module's variables and outputs in name order, and its README from its
-HEADER.md and terraform-docs."""
+"""``terraform``: a module's variables and outputs in name order, its README from its
+HEADER.md and terraform-docs, and Terraform policies checked (terraform_policy.py)."""
 
 from pathlib import Path
 from typing import Annotated, Any
@@ -7,6 +7,7 @@ from typing import Annotated, Any
 import typer
 
 from libre_devops_helpers.cli import render
+from libre_devops_helpers.cli.commands import terraform_policy
 from libre_devops_helpers.cli.exits import ATTENTION
 from libre_devops_helpers.cli.options import OutputOption, SortOption, UniqueOption, get_runtime
 from libre_devops_helpers.cli.render import Output
@@ -17,8 +18,9 @@ from libre_devops_helpers.terraform.tools import format_code, formatter, terrafo
 
 terraform_app = typer.Typer(
     rich_markup_mode="markdown",
-    help="Terraform modules: their variables and outputs in name order, and their README "
-    "from HEADER.md and terraform-docs. Changes only the files of the folders named.",
+    help="Terraform modules: their variables and outputs in name order, their README from "
+    "HEADER.md and terraform-docs, and their policies checked. Changes only the files of the "
+    "folders named.",
     no_args_is_help=True,
 )
 
@@ -38,6 +40,7 @@ _KIND_NAMES = {"variable": "variables", "output": "outputs"}
 
 def register(app: typer.Typer) -> None:
     """Add the ``terraform`` commands to ``app``."""
+    terraform_policy.register(terraform_app)
     app.add_typer(terraform_app, name="terraform")
 
 

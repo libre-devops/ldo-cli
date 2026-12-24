@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from libre_devops_helpers.cli import app
 from libre_devops_helpers.core import brand
+from libre_devops_helpers.terraform.policy import RULES, findings
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = [
@@ -119,6 +120,17 @@ def test_every_docs_page_a_hint_names_exists():
     assert pages
     for page in pages:
         assert (ROOT / "docs" / f"{page}.md").exists(), page
+
+
+def test_every_finding_of_a_policy_check_is_explained():
+    page = (ROOT / "docs" / "terraform.md").read_text(encoding="utf-8").replace("`", "")
+    for rule, asks in RULES.items():
+        assert f"\n| {rule} | {asks}" in page
+    names = {name: value for name, value in vars(findings).items() if name.isupper()}
+    checks = [names.pop(name) for name in ("FMT", "LINT", "VALIDATE", "TEST")]
+    names.pop("UNTESTED")
+    for finding in names.values():
+        assert re.search(rf"\n\| {finding} \| ({'|'.join(checks)}) \| ", page), finding
 
 
 def test_install_lines_name_the_current_release():

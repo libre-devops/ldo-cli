@@ -274,10 +274,12 @@ def test_html_on_a_terminal_is_a_file_here_opened_in_the_browser(monkeypatch, tm
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     monkeypatch.setattr("webbrowser.open", opened.append)
     render.begin_report(command="ldo xdr analyzer r.zip", heading="xdr analyzer")
-    render.emit(Output.HTML, ["HOST"], [["web01"]], None)
+    # The second is as Python reads a file name that is not UTF-8.
+    render.emit(Output.HTML, ["HOST"], [["web01"], ["caf\udce9"]], None)
     render.finish_report()
     (written,) = tmp_path.glob("ldo-xdr-analyzer-*.html")
-    assert "<td>web01</td>" in written.read_text(encoding="utf-8")
+    assert b"<td>web01</td>" in written.read_bytes()
+    assert b"<td>caf\xe9</td>" in written.read_bytes()
     assert opened == [written.as_uri()]
     assert f"wrote {written}" in capsys.readouterr().err
 
@@ -295,6 +297,16 @@ def test_html_with_no_browser_to_open_still_says_where_the_page_is(monkeypatch, 
     render.emit(Output.HTML, ["HOST"], [["web01"]], None)
     render.finish_report()
     assert "wrote " in capsys.readouterr().err
+
+
+def test_another_programs_words_keep_their_lines_and_have_no_prefix(capsys):
+    said = "Error: no such attribute\n  on a.policy.hcl line 3"
+    render.begin_report()
+    render.tool_output(said)
+    assert capsys.readouterr() == ("", f"{said}\n")
+    render.emit(Output.HTML, ["FILE"], [["a.policy.hcl"]], None)
+    render.finish_report()
+    assert f'<p class="output">{said}</p>' in capsys.readouterr().out
 
 
 def test_a_command_that_wrote_no_table_writes_no_page(capsys):

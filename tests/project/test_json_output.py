@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from fakes import copilot
+from fakes import copilot, tfpolicy
 from fakes.analyzer import write_windows_zip
 from fakes.everything import CATALOG_APP_ID, CONFIG, Everything, invoke
 from fakes.ids import SUBSCRIPTION
@@ -34,6 +34,7 @@ from fakes.logicapps import (
 )
 from fakes.policy import write_policy_suite
 from fakes.terraform import write_module
+from fakes.tfpolicy import write_policies
 from fakes.tokens import graph_claims, make_jwt
 from libre_devops_helpers.core import probe as reach
 from libre_devops_helpers.core.network import Route
@@ -188,6 +189,11 @@ COMMANDS: dict[str, list[str]] = {
     "xdr alerts": ["xdr", "alerts"],
     "xdr analyzer": ["xdr", "analyzer", "{analyzer}"],
     "terraform docs": ["terraform", "docs", "{terraform}"],
+    "terraform policy check": ["terraform", "policy", "check", "{tfpolicies}"],
+    "terraform policy fmt": ["terraform", "policy", "fmt", "{tfpolicies}"],
+    "terraform policy lint": ["terraform", "policy", "lint", "{tfpolicies}"],
+    "terraform policy test": ["terraform", "policy", "test", "{tfpolicies}"],
+    "terraform policy validate": ["terraform", "policy", "validate", "{tfpolicies_broken}"],
     "terraform sort": ["terraform", "sort", "{terraform}"],
     "xdr detections export": ["xdr", "detections", "export", "{out}"],
     "xdr detections list": ["xdr", "detections", "list"],
@@ -321,6 +327,7 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "out": folder / "exported",
         "analyzer": write_windows_zip(folder),
         "terraform": write_module(folder / "module"),
+        **_terraform_policies(folder / "tfpolicy"),
         **_detection_suite(folder / "detections"),
         **_copilot_packages(folder / "copilot"),
         **write_policy_suite(folder / "policy"),
@@ -330,6 +337,22 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "policy": "/providers/Microsoft.Management/managementGroups/mg-corp"
         "/providers/Microsoft.Authorization/policyAssignments/pa-tags",
     }
+
+
+def _terraform_policies(folder: Path) -> dict[str, Path]:
+    """Policies with findings that have a line and findings that have none, from each check
+    that gives both, and policies that are not valid."""
+    write_policies(
+        folder,
+        {
+            "good/a.policy.hcl": tfpolicy.policy("Pinned").replace("{\n", "{ \n", 1),
+            "good/a.policytest.hcl": tfpolicy.policytest(tfpolicy.GOOD, targets='"a.policy.hcl"'),
+            "good/near.policies.hcl": "",
+            "good/untested/b.policy.hcl": tfpolicy.policy(),
+            "broken/a.policy.hcl": tfpolicy.policy(condition=tfpolicy.NONSENSE),
+        },
+    )
+    return {"tfpolicies": folder / "good", "tfpolicies_broken": folder / "broken"}
 
 
 def _detection_suite(folder: Path) -> dict[str, Path]:

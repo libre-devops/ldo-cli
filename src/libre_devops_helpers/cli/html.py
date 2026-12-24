@@ -48,7 +48,9 @@ min-width:120px}
 .card.ok b{color:var(--ok)}.card.warn b{color:var(--warn)}.card.err b{color:var(--err)}
 .notes{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);
 border-radius:10px;padding:8px 16px;margin-bottom:16px;color:var(--muted)}
-.notes p{margin:4px 0}.notes .warning{color:var(--warn)}
+.notes p{margin:4px 0}.notes .warning,.notes .error{color:var(--warn)}
+.notes .error,.notes .output{white-space:pre-wrap}
+.notes .output{font:12.5px/1.45 ui-monospace,Consolas,monospace}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;
 margin-bottom:20px}
 .toolbar{display:flex;gap:10px;align-items:center;padding:10px 12px;
@@ -147,7 +149,8 @@ def page(
     notes: Sequence[tuple[str, str]],
     generated: datetime,
 ) -> str:
-    """The whole page: ``notes`` are (kind, text), kind "note" or "warning"."""
+    """The whole page: ``notes`` are (kind, text), kind "note", "warning", "error", or
+    "output" for another program's words. The last two keep their lines."""
     style = f":root{{--accent:{_accent()}}}\n{_STYLE}"
     policy = (
         f"default-src 'none'; style-src '{_digest(style)}'; script-src '{_digest(_SCRIPT)}'; "

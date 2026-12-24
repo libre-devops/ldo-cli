@@ -1,10 +1,11 @@
+import os
 import subprocess
 
 import pytest
 
 from fakes.process import FakeRunner
 from libre_devops_helpers.core.errors import CommandError
-from libre_devops_helpers.core.process import CommandRunner
+from libre_devops_helpers.core.process import CommandRunner, Outcome
 
 
 def runner(respond, **options) -> tuple[CommandRunner, FakeRunner]:
@@ -44,12 +45,59 @@ def test_run_json_parses_output_and_reports_non_json():
         tool.run_json("show")
 
 
+def test_an_attempt_gives_the_exit_code_and_each_stream_without_colour():
+    tool, fake = runner(
+        lambda args: (3, "\x1b[1mchecked\x1b[0m\n", "\n  \x1b[31mError: no\x1b[0m\n\n")
+    )
+    outcome = tool.attempt("validate", "-json")
+    assert outcome == Outcome(3, "checked", "  Error: no")
+    assert outcome.text == "checked\n  Error: no"  # all of the one, then all of the other
+    assert fake.calls == [["validate", "-json"]]
+    assert fake.kwargs[0]["capture_output"] is True
+    assert fake.kwargs[0]["timeout"] == CommandRunner.timeout_seconds
+    assert fake.kwargs[0]["env"] is None  # this program's own
+    tool.attempt("validate", env={"PWD": "/module"})
+    assert fake.kwargs[1]["env"] == {**os.environ, "PWD": "/module"}
+    quiet, _ = runner(lambda args: (0, None, None))
+    assert quiet.attempt("fmt") == Outcome(0, "")
+    assert (Outcome(1, "").text, Outcome(1, "", "no").text) == ("", "no")
+
+
+@pytest.mark.parametrize(
+    ("problem", "why"),
+    [
+        (PermissionError(13, "Permission denied"), "Permission denied"),
+        (OSError(8, "Exec format error"), "Exec format error"),
+        (OSError("no words of the system"), "no words of the system"),
+    ],
+)
+def test_a_tool_that_is_there_but_cannot_start_is_an_error(problem, why):
+    def refuse(cmd, **kwargs):
+        raise problem
+
+    tool = CommandRunner("terraform", "/usr/bin/terraform", runner=refuse)
+    with pytest.raises(CommandError) as raised:
+        tool.attempt("fmt", "-recursive")
+    assert str(raised.value) == f"terraform could not be run: {why}"
+    assert raised.value.hint == "check that terraform works by itself"
+    with pytest.raises(CommandError, match=f"cannot run terraform fmt: .*{why}"):
+        tool.run("fmt", "-recursive")
+
+
+def test_an_attempt_that_was_stopped_gave_no_answer():
+    stopped, _ = runner(lambda args: (-9, "half", ""))
+    with pytest.raises(CommandError, match="could not be run: it was stopped by signal 9"):
+        stopped.attempt("validate", "-json")
+
+
 def test_a_timeout_is_reported():
     def slow(cmd, **kwargs):
         raise subprocess.TimeoutExpired(cmd, 120)
 
-    with pytest.raises(CommandError, match="timed out"):
-        CommandRunner("terraform", "/usr/bin/terraform", runner=slow).run("plan")
+    tool = CommandRunner("terraform", "/usr/bin/terraform", runner=slow)
+    for start in (tool.run, tool.attempt):
+        with pytest.raises(CommandError, match="terraform plan timed out after 120s"):
+            start("plan")
 
 
 def test_a_missing_tool_gives_the_install_hint(monkeypatch):

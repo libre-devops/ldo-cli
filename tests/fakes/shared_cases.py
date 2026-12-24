@@ -23,6 +23,8 @@ here first, then copy the folder there. Each file's ``about`` says what its case
   evaluator
 - ``detection-exclusions.json``: ``microsoft.detections.exclusions`` and the Terraform module
   terraform-msgraph-xdr-custom-detection-rules, whose tests read a copy
+- ``tfpolicy-read.json``: ``terraform.policy.reader`` and LibreDevOpsHelpers' HCL reader
+- ``tfpolicy-lint.json``: ``terraform.policy.lint`` and Invoke-LdoTfPolicyLint
 - ``pivot.json``: ``microsoft.xdr.pivot`` and Invoke-LdoDefenderPivot (part of it is recorded: see
   ``tests/microsoft/xdr/test_pivot.py``)
 - ``incident-changes.json``: ``microsoft.incidents.changes`` and Set-LdoDefenderIncident (part

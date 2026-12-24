@@ -3,6 +3,25 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo terraform policy`: checks Terraform policies (files ending `.policy.hcl`) and their tests
+  (`.policytest.hcl`) offline. `lint` finds what the Libre DevOps standard asks for and tfpolicy
+  accepts a policy without, such as a policy that does nothing or a file whose name keeps it from
+  being read. `validate` and `test` run tfpolicy on every folder that holds policies, and `test`
+  then finds each condition and filter that could go wrong without a test failing. `fmt` gives
+  the files the layout of `terraform fmt`, which passes over them, and with `--check` only says
+  which would change. `check` runs them all, changes nothing, and puts every finding in one list.
+  Anything found is exit code 3, so a pipeline can gate on it. `lint` needs no tool; the others
+  need tfpolicy, terraform (or OpenTofu's `tofu`) or both on `PATH`. See docs/terraform.md.
+
+### Fixed
+
+- A file name that is not UTF-8 is written as it is, in a table, CSV, TSV or a page. It ended the
+  command with a traceback.
+
 ## 0.20.0
 
 ### Changed

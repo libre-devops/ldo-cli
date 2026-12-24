@@ -41,7 +41,7 @@ VENDORS = {
     ],
     "servicenow": ["instance", "security_incidents"],
     "atlassian": ["jira", "confluence"],
-    "terraform": ["sort", "docs"],
+    "terraform": ["sort", "docs", "policy"],
 }
 
 SHARED = {"microsoft": ["auth"], "servicenow": [], "atlassian": [], "terraform": []}

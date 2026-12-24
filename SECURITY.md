@@ -68,6 +68,9 @@ In scope:
   to sign the Azure CLI back in to run without a person at a terminal saying yes, to sign
   in to a tenant other than the one whose sign-in lapsed, or to leave a different active
   account behind than the one before.
+- Terraform policies (`terraform/policy`): any way for `terraform policy fmt` to change a file
+  that is not a policy or a test, for the other `terraform policy` commands to change any, or
+  for one of them to stop a program that was not started from its own copy of the policies.
 - The HTTP client in `src/libre_devops_helpers/core/http.py`, including its
   host pinning for `@odata.nextLink`, redirect handling and TLS verification.
 - How external tools are run (`src/libre_devops_helpers/core/process.py`, and

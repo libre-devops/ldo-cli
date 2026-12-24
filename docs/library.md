@@ -23,6 +23,8 @@ The code is layered by vendor, and a test enforces the layering:
 | `servicenow` | `core` | ServiceNow profiles, OAuth, the Table API, the instance |
 | `atlassian` | `core` | `[atlassian]` profiles, the API token, and Atlassian's document format as plain text (`adf`) |
 | `atlassian.jira`, `atlassian.confluence` | `core`, `atlassian` | Jira issues and projects, and changing an issue (`changes`); Confluence spaces, pages and search |
+| `terraform` | `core` | the blocks of Terraform files, and the tools run on them: `terraform fmt`, terraform-docs and tfpolicy, found on `PATH` |
+| `terraform.sort`, `terraform.docs`, `terraform.policy` | `core`, `terraform` | variables and outputs in name order; a module's README; Terraform policies and their tests, checked offline |
 | `cli` | all of them | the `ldo` command: it parses, calls and renders, and nothing more |
 
 Every client takes any token provider, so where tokens come from is up to you:

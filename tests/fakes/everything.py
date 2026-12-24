@@ -715,8 +715,8 @@ def azure_cli(args: list[str]) -> tuple[int, str, str]:
     return az_responder(args)
 
 
-# The local tools a terraform command finds: terraform and terraform-docs, faked.
-TOOLS = FakeTools("terraform", "terraform-docs")
+# The local tools a terraform command finds: terraform, terraform-docs and tfpolicy, faked.
+TOOLS = FakeTools("terraform", "terraform-docs", "tfpolicy")
 
 
 def invoke(config_file, tenant: Everything, args, *, stdin=None):

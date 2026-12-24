@@ -5,7 +5,7 @@ import pytest
 
 from libre_devops_helpers.core import text_files
 from libre_devops_helpers.core.errors import InputError
-from libre_devops_helpers.core.text_files import TextFile, read_text, write_text
+from libre_devops_helpers.core.text_files import NotTextError, TextFile, read_text, write_text
 
 
 def test_a_file_is_written_back_as_it_was_written(tmp_path):
@@ -31,9 +31,10 @@ def test_what_cannot_be_read_or_written_is_an_input_error(tmp_path, monkeypatch)
     with pytest.raises(InputError, match="cannot read"):
         read_text(tmp_path / "missing.tf")
     binary = tmp_path / "image.tf"
-    binary.write_bytes(b"\xff\xfe")
-    with pytest.raises(InputError, match="is not UTF-8"):
+    binary.write_bytes(b"a\r\nb\n\xff\xfe\n")
+    with pytest.raises(NotTextError, match="is not UTF-8") as raised:
         read_text(binary)
+    assert raised.value.line == 3
     with pytest.raises(InputError, match="cannot write in"):
         write_text(TextFile(tmp_path / "no" / "such.tf", ""), "x")
 
