@@ -1,3 +1,4 @@
+import errno
 import io
 import json
 import os
@@ -72,6 +73,56 @@ def test_a_file_name_that_is_not_utf8_is_written_as_it_is(monkeypatch, tmp_path,
         cli.main()
     assert caught.value.code == 3
     assert b"caf\xe9/a.policy.hcl:1" in written.getvalue()
+
+
+class Refusing(io.RawIOBase):
+    """A file that takes nothing, for the reason given."""
+
+    def __init__(self, reason):
+        self.reason = reason
+
+    def writable(self):
+        return True
+
+    def write(self, data):
+        raise OSError(self.reason, os.strerror(self.reason))
+
+
+def lint_wrong(monkeypatch, tmp_path, stdout, *options):
+    """Run lint where it finds something, writing to ``stdout``, and return how it ended."""
+    write_policies(tmp_path, {"a.policy.hcl": policy("Wrong")})
+    argv = ["ldo", "terraform", "policy", "lint", str(tmp_path), *options]
+    monkeypatch.setattr("sys.argv", argv)
+    monkeypatch.setattr("sys.stdout", stdout)
+    with pytest.raises(BaseException) as caught:  # noqa: PT011 - the caller says which
+        cli.main()
+    return caught.value
+
+
+@pytest.mark.parametrize("shape", ["table", "json", "csv", "tsv"])
+def test_a_full_disk_is_an_error_whatever_was_found(monkeypatch, tmp_path, capsys, shape):
+    stdout = io.TextIOWrapper(io.BufferedWriter(Refusing(errno.ENOSPC)), encoding="utf-8")
+    ended = lint_wrong(monkeypatch, tmp_path, stdout, "-o", shape)
+    assert isinstance(ended, SystemExit)
+    assert ended.code == 1
+    err = capsys.readouterr().err
+    assert err.endswith("error: cannot write the output: No space left on device\n")
+    assert stdout.closed  # so that Python does not try again as it ends
+
+
+def test_a_fault_of_the_system_that_is_no_full_disk_is_not_called_one(monkeypatch, tmp_path):
+    stdout = io.TextIOWrapper(Refusing(errno.EIO), encoding="utf-8", write_through=True)
+    ended = lint_wrong(monkeypatch, tmp_path, stdout)
+    assert isinstance(ended, OSError)
+    assert ended.errno == errno.EIO
+
+
+@pytest.mark.parametrize("shape", ["table", "json", "html"])
+def test_with_stdout_closed_the_exit_code_still_says_what_was_found(monkeypatch, tmp_path, shape):
+    ended = lint_wrong(monkeypatch, tmp_path, None, "-o", shape)
+    assert isinstance(ended, SystemExit)
+    assert ended.code == 3
+    sys.stdout.close()
 
 
 def commands():

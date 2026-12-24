@@ -1,3 +1,4 @@
+import errno
 import json
 import re
 import sys
@@ -297,6 +298,19 @@ def test_html_with_no_browser_to_open_still_says_where_the_page_is(monkeypatch, 
     render.emit(Output.HTML, ["HOST"], [["web01"]], None)
     render.finish_report()
     assert "wrote " in capsys.readouterr().err
+
+
+def test_a_page_that_cannot_be_written_is_an_error(monkeypatch, tmp_path):
+    def refuse(path, *_args, **_options):
+        raise PermissionError(errno.EACCES, "Permission denied", path)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(render, "open", refuse, raising=False)
+    render.begin_report(command="ldo xdr analyzer r.zip", heading="xdr analyzer")
+    render.emit(Output.HTML, ["HOST"], [["web01"]], None)
+    with pytest.raises(InputError, match=r"^cannot write .*\.html: Permission denied$"):
+        render.finish_report()
 
 
 def test_another_programs_words_keep_their_lines_and_have_no_prefix(capsys):

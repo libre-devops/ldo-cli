@@ -29,7 +29,7 @@ import typer
 
 from libre_devops_helpers import __version__
 from libre_devops_helpers.core import brand, colour, picture, sorting
-from libre_devops_helpers.core.errors import LdoError
+from libre_devops_helpers.core.errors import InputError, LdoError
 from libre_devops_helpers.core.tables import QueryResult
 from libre_devops_helpers.core.util import format_duration
 from libre_devops_helpers.microsoft.tokens import Check
@@ -128,8 +128,11 @@ def finish_report() -> None:
         return
     name = re.sub(r"[^a-z0-9]+", "-", f"{brand.COMMAND} {_Report.heading}".lower()).strip("-")
     path = os.path.abspath(f"{name}-{datetime.now(UTC):%Y%m%d-%H%M%S}.html")
-    with open(path, "w", encoding="utf-8", errors="surrogateescape") as handle:
-        handle.write(page)
+    try:
+        with open(path, "w", encoding="utf-8", errors="surrogateescape") as handle:
+            handle.write(page)
+    except OSError as exc:
+        raise InputError(f"cannot write {path}: {exc.strerror or exc}") from None
     note(f"wrote {path}")
     _open_in_browser(path)
 

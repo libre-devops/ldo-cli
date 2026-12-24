@@ -5,7 +5,10 @@ subpackages. Library errors are turned into a message and an exit code here,
 and only here.
 """
 
+import contextlib
+import errno
 import io
+import os
 import shlex
 import sys
 from pathlib import Path
@@ -46,6 +49,7 @@ from libre_devops_helpers.cli.commands import (
     xdr,
     yaml_files,
 )
+from libre_devops_helpers.cli.exits import ERROR
 from libre_devops_helpers.cli.runtime import Runtime
 from libre_devops_helpers.core import brand
 from libre_devops_helpers.core import colour as core_colour
@@ -197,12 +201,19 @@ def command_name(arguments: list[str]) -> str:
     return " ".join(words)
 
 
+def _ready_stdout() -> None:
+    """Have a stdout that takes whatever a command writes, where Python would stop with a
+    traceback."""
+    if sys.stdout is None:  # it was closed (>&-), so what is written goes nowhere
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115 - for the whole run
+    elif isinstance(sys.stdout, io.TextIOWrapper) and sys.stdout.errors == "strict":
+        # A file name need not be UTF-8 text: the bytes that are not are written as they were.
+        sys.stdout.reconfigure(errors="surrogateescape")
+
+
 def main() -> None:
     """Console entry point: run the app and report library errors cleanly."""
-    # A file name need not be UTF-8 text: the bytes that are not are written as they were read,
-    # where Python would stop at them with a traceback.
-    if isinstance(sys.stdout, io.TextIOWrapper) and sys.stdout.errors == "strict":
-        sys.stdout.reconfigure(errors="surrogateescape")
+    _ready_stdout()
     # The command line as typed, for a page -o html writes (tokens never go on it).
     arguments = sys.argv[1:]
     render.begin_report(
@@ -213,3 +224,10 @@ def main() -> None:
     except LdoError as exc:
         render.error(str(exc), exc.hint)
         sys.exit(exc.exit_code)
+    except OSError as exc:
+        if exc.errno != errno.ENOSPC:
+            raise
+        render.error(f"cannot write the output: {exc.strerror}")
+        with contextlib.suppress(OSError):  # else Python writes the rest of it again at the end
+            sys.stdout.close()
+        sys.exit(ERROR)

@@ -3,6 +3,15 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- On a full disk, a command whose output goes to a file says `cannot write the output: No space
+  left on device`, and one with a page that cannot be written says why. With stdout closed
+  (`>&-`), a command that writes a table or a page runs to its end. All three ended with a
+  traceback.
+
 ## 0.21.0
 
 ### Added
