@@ -7,8 +7,14 @@ import pytest
 import yaml
 
 from fakes.detections import SCHEMA, legacy_rule, rule
-from libre_devops_helpers.microsoft.detections import SCHEMA_URL, export_rule, export_rules
+from libre_devops_helpers.microsoft.detections import (
+    SCHEMA_URL,
+    export,
+    export_rule,
+    export_rules,
+)
 
+WORKSPACE = "11111111-2222-3333-4444-555555555555"
 NOW = datetime(2026, 9, 25, 10, 0, tzinfo=UTC)
 
 
@@ -95,6 +101,91 @@ def test_automated_actions_and_oauth_names_take_the_modules_spelling():
         "isolate_devices": [{"device_id_column": "DeviceId", "isolation_type": "full"}]
     }
     assert any("allow_automated_actions = true" in note for note in found.notes)
+
+
+def test_the_look_back_and_the_grouping_take_the_modules_words():
+    data = rule()
+    data["schedule"]["lookback"] = "P7D"
+    action = data["detectionAction"]
+    action["alertTemplate"]["eventGroupingKind"] = "singleAlert"
+    action["organizationalScope"]["logAnalyticsWorkspaceIds"] = [WORKSPACE]
+    action["incidentConfiguration"] = {
+        "isExcludedFromIncidentCorrelation": True,
+        "alertGroupingConfiguration": {
+            "isEnabled": True,
+            "lookbackDuration": "PT12H",
+            "matchingMethod": "selected",
+            "groupByEntities": "machine, oAuthApplication",
+            "groupByAlertFields": "displayName,severity",
+            "groupByCustomFields": ["CommandLine"],
+        },
+    }
+    found, spec = exported(data)
+    jsonschema.validate(spec, SCHEMA)
+    assert (spec["frequency"], spec["lookback"]) == ("PT3H", "P7D")
+    assert spec["alert"]["event_grouping_kind"] == "singleAlert"
+    assert spec["log_analytics_workspace_ids"] == [WORKSPACE]
+    assert spec["device_groups"] == ["Workstations-Corp"]
+    assert spec["incident"] == {
+        "is_excluded_from_incident_correlation": True,
+        "alert_grouping": {
+            "lookback_duration": "PT12H",
+            "matching_method": "selected",
+            "group_by_entities": ["hosts", "oauth_applications"],
+            "group_by_alert_fields": ["displayName", "severity"],
+            "group_by_custom_fields": ["CommandLine"],
+        },
+    }
+    assert found.notes == ()
+
+
+@pytest.mark.parametrize(
+    ("frequency", "lookback"),
+    [("PT1H", "PT4H"), ("PT3H", "PT12H"), ("PT12H", "P2D"), ("PT24H", "P30D"), ("P1D", "P30D")],
+)
+def test_what_defender_does_by_itself_is_left_out(frequency, lookback):
+    data = rule()
+    _, plain = exported(rule(schedule={"frequency": frequency}))
+    data["schedule"] = {"frequency": frequency, "lookback": lookback}
+    action = data["detectionAction"]
+    action["alertTemplate"]["eventGroupingKind"] = "alertPerEvent"
+    action["organizationalScope"]["logAnalyticsWorkspaceIds"] = []
+    action["incidentConfiguration"] = {
+        "isExcludedFromIncidentCorrelation": False,
+        "alertGroupingConfiguration": {
+            "isEnabled": False,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "allEntities",
+            "groupByEntities": "none",
+            "groupByAlertFields": "none",
+            "groupByCustomFields": [],
+        },
+    }
+    assert exported(data)[1] == plain
+
+
+def test_a_continuous_rule_has_no_look_back_and_another_schedule_keeps_its_own():
+    assert "lookback" not in exported(rule(schedule={"frequency": "PT0S", "lookback": "PT1H"}))[1]
+    _, spec = exported(rule(schedule={"frequency": "PT30M", "lookback": "PT4H"}))
+    assert (spec["frequency"], spec["lookback"]) == ("PT30M", "PT4H")
+
+
+def test_alerts_can_be_grouped_by_all_the_module_knows_and_the_rest_is_noted():
+    block = SCHEMA["properties"]["incident"]["properties"]["alert_grouping"]["properties"]
+    assert sorted(export._GROUPING.values()) == sorted(block["group_by_entities"]["items"]["enum"])
+    data = rule()
+    data["detectionAction"]["incidentConfiguration"] = {
+        "alertGroupingConfiguration": {
+            "isEnabled": True,
+            "matchingMethod": "selected",
+            "groupByEntities": "machine,somethingNew",
+        }
+    }
+    found, spec = exported(data)
+    assert spec["incident"] == {
+        "alert_grouping": {"matching_method": "selected", "group_by_entities": ["hosts"]}
+    }
+    assert found.notes == ("alerts are also grouped by somethingNew, which has no mapping.",)
 
 
 def test_a_legacy_rule_is_converted_where_it_can_be_and_noted_where_not():

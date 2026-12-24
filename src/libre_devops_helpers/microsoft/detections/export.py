@@ -10,6 +10,8 @@ It is the conversion LibreDevOpsHelpers' ``Export-LdoCustomDetectionRule`` does:
 - The rule's server id is kept, since the module keys rules by it, so ``terraform
   import`` addresses and later plans line up. ``keep_id=False`` leaves it out, for a
   backup meant to create the rules anew, in this tenant or another.
+- A look-back, or a way of grouping events, alerts or incidents, is written only where it
+  is not what Defender gives a rule that names none, which is what the module sends too.
 - A rule written the old way (a schedule ``period``, ``category`` and ``mitreTechniques``,
   ``impactedAssets``, ``responseActions``) is converted where it can be, and what cannot be
   becomes a ``TODO(export)`` comment in the file, never dropped quietly.
@@ -65,6 +67,30 @@ TACTICS = (
 _NAMES = {
     "oAuthApplications": "oauth_applications",
     "oAuthAppIdColumn": "oauth_app_id_column",
+}
+# The look-back Graph gives a rule that names none, by its frequency.
+_LOOKBACKS = {"PT1H": "PT4H", "PT3H": "PT12H", "PT12H": "P2D", "PT24H": "P30D", "P1D": "P30D"}
+# What alerts can be grouped by, in Graph's name and the module's, that of its entity mappings.
+_GROUPING = {
+    "url": "urls",
+    "user": "accounts",
+    "file": "files",
+    "machine": "hosts",
+    "ip": "ips",
+    "process": "processes",
+    "mailbox": "mailboxes",
+    "mailCluster": "mail_clusters",
+    "mailMessage": "mail_messages",
+    "securityGroup": "security_groups",
+    "registryValue": "registry_values",
+    "cloudApplication": "cloud_applications",
+    "oAuthApplication": "oauth_applications",
+    "azureResource": "azure_resources",
+    "amazonResource": "amazon_resources",
+    "googleCloudResource": "google_cloud_resources",
+    "teamsMessage": "teams_messages",
+    "dns": "dns",
+    "aiAgent": "ai_agents",
 }
 _CAMEL = re.compile(r"(?<=[a-z0-9])([A-Z])")
 
@@ -140,12 +166,23 @@ def rule_spec(data: Mapping[str, Any], *, keep_id: bool = True) -> tuple[dict[st
         spec["description"] = fields.text(data, "description")
     spec["status"] = _status(data, notes)
     spec["frequency"] = _frequency(data, notes)
+    lookback = fields.text(fields.mapping(data.get("schedule")), "lookback")
+    if lookback and lookback != _LOOKBACKS.get(spec["frequency"]) and spec["frequency"] != "PT0S":
+        spec["lookback"] = lookback
     spec["query"] = fields.text(fields.mapping(data.get("queryCondition")), "queryText")
     spec["alert"] = _alert(alert_template(data), notes)
     action = fields.mapping(data.get("detectionAction"))
     groups = _device_groups(action)
     if groups:
         spec["device_groups"] = groups
+    workspaces = fields.items(
+        fields.mapping(action.get("organizationalScope")).get("logAnalyticsWorkspaceIds")
+    )
+    if workspaces:
+        spec["log_analytics_workspace_ids"] = [str(workspace) for workspace in workspaces]
+    incident = _incident(action, notes)
+    if incident:
+        spec["incident"] = incident
     actions = _automated_actions(action, notes)
     if actions:
         spec["automated_actions"] = actions
@@ -178,6 +215,8 @@ def _alert(template: Mapping[str, Any], notes: list[str]) -> dict[str, Any]:
         if fields.text(template, key):
             alert[name] = fields.text(template, key)
     alert["severity"] = fields.text(template, "severity")
+    if fields.text(template, "eventGroupingKind") == "singleAlert":
+        alert["event_grouping_kind"] = "singleAlert"
     if fields.text(template, "recommendedActions"):
         alert["recommended_actions"] = fields.text(template, "recommendedActions")
     mitre = _mitre(template, notes)
@@ -242,6 +281,43 @@ def _device_groups(action: Mapping[str, Any]) -> list[str]:
     scope = fields.mapping(action.get("organizationalScope"))
     groups = fields.items(scope.get("deviceGroups")) or fields.items(scope.get("scopeNames"))
     return [str(group) for group in groups if group]
+
+
+def _incident(action: Mapping[str, Any], notes: list[str]) -> dict[str, Any]:
+    """How the rule's alerts become incidents, where that is not Defender's own way."""
+    config = fields.mapping(action.get("incidentConfiguration"))
+    grouping = fields.mapping(config.get("alertGroupingConfiguration"))
+    incident: dict[str, Any] = {}
+    if config.get("isExcludedFromIncidentCorrelation") is True:
+        incident["is_excluded_from_incident_correlation"] = True
+    if grouping.get("isEnabled") is not True:
+        return incident
+    found: dict[str, Any] = {}
+    if fields.text(grouping, "lookbackDuration"):
+        found["lookback_duration"] = fields.text(grouping, "lookbackDuration")
+    if fields.text(grouping, "matchingMethod"):
+        found["matching_method"] = fields.text(grouping, "matchingMethod")
+    if found.get("matching_method") == "selected":
+        kinds = _flags(grouping, "groupByEntities")
+        unknown = [kind for kind in kinds if kind not in _GROUPING]
+        if unknown:
+            notes.append(f"alerts are also grouped by {', '.join(unknown)}, which has no mapping.")
+        chosen = {
+            "group_by_entities": [_GROUPING[kind] for kind in kinds if kind in _GROUPING],
+            "group_by_alert_fields": _flags(grouping, "groupByAlertFields"),
+            "group_by_custom_fields": [
+                str(name) for name in fields.items(grouping.get("groupByCustomFields"))
+            ],
+        }
+        found |= {key: value for key, value in chosen.items() if value}
+    incident["alert_grouping"] = found
+    return incident
+
+
+def _flags(source: Mapping[str, Any], key: str) -> list[str]:
+    """Graph's several values in one text (``user,machine``), of which ``none`` is no value."""
+    names = [name.strip() for name in fields.text(source, key).split(",")]
+    return [name for name in names if name and name != "none"]
 
 
 def _automated_actions(action: Mapping[str, Any], notes: list[str]) -> dict[str, Any]:

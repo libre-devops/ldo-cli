@@ -47,6 +47,11 @@
       ],
       "description": "ISO 8601 schedule: every 1, 3, 12 or 24 hours, or PT0S for Continuous (near real time)."
     },
+    "lookback": {
+      "type": "string",
+      "pattern": "^P(\\d+D)?(T(\\d+H)?(\\d+M)?)?$",
+      "description": "How far back each run looks, as an ISO 8601 duration from the frequency to P30D. Defaults to PT4H, PT12H, P2D or P30D by frequency. For rules that read only Microsoft Sentinel data: Defender uses the default for rules that read its own."
+    },
     "query": {
       "type": "string",
       "minLength": 1,
@@ -76,6 +81,13 @@
             "medium",
             "high"
           ]
+        },
+        "event_grouping_kind": {
+          "enum": [
+            "alertPerEvent",
+            "singleAlert"
+          ],
+          "description": "An alert for each event (the default), or one for all the events of a run. A Continuous rule takes only alertPerEvent."
         },
         "recommended_actions": {
           "type": "string"
@@ -159,6 +171,12 @@
                 "$ref": "#/$defs/accountsMapping"
               }
             },
+            "ai_agents": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/aiAgentsMapping"
+              }
+            },
             "amazon_resources": {
               "type": "array",
               "items": {
@@ -237,6 +255,12 @@
                 "$ref": "#/$defs/processesMapping"
               }
             },
+            "registry_keys": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/registryKeysMapping"
+              }
+            },
             "registry_values": {
               "type": "array",
               "items": {
@@ -247,6 +271,12 @@
               "type": "array",
               "items": {
                 "$ref": "#/$defs/securityGroupsMapping"
+              }
+            },
+            "teams_messages": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/teamsMessagesMapping"
               }
             },
             "urls": {
@@ -290,6 +320,15 @@
       },
       "description": "Scope the rule to these device groups (organizationalScope)."
     },
+    "log_analytics_workspace_ids": {
+      "type": "array",
+      "maxItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+      },
+      "description": "The Microsoft Sentinel workspace the rule reads, by its workspace id. Defaults to the tenant's primary workspace. Graph takes one, and ignores it for a rule that reads only Defender XDR data."
+    },
     "automated_actions": {
       "type": "object",
       "description": "Automated response actions. Act on real assets when the rule fires; the module refuses them unless allow_automated_actions is true.",
@@ -309,7 +348,7 @@
         },
         "collect_investigation_packages": {
           "deprecated": true,
-          "description": "DEPRECATED, removed from the Graph security API on 2026-10-01 with the retirement of standalone AIR (MC1411577). No like-for-like successor; Microsoft points at automatedAction on detectionAction.",
+          "description": "DEPRECATED, its removal from the Graph security API was announced for 2026-10-01 with the retirement of standalone AIR (MC1411577). No like-for-like successor; Microsoft points at automatedAction on detectionAction.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/deviceAction"
@@ -335,7 +374,7 @@
         },
         "initiate_investigations": {
           "deprecated": true,
-          "description": "DEPRECATED, removed from the Graph security API on 2026-10-01 with the retirement of standalone AIR (MC1411577). Migrate to run_antivirus_scans, which takes the same device_id_column shape.",
+          "description": "DEPRECATED, its removal from the Graph security API was announced for 2026-10-01 with the retirement of standalone AIR (MC1411577). Migrate to run_antivirus_scans, which takes the same device_id_column shape.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/deviceAction"
@@ -397,9 +436,130 @@
         }
       }
     },
+    "incident": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the rule's alerts become incidents.",
+      "properties": {
+        "is_excluded_from_incident_correlation": {
+          "type": "boolean",
+          "description": "True keeps the rule's alerts out of Defender's automatic correlation. Defaults to false."
+        },
+        "alert_grouping": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Joins alerts of this rule into one incident. Off unless this block is given.",
+          "properties": {
+            "is_enabled": {
+              "type": "boolean",
+              "description": "Defaults to true. False keeps the block and turns the grouping off."
+            },
+            "lookback_duration": {
+              "type": "string",
+              "pattern": "^P(\\d+D)?(T(\\d+H)?(\\d+M)?)?$",
+              "description": "Alerts this close together are joined, from PT5M to P7D. Defaults to PT5H."
+            },
+            "matching_method": {
+              "enum": [
+                "allEntities",
+                "ruleOnly",
+                "selected"
+              ],
+              "description": "Join alerts when all their entities match (the default), always, or when what the group_by lists name matches."
+            },
+            "group_by_entities": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "accounts",
+                  "ai_agents",
+                  "amazon_resources",
+                  "azure_resources",
+                  "cloud_applications",
+                  "dns",
+                  "files",
+                  "google_cloud_resources",
+                  "hosts",
+                  "ips",
+                  "mail_clusters",
+                  "mail_messages",
+                  "mailboxes",
+                  "oauth_applications",
+                  "processes",
+                  "registry_values",
+                  "security_groups",
+                  "teams_messages",
+                  "urls"
+                ]
+              },
+              "description": "With selected: groups of the rule's own entity_mappings."
+            },
+            "group_by_alert_fields": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "displayName",
+                  "severity"
+                ]
+              },
+              "description": "With selected: fields of the alert."
+            },
+            "group_by_custom_fields": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "With selected: names from the rule's own custom_details."
+            }
+          }
+        }
+      }
+    },
     "extra_body": {
       "type": "object",
       "description": "Raw Graph shaped attributes merged over the generated body last. Expert escape hatch."
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Optional. The analyst's record of the rule, kept beside it and never sent to Graph: who owns it, when to review it, what it needs, its known false positives and its references. The rules output carries it. Attributes of an organisation's own are allowed.",
+      "additionalProperties": true,
+      "properties": {
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The person or team who answers for the rule."
+        },
+        "review_by": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "The day (YYYY-MM-DD) to look at the rule again by. A plan after it warns (check rules_reviewed)."
+        },
+        "licences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The licences or products the rule needs data from, such as Microsoft Defender for Endpoint P2."
+        },
+        "false_positives": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "What is known to make the rule fire on benign activity, and how to tell it apart."
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Where the behaviour and the rule's logic are described: documentation, write-ups, ATT&CK pages."
+        }
+      }
     }
   },
   "$defs": {
@@ -412,16 +572,37 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
+        "aad_tenant_id_column": {
+          "$ref": "#/$defs/column"
+        },
         "aad_user_id_column": {
           "$ref": "#/$defs/column"
         },
+        "cloud_app_account_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "display_name_column": {
+          "$ref": "#/$defs/column"
+        },
         "dns_domain_column": {
+          "$ref": "#/$defs/column"
+        },
+        "full_name_column": {
+          "$ref": "#/$defs/column"
+        },
+        "is_domain_joined_column": {
           "$ref": "#/$defs/column"
         },
         "name_column": {
           "$ref": "#/$defs/column"
         },
         "nt_domain_column": {
+          "$ref": "#/$defs/column"
+        },
+        "object_guid_column": {
+          "$ref": "#/$defs/column"
+        },
+        "puid_column": {
           "$ref": "#/$defs/column"
         },
         "sid_column": {
@@ -431,6 +612,34 @@
           "$ref": "#/$defs/column"
         },
         "upn_suffix_column": {
+          "$ref": "#/$defs/column"
+        }
+      }
+    },
+    "aiAgentsMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "agent_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "agent_id_type_column": {
+          "$ref": "#/$defs/column"
+        },
+        "agent_name_column": {
+          "$ref": "#/$defs/column"
+        },
+        "hosting_platform_type_column": {
+          "$ref": "#/$defs/column"
+        },
+        "instructions_column": {
+          "$ref": "#/$defs/column"
+        },
+        "tenant_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "vendor_column": {
           "$ref": "#/$defs/column"
         }
       }
@@ -463,7 +672,13 @@
         "app_id_column": {
           "$ref": "#/$defs/column"
         },
+        "instance_name_column": {
+          "$ref": "#/$defs/column"
+        },
         "name_column": {
+          "$ref": "#/$defs/column"
+        },
+        "saas_id_column": {
           "$ref": "#/$defs/column"
         }
       }
@@ -479,6 +694,9 @@
         "host_ip_address_column": {
           "$ref": "#/$defs/column"
         },
+        "ip_address_column": {
+          "$ref": "#/$defs/column"
+        },
         "server_ip_column": {
           "$ref": "#/$defs/column"
         }
@@ -489,6 +707,15 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
+        "device_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "device_name_column": {
+          "$ref": "#/$defs/column"
+        },
+        "directory_column": {
+          "$ref": "#/$defs/column"
+        },
         "name_column": {
           "$ref": "#/$defs/column"
         },
@@ -507,6 +734,24 @@
       "properties": {
         "full_resource_name_column": {
           "$ref": "#/$defs/column"
+        },
+        "location_column": {
+          "$ref": "#/$defs/column"
+        },
+        "location_type_column": {
+          "$ref": "#/$defs/column"
+        },
+        "project_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "project_number_column": {
+          "$ref": "#/$defs/column"
+        },
+        "resource_name_column": {
+          "$ref": "#/$defs/column"
+        },
+        "resource_type_column": {
+          "$ref": "#/$defs/column"
         }
       }
     },
@@ -515,10 +760,22 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
+        "azure_id_column": {
+          "$ref": "#/$defs/column"
+        },
         "device_id_column": {
           "$ref": "#/$defs/column"
         },
+        "device_ip_column": {
+          "$ref": "#/$defs/column"
+        },
         "dns_domain_column": {
+          "$ref": "#/$defs/column"
+        },
+        "full_name_column": {
+          "$ref": "#/$defs/column"
+        },
+        "is_domain_joined_column": {
           "$ref": "#/$defs/column"
         },
         "name_column": {
@@ -528,6 +785,15 @@
           "$ref": "#/$defs/column"
         },
         "nt_domain_column": {
+          "$ref": "#/$defs/column"
+        },
+        "oms_agent_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "os_family_column": {
+          "$ref": "#/$defs/column"
+        },
+        "os_version_column": {
           "$ref": "#/$defs/column"
         }
       }
@@ -550,7 +816,49 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
+        "cluster_group_column": {
+          "$ref": "#/$defs/column"
+        },
+        "cluster_query_end_time_column": {
+          "$ref": "#/$defs/column"
+        },
+        "cluster_query_start_time_column": {
+          "$ref": "#/$defs/column"
+        },
+        "cluster_source_identifier_column": {
+          "$ref": "#/$defs/column"
+        },
+        "cluster_source_type_column": {
+          "$ref": "#/$defs/column"
+        },
+        "count_by_delivery_location_column": {
+          "$ref": "#/$defs/column"
+        },
+        "count_by_delivery_status_column": {
+          "$ref": "#/$defs/column"
+        },
+        "count_by_protection_status_column": {
+          "$ref": "#/$defs/column"
+        },
+        "count_by_threat_type_column": {
+          "$ref": "#/$defs/column"
+        },
+        "email_cluster_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "is_volume_anomaly_column": {
+          "$ref": "#/$defs/column"
+        },
+        "mail_count_column": {
+          "$ref": "#/$defs/column"
+        },
+        "network_message_ids_column": {
+          "$ref": "#/$defs/column"
+        },
         "query_column": {
+          "$ref": "#/$defs/column"
+        },
+        "query_time_column": {
           "$ref": "#/$defs/column"
         },
         "source_column": {
@@ -567,7 +875,55 @@
         "sender_column"
       ],
       "properties": {
+        "antispam_direction_column": {
+          "$ref": "#/$defs/column"
+        },
+        "body_fingerprint_bin1_column": {
+          "$ref": "#/$defs/column"
+        },
+        "body_fingerprint_bin2_column": {
+          "$ref": "#/$defs/column"
+        },
+        "body_fingerprint_bin3_column": {
+          "$ref": "#/$defs/column"
+        },
+        "body_fingerprint_bin4_column": {
+          "$ref": "#/$defs/column"
+        },
+        "body_fingerprint_bin5_column": {
+          "$ref": "#/$defs/column"
+        },
+        "delivery_action_column": {
+          "$ref": "#/$defs/column"
+        },
+        "delivery_location_column": {
+          "$ref": "#/$defs/column"
+        },
+        "internet_message_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "language_column": {
+          "$ref": "#/$defs/column"
+        },
         "network_message_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "p1_sender_column": {
+          "$ref": "#/$defs/column"
+        },
+        "p1_sender_display_name_column": {
+          "$ref": "#/$defs/column"
+        },
+        "p1_sender_domain_column": {
+          "$ref": "#/$defs/column"
+        },
+        "p2_sender_display_name_column": {
+          "$ref": "#/$defs/column"
+        },
+        "p2_sender_domain_column": {
+          "$ref": "#/$defs/column"
+        },
+        "received_date_column": {
           "$ref": "#/$defs/column"
         },
         "recipient_column": {
@@ -576,7 +932,22 @@
         "sender_column": {
           "$ref": "#/$defs/column"
         },
+        "sender_ipv4_column": {
+          "$ref": "#/$defs/column"
+        },
+        "sender_ipv6_column": {
+          "$ref": "#/$defs/column"
+        },
         "subject_column": {
+          "$ref": "#/$defs/column"
+        },
+        "threat_detection_methods_column": {
+          "$ref": "#/$defs/column"
+        },
+        "threats_column": {
+          "$ref": "#/$defs/column"
+        },
+        "urls_column": {
           "$ref": "#/$defs/column"
         }
       }
@@ -586,7 +957,19 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
+        "display_name_column": {
+          "$ref": "#/$defs/column"
+        },
+        "external_directory_object_id_column": {
+          "$ref": "#/$defs/column"
+        },
         "primary_address_column": {
+          "$ref": "#/$defs/column"
+        },
+        "risk_level_column": {
+          "$ref": "#/$defs/column"
+        },
+        "upn_column": {
           "$ref": "#/$defs/column"
         }
       }
@@ -596,6 +979,9 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
+        "name_column": {
+          "$ref": "#/$defs/column"
+        },
         "oauth_app_id_column": {
           "$ref": "#/$defs/column"
         }
@@ -606,10 +992,35 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
+        "command_line_column": {
+          "$ref": "#/$defs/column"
+        },
+        "created_date_time_column": {
+          "$ref": "#/$defs/column"
+        },
+        "elevation_token_column": {
+          "$ref": "#/$defs/column"
+        },
+        "id_column": {
+          "$ref": "#/$defs/column"
+        },
         "sha1_column": {
           "$ref": "#/$defs/column"
         },
         "sha256_column": {
+          "$ref": "#/$defs/column"
+        }
+      }
+    },
+    "registryKeysMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "hive_column": {
+          "$ref": "#/$defs/column"
+        },
+        "key_column": {
           "$ref": "#/$defs/column"
         }
       }
@@ -622,7 +1033,13 @@
         "key_column": {
           "$ref": "#/$defs/column"
         },
+        "value_column": {
+          "$ref": "#/$defs/column"
+        },
         "value_name_column": {
+          "$ref": "#/$defs/column"
+        },
+        "value_type_column": {
           "$ref": "#/$defs/column"
         }
       }
@@ -639,6 +1056,34 @@
           "$ref": "#/$defs/column"
         },
         "sid_column": {
+          "$ref": "#/$defs/column"
+        }
+      }
+    },
+    "teamsMessagesMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "delivery_action_column": {
+          "$ref": "#/$defs/column"
+        },
+        "delivery_location_column": {
+          "$ref": "#/$defs/column"
+        },
+        "message_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "sender_from_address_column": {
+          "$ref": "#/$defs/column"
+        },
+        "subject_column": {
+          "$ref": "#/$defs/column"
+        },
+        "teams_message_source_id_column": {
+          "$ref": "#/$defs/column"
+        },
+        "thread_id_column": {
           "$ref": "#/$defs/column"
         }
       }

@@ -2,7 +2,7 @@
 
 ``schemas/custom-detection.schema.json`` is a copy of the authoring schema of
 libre-devops/terraform-msgraph-xdr-custom-detection-rules (schema/custom-detection.schema.json
-at commit a30ba15c61f0). An exported file that meets it is one the module's plan accepts.
+at release 4.3.0). An exported file that meets it is one the module's plan accepts.
 Refresh the copy when the module's schema changes.
 """
 

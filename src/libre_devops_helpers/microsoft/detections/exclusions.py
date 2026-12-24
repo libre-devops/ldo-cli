@@ -50,9 +50,10 @@ from libre_devops_helpers.core.text_files import read_text
 
 # The Terraform module's entity mapping groups, each a kind of entity a rule can map.
 KINDS = (
-    *("accounts", "amazon_resources", "azure_resources", "cloud_applications", "dns", "files"),
-    *("google_cloud_resources", "hosts", "ips", "mail_clusters", "mail_messages", "mailboxes"),
-    *("oauth_applications", "processes", "registry_values", "security_groups", "urls"),
+    *("accounts", "ai_agents", "amazon_resources", "azure_resources", "cloud_applications"),
+    *("dns", "files", "google_cloud_resources", "hosts", "ips", "mail_clusters"),
+    *("mail_messages", "mailboxes", "oauth_applications", "processes", "registry_keys"),
+    *("registry_values", "security_groups", "teams_messages", "urls"),
 )
 REQUIRED = ("kind", "values", "rules", "reason", "expires")
 OPTIONAL = ("ticket", "columns")

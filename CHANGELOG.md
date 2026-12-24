@@ -7,6 +7,12 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 
 ### Fixed
 
+- `ldo xdr detections export` writes a rule's `lookback`, `event_grouping_kind`, `incident` and
+  `log_analytics_workspace_ids`, where they are not what Defender does by itself. They were left out
+  of the file, and `terraform-msgraph-xdr-custom-detection-rules` sets back what a file does not
+  give.
+- An exclusion may name the entity kinds `ai_agents`, `registry_keys` and `teams_messages`, which the
+  Terraform module now maps.
 - On a full disk, a command whose output goes to a file says `cannot write the output: No space
   left on device`, and one with a page that cannot be written says why. With stdout closed
   (`>&-`), a command that writes a table or a page runs to its end. All three ended with a
