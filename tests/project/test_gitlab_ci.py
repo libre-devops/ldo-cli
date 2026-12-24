@@ -35,6 +35,19 @@ def test_the_scanners_are_the_github_workflows():
         assert variables[key] == container[key], key
 
 
+def test_terraform_is_checked_the_same_way():
+    github = workflow("ci.yml")
+    version = github["env"]["TERRAFORM_VERSION"]
+    assert f":{version}@sha256:" in GITLAB["variables"]["TERRAFORM_IMAGE"]
+    check = github["jobs"]["terraform"]["steps"][-1]["run"].strip().splitlines()
+    assert GITLAB["terraform"]["script"] == check
+
+
+def test_the_build_waits_for_the_same_checks():
+    # A GitLab job waits for what it names in needs and nothing else, whatever its stage.
+    assert set(GITLAB["build"]["needs"]) == set(workflow("ci.yml")["jobs"]["build"]["needs"])
+
+
 def test_every_python_github_tests_is_tested():
     matrix = workflow("ci.yml")["jobs"]["test"]["strategy"]["matrix"]["python-version"]
     tested = set(GITLAB["test"]["parallel"]["matrix"][0]["PYTHON"])

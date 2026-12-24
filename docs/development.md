@@ -15,6 +15,7 @@ just fmt                   # apply formatting and safe lint fixes
 just run devices check web01   # run ldo from the working tree
 just install               # put the working tree's ldo on PATH
 just lock                  # relock the tool and the image's Azure CLI
+just terraform             # deploy/'s Terraform: format, lock file, validity, tests (needs terraform)
 just secrets               # the secret scan, uncommitted changes included (needs gitleaks)
 just ai                    # write AGENTS.md and .kiro/steering/ from AI.md, after editing it
 ```
@@ -128,7 +129,7 @@ runs. Rename anything from the tenant before sharing a report.
 
 | Workflow | What it does |
 | --- | --- |
-| `ci.yml` | gitleaks over every commit, ruff, pip-audit, pytest on Python 3.11 to 3.15 (and Windows and macOS), coverage against the floor in `pyproject.toml`, and the build |
+| `ci.yml` | gitleaks over every commit, ruff, pip-audit, the Terraform in `deploy/`, pytest on Python 3.11 to 3.15 (and Windows and macOS), coverage against the floor in `pyproject.toml`, and the build |
 | `container.yml` | builds both images for amd64 and arm64, smoke tests and scans the native ones, and publishes on a release or the weekly patch run |
 | `release.yml` | on a `v*` tag: CI, then the images, then the GitHub release of the files CI built |
 | `badges.yml` | after a passing run on `main`, publishes the coverage badge to the `badges` branch |
@@ -175,9 +176,10 @@ the mirror at another GitLab:
 ## GitLab CI
 
 `.gitlab-ci.yml` runs on the GitLab copy the same checks as `ci.yml` (gitleaks over every
-commit, ruff, mypy, pip-audit, pytest on Python 3.11 to 3.15, coverage against the floor, the
-build), and builds, smoke tests and scans the images as `container.yml` does. For a release
-tag, it then publishes the release to the project's own registries, and nowhere else:
+commit, ruff, mypy, pip-audit, the Terraform in `deploy/`, pytest on Python 3.11 to 3.15,
+coverage against the floor, the build), and builds, smoke tests and scans the images as
+`container.yml` does. For a release tag, it then publishes the release to the project's own
+registries, and nowhere else:
 
 | Where | What |
 | --- | --- |
@@ -204,8 +206,11 @@ To move it to another GitLab, set these at the project or group level there:
 
 | Variable | For |
 | --- | --- |
-| `UV_IMAGE_REPOSITORY`, `PODMAN_IMAGE`, `GITLEAKS_IMAGE` | the images, e.g. through a registry proxy |
+| `UV_IMAGE_REPOSITORY`, `PODMAN_IMAGE`, `GITLEAKS_IMAGE`, `TERRAFORM_IMAGE` | the images, e.g. through a registry proxy |
 | `UV_DEFAULT_INDEX` | a package index proxy, such as Artifactory, for uv |
+
+The Terraform job downloads its provider and its module from registry.terraform.io,
+releases.hashicorp.com and github.com.
 
 The container job runs podman inside its job container, which needs a runner that allows
 privileged containers, as gitlab.com's do.

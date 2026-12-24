@@ -20,7 +20,9 @@ from libre_devops_helpers.microsoft import (
     graph,
     incidents,
     intune,
+    news,
     pim,
+    planner,
     xdr,
 )
 from libre_devops_helpers.microsoft.resources import resolve_resource
@@ -42,6 +44,8 @@ REQUIREMENTS = (
     *detections.REQUIREMENTS,
     *graph.REQUIREMENTS,
     *copilot.REQUIREMENTS,
+    *news.REQUIREMENTS,
+    *planner.REQUIREMENTS,
 )
 
 RequireOption = Annotated[

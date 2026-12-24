@@ -108,6 +108,14 @@ audit:
     uv export --frozen --all-extras --format requirements-txt --no-emit-project --output-file "$requirements" > /dev/null
     uvx pip-audit --strict --disable-pip --require-hashes --requirement "$requirements"
 
+# Check the Terraform in deploy/: formatting, the lock file, validity and its tests. Signs in to nothing (needs terraform)
+[group('check')]
+terraform:
+    terraform -chdir=deploy/app-registration fmt -check -diff -recursive
+    terraform -chdir=deploy/app-registration init -backend=false -input=false -lockfile=readonly
+    terraform -chdir=deploy/app-registration validate
+    terraform -chdir=deploy/app-registration test
+
 # Scan the working tree for secrets, uncommitted changes included (needs gitleaks)
 [group('check')]
 secrets:
@@ -127,7 +135,7 @@ build:
     uv pip install --quiet --python "$smoke" dist/*.whl
     "$smoke/bin/ldo" --version
 
-# Everything CI checks, apart from the secret scan (just secrets) and the images
+# Everything CI checks, apart from the secret scan (just secrets), the Terraform (just terraform) and the images
 [group('check')]
 [unix]
 ci: check test-311 audit build

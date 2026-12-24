@@ -224,3 +224,10 @@ __marimo__/
 /image-tags/
 /trivy-*.txt
 /sbom-*.cdx.json
+
+# Terraform (deploy/): working files, and any state kept here by mistake (keep it outside)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars

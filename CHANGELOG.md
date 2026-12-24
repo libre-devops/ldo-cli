@@ -3,6 +3,25 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `deploy/app-registration`: Terraform for the app registration `ldo` signs in as, in place of the
+  Azure CLI commands the docs gave. The app holds the delegated permissions of the areas you choose.
+  The default ones only read; an area in `write_areas` can also change something, with `--write`.
+  An app made with the old commands keeps working. It lacks the permissions `ldo xdr detections`,
+  `ldo intune` and parts of `ldo entra` need, which the new one has by default. The old one could also
+  use Azure, list and activate PIM roles and raise Planner tasks, which the new one does only when
+  asked to: its README says how to keep all of that.
+
+### Changed
+
+- `ldo entra token graph` also says whether the token covers the Message Center, Planner, and the names
+  of Entra roles and groups that `ldo pim` shows.
+- When Graph refuses an `ldo pim` command, the hint names `write_areas = ["pim"]`, which listing
+  requests and activating a role need.
+
 ## 0.21.1
 
 ### Fixed

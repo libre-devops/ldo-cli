@@ -26,6 +26,12 @@ src/libre_devops_helpers/
                         entra, logicapp, xdr) whose modules each register their own commands.
 ```
 
+`deploy/app-registration/` is Terraform for the app registration `ldo` signs in as, applied by
+the person setting it up. It lists each area's permissions by hand, so a command that comes to
+need another one needs it there, in its README and in its `terraform test` file too:
+`tests/project/test_app_registration.py` holds the lists against the features' `REQUIREMENTS`.
+`just terraform` checks and tests it.
+
 `tests/project/test_package_surface.py` enforces the layering: `core` imports nothing of
 ours, a feature imports only `core` and its vendor layer, `cli` sits on top. Cross-cutting
 code (auth, HTTP, input parsing) goes in `core` or the vendor layer, never in a feature. A new

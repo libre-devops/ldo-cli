@@ -13,8 +13,9 @@
 # to be proven before the code moves to a GitLab of its own. What depends on where it runs
 # is a variable, to set at the project or group level there:
 #
-#   UV_IMAGE_REPOSITORY, PODMAN_IMAGE, GITLEAKS_IMAGE   the images, e.g. through a proxy
-#   UV_DEFAULT_INDEX                                    a package index proxy (uv reads it)
+#   UV_IMAGE_REPOSITORY, PODMAN_IMAGE,
+#   GITLEAKS_IMAGE, TERRAFORM_IMAGE       the images, e.g. through a proxy
+#   UV_DEFAULT_INDEX                      a package index proxy (uv reads it)
 #
 # tests/project/test_gitlab_ci.py keeps the versions here in step with the GitHub workflows
 # and the Containerfile, which Dependabot updates; it cannot update this file.
@@ -41,6 +42,7 @@ variables:
   PODMAN_IMAGE: quay.io/podman/stable:v5.8.7-immutable@sha256:f345d8d4fddea244d3a1ced27bcec82d14cc9e32cb5ead7f5882b0baf59dc8b0
   GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
   PIP_AUDIT_VERSION: "2.10.1"
+  TERRAFORM_IMAGE: docker.io/hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
   TRIVY_VERSION: "0.77.0"
   # From the release's checksums file. Bump both together.
   TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
@@ -100,6 +102,20 @@ audit:
     - uv export --frozen --all-extras --format requirements-txt --no-emit-project --output-file /tmp/requirements.txt
     - uvx "pip-audit==${PIP_AUDIT_VERSION}" --strict --disable-pip --require-hashes --requirement /tmp/requirements.txt
 
+# deploy/ holds Terraform for the person setting the tool up. Nothing here signs in or applies: the
+# tests mock the provider.
+terraform:
+  stage: check
+  image:
+    name: $TERRAFORM_IMAGE
+    entrypoint: [""]
+  before_script: []
+  script:
+    - terraform -chdir=deploy/app-registration fmt -check -diff -recursive
+    - terraform -chdir=deploy/app-registration init -backend=false -input=false -lockfile=readonly
+    - terraform -chdir=deploy/app-registration validate
+    - terraform -chdir=deploy/app-registration test
+
 # Every supported Python but the coverage job's. Includes the rebrand test, which renames a
 # copy of the repository and runs its whole suite.
 test:
@@ -138,7 +154,7 @@ coverage:
 # Built once here; the release publishes these exact files rather than rebuilding.
 build:
   stage: build
-  needs: [secrets, lint, audit, test, coverage]
+  needs: [secrets, lint, audit, terraform, test, coverage]
   # None of their artifacts (test reports): an sdist takes in what is in the checkout.
   dependencies: []
   script:

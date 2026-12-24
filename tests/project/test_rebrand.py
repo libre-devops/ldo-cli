@@ -16,7 +16,18 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 
 SKIP = shutil.ignore_patterns(
-    ".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", "dist", "build", "uv.lock"
+    ".git",
+    ".venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".terraform",
+    "*.tfstate",
+    "*.tfstate.*",
+    "*.tfvars",
+    "dist",
+    "build",
+    "uv.lock",
 )
 
 # A picture above it: an orange bar on blue.

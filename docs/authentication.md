@@ -95,35 +95,23 @@ uv tool install "libre-devops-helpers[keychain]"
 ## Your own app registration
 
 The Azure CLI's token carries the scopes Microsoft chose, and the PIM, incident and hunting
-scopes are not among them. Register a public client app once per tenant, grant it the
-delegated read scopes, and have an administrator consent:
-
-```bash
-app=$(az ad app create --display-name "ldo (delegated sign-in)" \
-  --public-client-redirect-uris http://localhost --is-fallback-public-client true \
-  --query appId -o tsv)
-graph=00000003-0000-0000-c000-000000000000       # Microsoft Graph
-arm=797f4846-ba00-4fd7-ba43-dac1f8f63013         # Azure Service Management
-for scope in Directory.Read.All RoleEligibilitySchedule.Read.Directory \
-  RoleAssignmentSchedule.ReadWrite.Directory RoleManagementPolicy.Read.Directory \
-  PrivilegedEligibilitySchedule.Read.AzureADGroup PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup \
-  RoleManagementPolicy.Read.AzureADGroup SecurityIncident.Read.All ThreatHunting.Read.All \
-  ServiceMessage.Read.All Tasks.ReadWrite; do
-  id=$(az ad sp show --id $graph --query "oauth2PermissionScopes[?value=='$scope'].id" -o tsv)
-  az ad app permission add --id "$app" --api $graph --api-permissions "$id=Scope"
-done
-id=$(az ad sp show --id $arm --query "oauth2PermissionScopes[?value=='user_impersonation'].id" -o tsv)
-az ad app permission add --id "$app" --api $arm --api-permissions "$id=Scope"
-az ad app permission admin-consent --id "$app"
-echo "client_id = \"$app\""
-```
+scopes are not among them. For those, `ldo` signs in as an app registration of your own, made once
+per tenant by someone who may grant admin consent. The Terraform in
+[deploy/app-registration](../deploy/app-registration/README.md#making-it) makes it: a public client
+with no secret, holding the delegated permissions of the areas you choose. By default those only read.
+It prints the profile to put in the config file:
 
 ```toml
 [microsoft.profiles.me]
 tenant_id = "<tenant guid>"
-auth = "interactive"            # or "device-code"
-client_id = "<the app id printed above>"
+auth = "interactive"            # or "device-code", where there is no browser
+client_id = "<the app's id>"
 ```
 
-Graph insists on a ReadWrite scope even to list PIM requests. `ldo` uses it to read, and
-for the one request `ldo pim activate` or `deactivate` sends when given `--write`.
+To let `ldo pim`, `ldo xdr incidents`, `ldo planner` or `ldo copilot apps` change something with
+`--write`, make the app with that area in `write_areas`, such as `write_areas = ["defender", "pim"]`.
+[Areas](../deploy/app-registration/README.md#areas) lists every one and its permissions.
+
+Graph insists on a ReadWrite scope even to list PIM requests, so `ldo pim requests` and `approvals`
+need `pim` in `write_areas` too. `ldo` uses it to read, and for the one request `ldo pim activate` or
+`deactivate` sends when given `--write`.

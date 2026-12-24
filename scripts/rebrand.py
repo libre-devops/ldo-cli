@@ -36,8 +36,22 @@ SKIP_DIRS = {
     "__pycache__",
     ".pytest_cache",
     ".ruff_cache",
+    ".terraform",
 }
-TEXT_SUFFIXES = {".py", ".toml", ".md", ".yml", ".yaml", ".txt", ".cfg", ".ini", ".sh", ""}
+TEXT_SUFFIXES = {
+    ".py",
+    ".toml",
+    ".md",
+    ".tf",
+    ".hcl",
+    ".yml",
+    ".yaml",
+    ".txt",
+    ".cfg",
+    ".ini",
+    ".sh",
+    "",
+}
 
 PACKAGE = re.compile(r"^[a-z][a-z0-9_]*$")
 DISTRIBUTION = re.compile(r"^[a-z][a-z0-9-]*[a-z0-9]$")

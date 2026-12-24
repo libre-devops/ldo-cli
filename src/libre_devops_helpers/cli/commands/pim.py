@@ -102,9 +102,9 @@ def area_hint(area: Area, text: str) -> str | None:
         return "PIM needs Microsoft Entra ID P2 or ID Governance in the tenant"
     if area != "azure" and ("PermissionScopeNotGranted" in text or "HTTP 403" in text):
         return (
-            "these views need a token with the PIM scopes; the Azure CLI's never has them. Use a "
-            'profile with auth = "interactive" or "device-code" '
-            f"(see {brand.docs('authentication')})"
+            "this needs a token with the PIM scopes, which the Azure CLI's never has: use a "
+            'profile with auth = "interactive" or "device-code". Listing requests and activating '
+            f'need its app made with write_areas = ["pim"] (see {brand.docs("authentication")})'
         )
     return None
 

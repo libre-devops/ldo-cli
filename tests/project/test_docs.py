@@ -18,6 +18,7 @@ PAGES = [
     ROOT / "AI.md",
     ROOT / ".github" / "copilot-instructions.md",
     *sorted((ROOT / "docs").glob("*.md")),
+    *sorted((ROOT / "deploy").glob("*/README.md")),
 ]
 BREAKS = {"|", "&&", "||", ";", ">", ">>", "<"}
 
