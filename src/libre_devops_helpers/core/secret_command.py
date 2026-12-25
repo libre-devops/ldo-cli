@@ -201,13 +201,16 @@ def command_line(program: str, words: Sequence[str]) -> list[str] | str:
     """What starts ``program`` with ``words``. A ValueError for a word that would not reach it
     as it is, which only a Windows batch file has."""
     if sys.platform == "win32" and program.lower().endswith((".bat", ".cmd")):
-        return batch_command_line(program, words)
+        # The system's own cmd.exe, as Windows would start by itself, but with /d: what a person
+        # has it run first (AutoRun) could print something. /s takes off the outer quotes only.
+        system = os.environ.get("SYSTEMROOT") or r"C:\Windows"
+        return rf'"{system}\System32\cmd.exe" /d /s /c "{batch_command_line(program, words)}"'
     return [program, *words]
 
 
 def batch_command_line(program: str, words: Sequence[str]) -> str:
-    """The command line that starts a Windows batch file, which cmd.exe reads first. Inside
-    quotes it leaves all but a few characters alone: a ValueError for a word with one."""
+    """What cmd.exe is given to run a Windows batch file with ``words``. Inside quotes it leaves
+    all but a few characters alone: a ValueError for a word with one."""
     for word in words:
         if any(character in _CMD_CHANGES or character < " " for character in word):
             raise ValueError(

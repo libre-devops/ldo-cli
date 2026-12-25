@@ -220,22 +220,22 @@ def test_a_file_that_may_not_be_run_is_no_program(tmp_path, monkeypatch):
 
 def test_windows_finds_a_program_by_the_endings_it_knows(tmp_path, monkeypatch):
     monkeypatch.setattr("libre_devops_helpers.core.process.sys.platform", "win32")
-    for name in ("bw", "bw.CMD", "op.EXE", "op.CMD", "notes.txt", "python3.11.EXE"):
+    for name in ("bw", "bw.cmd", "op.exe", "op.cmd", "notes.txt", "python3.11.exe"):
         (tmp_path / name).write_text("", encoding="utf-8")
         (tmp_path / name).chmod(0o755)
     monkeypatch.setenv("PATH", f'"{tmp_path}"')  # quotes are allowed around one
     monkeypatch.setenv("PATHEXT", ".COM;.EXE;;.BAT;.CMD")
     for name, found in {
-        "bw": "bw.CMD",  # not the script for a shell beside it
-        "op": "op.EXE",
-        "op.CMD": "op.CMD",
-        "python3.11": "python3.11.EXE",
+        "bw": "bw.cmd",  # not the script for a shell beside it
+        "op": "op.exe",
+        "op.cmd": "op.cmd",
+        "python3.11": "python3.11.exe",
         "notes": None,
         "notes.txt": None,
     }.items():
         assert find_program(name) == (str(tmp_path / found) if found else None)
     monkeypatch.delenv("PATHEXT")
-    assert find_program("op") == str(tmp_path / "op.EXE")
+    assert find_program("op") == str(tmp_path / "op.exe")
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows has them")

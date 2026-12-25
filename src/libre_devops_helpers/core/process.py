@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 # What Windows takes for a program when PATHEXT does not say.
-_ENDINGS = ".COM;.EXE;.BAT;.CMD"
+_ENDINGS = ".com;.exe;.bat;.cmd"
 
 
 def find_program(name: str) -> str | None:
@@ -47,8 +47,9 @@ def program_at(path: Path) -> str | None:
     None."""
     endings = [""]
     if sys.platform == "win32":
-        known = [ending for ending in os.environ.get("PATHEXT", _ENDINGS).split(";") if ending]
-        if path.suffix.lower() not in (ending.lower() for ending in known):
+        listed = os.environ.get("PATHEXT", _ENDINGS).lower().split(";")
+        known = [ending for ending in listed if ending]
+        if path.suffix.lower() not in known:
             endings = known
     for ending in endings:
         program = f"{path}{ending}"

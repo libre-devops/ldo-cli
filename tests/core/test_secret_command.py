@@ -17,6 +17,7 @@ from libre_devops_helpers.core.secret_command import (
     SIZE_LIMIT,
     SecretCommand,
     batch_command_line,
+    command_line,
     secret_in,
 )
 
@@ -303,6 +304,24 @@ def test_a_batch_file_gets_its_words_as_they_are(tmp_path, folder):
     assert command(str(batch), *words).read() == ascii(words)
     said = refused(command(str(batch), "%PATH%"), ConfigError)
     assert "password_command cannot be run: Windows runs show.cmd through cmd.exe" in said
+
+
+@pytest.mark.skipif(not ON_WINDOWS, reason="only Windows has them")
+def test_a_batch_file_is_run_by_the_systems_own_cmd_without_what_a_person_has_it_run_first():
+    line = command_line(r"C:\Tools\az.CMD", ["a b"])
+    cmd = os.path.join(os.environ["SYSTEMROOT"], "System32", "cmd.exe")
+    assert line == rf'"{cmd}" /d /s /c ""C:\Tools\az.CMD" "a b""'
+    assert os.path.isfile(cmd)
+
+
+@pytest.mark.skipif(not ON_WINDOWS, reason="only Windows has them")
+@pytest.mark.parametrize("ending", ["exit /b 3", "cmd /d /c exit 3"])
+def test_a_batch_file_that_fails_gives_no_secret(tmp_path, ending):
+    batch = tmp_path / "show.cmd"
+    batch.write_text(f"@echo s3cret\n@{ending}\n", encoding="utf-8")
+    assert "show.cmd ended with exit code 3, so password_command gave no" in refused(
+        command(str(batch))
+    )
 
 
 @pytest.mark.skipif(not ON_WINDOWS, reason="only Windows looks in the current folder")
