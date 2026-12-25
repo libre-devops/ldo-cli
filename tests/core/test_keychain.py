@@ -126,8 +126,8 @@ def test_every_tool_changes_a_credential_under_the_same_lock(case):
     store, api = windows()
     lock = case["value"].replace("SERVICE", SERVICE)
     store.save("snow-dev", "p4ss")
-    assert store.delete("snow-dev") is True
-    assert store.delete("snow-dev") is False
+    removed = [store.delete("snow-dev"), store.delete("snow-dev")]
+    assert removed == [True, False]
     changes = ["write", "settle", "read", "delete", "settle", "read", "delete"]
     assert api.calls == [(change, lock) for change in changes]
     # Reading needs no turn, and one that fails is given up.
@@ -204,8 +204,8 @@ def test_every_tool_changes_a_credential_again_until_windows_has_it(case):
     store.save("snow-dev", "p4ss")
     assert store.load("snow-dev") == "p4ss"
     api.mixes_up = tries - 1
-    assert store.delete("snow-dev") is True
-    assert store.load("snow-dev") is None
+    removed = store.delete("snow-dev")
+    assert (removed, store.load("snow-dev")) == (True, None)
     calls = [call for call, _ in api.calls]
     assert (calls.count("write"), calls.count("delete")) == (tries, tries)
     # It does not try for ever, and says so.
@@ -444,7 +444,8 @@ import sys
 from libre_devops_helpers.core.keychain import open_keychain
 store, name, remove = open_keychain(), sys.argv[1], sys.argv[2] == "remove"
 store.save(name, "kept")
-assert not remove or store.delete(name)
+if remove and not store.delete(name):
+    sys.exit("it was not there to remove")
 """
 
 
