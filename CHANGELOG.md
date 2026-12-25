@@ -21,6 +21,7 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   of Entra roles and groups that `ldo pim` shows.
 - When Graph refuses an `ldo pim` command, the hint names `write_areas = ["pim"]`, which listing
   requests and activating a role need.
+- The default image has the Azure CLI 2.94.1.
 
 ### Fixed
 
