@@ -79,11 +79,10 @@ def sign_out(ctx: typer.Context, profile: ProfileOption = None) -> None:
     """Forget the kept sign-in, so the next command signs in afresh."""
     runtime = get_runtime(ctx).servicenow
     selected = runtime.profile(profile)
-    credential = runtime.credential(selected)
-    if not isinstance(credential, OAuthCredential):
+    if selected.auth == "basic":
         render.note(f"profile {selected.name!r} uses basic sign-in, so nothing is kept")
         return
-    if credential.sign_out():
+    if runtime.sign_out(selected):
         render.note(f"Forgot the sign-in kept for {selected.name} ({selected.host}).")
     else:
         render.note(f"No sign-in was kept for {selected.name}.")

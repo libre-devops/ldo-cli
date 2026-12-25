@@ -10,7 +10,6 @@ CLI tool or the network.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 import threading
@@ -35,14 +34,14 @@ from libre_devops_helpers.core.browser import can_launch_browser
 from libre_devops_helpers.core.config import ConfigFile, load_config_file
 from libre_devops_helpers.core.errors import ConfigError, ConfigNotFoundError
 from libre_devops_helpers.core.keychain import Keychain, open_keychain
-from libre_devops_helpers.core.process import Runner
+from libre_devops_helpers.core.process import Runner, find_program
 from libre_devops_helpers.core.token_store import TokenStore
 from libre_devops_helpers.microsoft.auth import credential_for
 from libre_devops_helpers.microsoft.automation import AutomationClient
 from libre_devops_helpers.microsoft.azcli import AzCli
 from libre_devops_helpers.microsoft.azure import AzureClient
+from libre_devops_helpers.microsoft.config import DELEGATED_AUTH, MicrosoftConfig, Profile
 from libre_devops_helpers.microsoft.config import SECTION as MICROSOFT
-from libre_devops_helpers.microsoft.config import MicrosoftConfig, Profile
 from libre_devops_helpers.microsoft.config import from_file as microsoft_from_file
 from libre_devops_helpers.microsoft.copilot.catalog import CatalogClient
 from libre_devops_helpers.microsoft.detections import DetectionsClient
@@ -149,7 +148,7 @@ class Runtime:
     # Opens the operating system's store of secrets (tests pass one of their own).
     keychain: Callable[[], Keychain] = open_keychain
     # How the local tools a command runs (terraform, terraform-docs) are found and run.
-    find_command: Callable[[str], str | None] = shutil.which
+    find_command: Callable[[str], str | None] = find_program
     command_runner: Runner = subprocess.run
     _file: ConfigFile | None = field(default=None, init=False)
     _microsoft: MicrosoftRuntime | None = field(default=None, init=False)
@@ -281,6 +280,8 @@ class MicrosoftRuntime:
 
     def sign_out(self, profile: Profile) -> bool:
         """Forget the sign-in ``profile`` keeps between commands. True when it had one."""
+        if profile.auth not in DELEGATED_AUTH:
+            return False  # it keeps none, and its secret need not be read to know that
         credential = credential_for(
             profile,
             runner=self.runtime.az_runner,

@@ -110,15 +110,21 @@ def test_what_runs_is_listed_by_what_the_system_has(tmp_path):
             cmd, 0, "  12 /tmp/a folder/plugin\n 4\nId Path\n\n34 C:\\plugin.exe\n", ""
         )
 
+    def which(name):
+        return f"/found/{name}"
+
     found = [(12, "/tmp/a folder/plugin"), (34, "C:\\plugin.exe")]
-    assert running("darwin", runner=runner) == found
-    assert running("win32", runner=runner) == found
-    assert asked == ["ps", "powershell"]
+    assert running("darwin", which=which, runner=runner) == found
+    assert running("win32", which=which, runner=runner) == found
+    # By its full path, so that Windows does not start one from the current folder.
+    assert asked == ["/found/ps", "/found/powershell"]
 
     def missing(cmd, **options):
         raise FileNotFoundError(2, "No such file or directory")
 
-    assert running("darwin", runner=missing) == []
+    assert running("darwin", which=which, runner=missing) == []
+    assert running("win32", which=lambda name: None, runner=runner) == []
+    assert len(asked) == 2
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="making links needs privileges on Windows")

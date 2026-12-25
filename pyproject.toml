@@ -108,6 +108,7 @@ select = [
     "S",  # security (bandit's rules)
     # A docstring on every public module, class, method and function: say what it gives.
     "D100", "D101", "D102", "D103", "D104",
+    "TID251",  # what may not be used: see banned-api below
 ]
 ignore = [
     # S105 to S107 flag any string given to a name like "token" or "secret". Here those
@@ -121,13 +122,16 @@ ignore = [
 # Past ten paths through it, a function no longer fits in a reader's head: split it.
 max-complexity = 10
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"shutil.which".msg = "On Windows it finds a program in the current folder first, which may be anyone's: use core.process.find_program."
+
 [tool.ruff.lint.per-file-ignores]
 # Tests assert, run the tools they test, pick random inputs, and name made-up paths that
 # are never written to. A fake API is a routing table, read top to bottom, so the
 # complexity limit is for the package, not its fakes.
-"tests/**" = ["S101", "S108", "S311", "S603", "C901", "D1"]
+"tests/**" = ["S101", "S108", "S311", "S603", "C901", "D1", "TID251"]
 # The scripts run the project's own tools (uv, git), with arguments they build themselves.
-"scripts/**" = ["S603"]
+"scripts/**" = ["S603", "TID251"]
 
 [tool.mypy]
 # Type hints are checked, not only read: strictly, on the package. The tests are checked

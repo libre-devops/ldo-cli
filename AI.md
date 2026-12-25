@@ -134,6 +134,8 @@ name in code: use `core/brand.py` (`brand.COMMAND`, `brand.env_var("X")`,
 - Colour is decided once, in `core/colour.py` (the root's `--colour` flag, `NO_COLOR`,
   `FORCE_COLOR`, a terminal). Style with `colour.style`, or a `(text, colour)` table cell;
   sort and de-duplicate with `core/sorting.py`, never `sorted()` on display text.
+- A program is found with `core.process.find_program`, never `shutil.which` or its bare name:
+  on Windows those look in the current folder first, which may be anyone's.
 - All HTTP goes through `core.http.ApiClient`, which applies `core/network.py` (the proxy
   and `no_proxy`) and `core/trust.py` (the public roots, the OS store and `ca_bundle`), and
   `az` runs with the same through `network.subprocess_env()`. Never call `requests` directly.
@@ -142,6 +144,8 @@ name in code: use `core/brand.py` (`brand.COMMAND`, `brand.env_var("X")`,
   through. A token or secret is never printed (only with an explicit `--raw`), never logged,
   and never accepted on the command line. A proxy address can hold a password: show one only
   through `network.redact` (a `Route`'s `shown`).
+- A profile's secret comes from `core.keychain.find`: its variable, the keychain, or a command
+  that prints it (`core/secret_command.py`), which only your own config file can give.
 - Help text is rendered as markdown: no `<`, no `*`, and paragraphs reflow. A test checks.
 - Do not hide findings from a scanner or linter by renaming things; fix the code, or say it
   is a false positive and why.

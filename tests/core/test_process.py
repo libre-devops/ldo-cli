@@ -1,11 +1,12 @@
 import os
 import subprocess
+import sys
 
 import pytest
 
 from fakes.process import FakeRunner
 from libre_devops_helpers.core.errors import CommandError
-from libre_devops_helpers.core.process import CommandRunner, Outcome
+from libre_devops_helpers.core.process import CommandRunner, Outcome, find_program, program_at
 
 
 def runner(respond, **options) -> tuple[CommandRunner, FakeRunner]:
@@ -101,7 +102,7 @@ def test_a_timeout_is_reported():
 
 
 def test_a_missing_tool_gives_the_install_hint(monkeypatch):
-    monkeypatch.setattr("shutil.which", lambda name: None)
+    monkeypatch.setenv("PATH", "")
     tool = CommandRunner("terraform", install_hint="install it from developer.hashicorp.com")
     with pytest.raises(CommandError, match="'terraform' is not on PATH") as caught:
         tool.run("version")
@@ -151,3 +152,95 @@ def test_an_exchange_with_a_tool_that_is_stopped_or_cannot_start_is_an_error():
     for tool, why in ((stopped, "stopped by signal 9"), (missing, "Permission denied")):
         with pytest.raises(CommandError, match=why):
             CommandRunner("vault", "/usr/bin/vault", runner=tool).exchange("lookup")
+
+
+# Finding a program ---------------------------------------------------------------------
+
+
+def install(folder, name="az", says="hello"):
+    """A program called ``name`` in ``folder``, which prints ``says``."""
+    folder.mkdir(exist_ok=True)
+    path = folder / (f"{name}.cmd" if sys.platform == "win32" else name)
+    echo = f"@echo {says}\n" if sys.platform == "win32" else f"#!/bin/sh\necho {says}\n"
+    path.write_text(echo, encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def same(found, path):
+    # Windows' own ending can be in capitals, and it takes both for one file.
+    return found is not None and os.path.normcase(found) == os.path.normcase(str(path))
+
+
+def test_a_program_left_in_the_current_folder_never_runs_in_place_of_the_one_on_path(
+    tmp_path, monkeypatch
+):
+    installed = install(tmp_path / "bin", says="the real one")
+    install(tmp_path / "repository", says="planted")
+    monkeypatch.chdir(tmp_path / "repository")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    assert same(find_program("az"), installed)
+    assert CommandRunner("az").run().strip() == "the real one"
+
+
+@pytest.mark.parametrize("entry", ["", ".", "repository", os.path.join("..", "x")], ids=repr)
+def test_only_the_folders_that_path_gives_in_full_are_looked_in(entry, tmp_path, monkeypatch):
+    install(tmp_path / "x")
+    install(tmp_path / "x" / "repository")
+    monkeypatch.chdir(tmp_path / "x")
+    monkeypatch.setenv("PATH", entry)
+    assert find_program("az") is None
+    installed = install(tmp_path / "bin")
+    monkeypatch.setenv("PATH", os.pathsep.join([entry, str(tmp_path / "bin")]))
+    assert same(find_program("az"), installed)
+    monkeypatch.delenv("PATH")
+    assert find_program("az") is None
+
+
+def test_the_first_folder_on_path_with_the_program_wins(tmp_path, monkeypatch):
+    (tmp_path / "empty").mkdir()
+    (tmp_path / "folder" / "az").mkdir(parents=True)  # a folder is no program
+    first = install(tmp_path / "first")
+    install(tmp_path / "second")
+    folders = ("missing", "empty", "folder", "first", "second")
+    monkeypatch.setenv("PATH", os.pathsep.join(str(tmp_path / name) for name in folders))
+    assert same(find_program("az"), first)
+    assert find_program("terraform") is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="there it is the ending that says so")
+def test_a_file_that_may_not_be_run_is_no_program(tmp_path, monkeypatch):
+    install(tmp_path / "first").chmod(0o644)
+    second = install(tmp_path / "second")
+    path = os.pathsep.join([str(tmp_path / "first"), str(tmp_path / "second")])
+    monkeypatch.setenv("PATH", path)
+    assert find_program("az") == str(second)
+    assert program_at(tmp_path / "first" / "az") is None
+
+
+def test_windows_finds_a_program_by_the_endings_it_knows(tmp_path, monkeypatch):
+    monkeypatch.setattr("libre_devops_helpers.core.process.sys.platform", "win32")
+    for name in ("bw", "bw.CMD", "op.EXE", "op.CMD", "notes.txt", "python3.11.EXE"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+        (tmp_path / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f'"{tmp_path}"')  # quotes are allowed around one
+    monkeypatch.setenv("PATHEXT", ".COM;.EXE;;.BAT;.CMD")
+    for name, found in {
+        "bw": "bw.CMD",  # not the script for a shell beside it
+        "op": "op.EXE",
+        "op.CMD": "op.CMD",
+        "python3.11": "python3.11.EXE",
+        "notes": None,
+        "notes.txt": None,
+    }.items():
+        assert find_program(name) == (str(tmp_path / found) if found else None)
+    monkeypatch.delenv("PATHEXT")
+    assert find_program("op") == str(tmp_path / "op.EXE")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows has them")
+def test_the_programs_windows_comes_with_are_found():
+    system = os.path.join(os.environ["SYSTEMROOT"], "System32")
+    assert same(find_program("cmd"), os.path.join(system, "cmd.exe"))
+    powershell = os.path.join(system, "WindowsPowerShell", "v1.0", "powershell.exe")
+    assert same(find_program("powershell"), powershell)

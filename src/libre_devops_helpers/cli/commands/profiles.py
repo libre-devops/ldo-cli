@@ -161,15 +161,17 @@ def _servicenow(runtime: Runtime) -> tuple[list[list[render.Cell]], list[dict[st
 
 def _snow_signed_in(runtime: Runtime, profile: ServiceNowProfile) -> bool | None:
     """Whether a command could sign in now, without asking: a kept sign-in, or a password.
-    None when only the keychain could say: reading it can prompt, which a listing should not.
+    None when only the keychain or a password manager could say: either can prompt, which a
+    listing should not.
     """
     if profile.auth == "basic":
         found = bool(runtime.environ.get(profile.password_env))
-        return None if not found and profile.password_keychain else found
-    app_secret = profile.client_secret_keychain and not runtime.environ.get(
-        profile.client_secret_env
-    )
-    if profile.token_cache == "keychain" or app_secret:
+        elsewhere = profile.password_keychain or profile.password_command
+        return None if not found and elsewhere else found
+    app_secret = profile.client_secret_keychain or profile.client_secret_command
+    if profile.token_cache == "keychain" or (
+        app_secret and not runtime.environ.get(profile.client_secret_env)
+    ):
         return None
     try:
         credential = runtime.servicenow.credential(profile)

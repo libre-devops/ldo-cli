@@ -19,10 +19,10 @@ from libre_devops_helpers.core.auth import (
 from libre_devops_helpers.core.config import (
     CONFIG_HEADER,
     ConfigFile,
-    default_config_path,
     load_config_file,
     parse_config_file,
 )
+from libre_devops_helpers.core.config_path import default_config_path
 from libre_devops_helpers.core.errors import (
     AmbiguousError,
     ApiError,

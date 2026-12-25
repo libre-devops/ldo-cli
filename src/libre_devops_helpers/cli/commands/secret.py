@@ -1,7 +1,8 @@
 """Secret commands: keep a password or token in the operating system's keychain.
 
 A profile names a kept secret (``password_keychain``, ``client_secret_keychain`` or
-``token_keychain``), so the config file never holds one and neither does the environment.
+``token_keychain``), so the config file never holds one and neither does the environment. Or it
+names a command that prints one (``password_command`` and so on), which ``list`` shows too.
 """
 
 import sys
@@ -15,8 +16,9 @@ from libre_devops_helpers.cli.options import OutputOption, SortOption, UniqueOpt
 from libre_devops_helpers.cli.render import Output
 from libre_devops_helpers.cli.runtime import Runtime
 from libre_devops_helpers.core import brand
-from libre_devops_helpers.core.errors import AuthError, InputError, NotFoundError
+from libre_devops_helpers.core.errors import AuthError, ConfigError, InputError, NotFoundError
 from libre_devops_helpers.core.keychain import checked_name
+from libre_devops_helpers.core.secret_command import SecretCommand
 from libre_devops_helpers.microsoft.auth.factory import SECRET_VARIABLE
 
 secret_app = typer.Typer(
@@ -54,7 +56,8 @@ def set_secret(
     only your own account can read it, and replaces any saved under that name. Then name it
     in a profile, never the secret itself: password_keychain = "snow-dev" for ServiceNow,
     token_keychain for Atlassian, client_secret_keychain for a Microsoft or ServiceNow app.
-    An environment variable that a profile reads still wins.
+    An environment variable that a profile reads still wins. A secret that a password manager
+    keeps need not be saved here: a profile can give the command that prints it.
     """
     runtime = get_runtime(ctx)
     checked_name(name)
@@ -104,41 +107,46 @@ def list_secrets(
     """List the secrets the config file's profiles name, and whether each is saved.
 
     It shows names only. FROM says what a command would use now: the environment variable,
-    which wins when it is set, or the keychain.
+    which wins when it is set, the keychain, or the program that a setting such as
+    password_command runs. That program is looked for, not run.
     """
     runtime = get_runtime(ctx)
     uses = _uses(runtime)
-    saved = _saved(runtime, {use.name for use in uses})
+    saved = _saved(runtime, {use.name for use in uses if use.name})
     rows: list[list[render.Cell]] = []
     records: list[dict[str, Any]] = []
     for use in uses:
-        overridden = bool(runtime.environ.get(use.variable))
-        source = "environment" if overridden else "keychain" if saved[use.name] else None
+        kept = saved[use.name] if use.name else None
+        program = _program(use)
+        source: str | None = "keychain" if kept else "command" if program else None
+        if runtime.environ.get(use.variable):
+            source = "environment"
         records.append(
             {
                 "name": use.name,
-                "saved": saved[use.name],
+                "saved": kept,
                 "vendor": use.vendor,
                 "profile": use.profile,
                 "setting": use.setting,
                 "variable": use.variable,
                 "from": source,
+                "command": program,
             }
         )
         rows.append(
             [
-                use.name,
-                render.yes_no(saved[use.name]),
+                use.name or "-",
+                render.yes_no(kept) if use.name else "-",
                 f"{use.vendor} {use.profile}",
                 use.setting,
                 use.variable,
-                source or ("nothing", "yellow"),
+                (program if source == "command" else source) or ("nothing", "yellow"),
             ]
         )
     render.emit(output, ["NAME", "SAVED", "PROFILE", "SETTING", "VARIABLE", "FROM"], rows, records)
     if not rows:
         render.note(
-            "No profile names a secret in the keychain. "
+            "No profile names a secret in the keychain, or a command that prints one. "
             f"{brand.command('secret set --help')} says how to."
         )
 
@@ -155,37 +163,55 @@ def delete_secret(ctx: typer.Context, name: NameArgument) -> None:
 
 @dataclass(frozen=True)
 class _Use:
-    """A profile's setting that names a kept secret, and the variable that wins over it."""
+    """A profile's setting that names a kept secret, or a command that prints one, and the
+    variable that wins over it."""
 
     vendor: str
     profile: str
-    setting: str
-    name: str
+    secret: str  # password, client_secret or token
     variable: str
+    name: str | None
+    command: SecretCommand | None
+
+    @property
+    def setting(self) -> str:
+        """The key it is given by."""
+        return self.command.setting if self.command else f"{self.secret}_keychain"
 
 
 def _uses(runtime: Runtime) -> list[_Use]:
     """Every secret the config file's profiles name, in the file's order."""
-    found: list[tuple[str, str, str, str | None, str]] = []
+    found: list[_Use] = []
     microsoft = runtime.microsoft.optional_config()
     for profile in microsoft.profiles.values() if microsoft else ():
-        name = profile.client_secret_keychain
-        found.append(("microsoft", profile.name, "client_secret_keychain", name, SECRET_VARIABLE))
-    for snow in runtime.servicenow.profiles():
-        password, app = snow.password_keychain, snow.client_secret_keychain
-        found += [
-            ("servicenow", snow.name, "password_keychain", password, snow.password_env),
-            ("servicenow", snow.name, "client_secret_keychain", app, snow.client_secret_env),
-        ]
-    for site in runtime.atlassian.profiles():
+        name, command = profile.client_secret_keychain, profile.client_secret_command
         found.append(
-            ("atlassian", site.name, "token_keychain", site.token_keychain, site.token_env)
+            _Use("microsoft", profile.name, "client_secret", SECRET_VARIABLE, name, command)
         )
-    return [
-        _Use(vendor, owner, setting, name, variable)
-        for vendor, owner, setting, name, variable in found
-        if name
-    ]
+    for snow in runtime.servicenow.profiles():
+        name, command = snow.password_keychain, snow.password_command
+        found.append(_Use("servicenow", snow.name, "password", snow.password_env, name, command))
+        name, command = snow.client_secret_keychain, snow.client_secret_command
+        found.append(
+            _Use("servicenow", snow.name, "client_secret", snow.client_secret_env, name, command)
+        )
+    for site in runtime.atlassian.profiles():
+        name, command = site.token_keychain, site.token_command
+        found.append(_Use("atlassian", site.name, "token", site.token_env, name, command))
+    return [use for use in found if use.name or use.command]
+
+
+def _program(use: _Use) -> str | None:
+    """The name of the program a setting runs. None, with a warning, when it would not be run,
+    and when the setting names a secret instead."""
+    if use.command is None:
+        return None
+    try:
+        use.command.program()
+    except ConfigError as exc:
+        render.warn(f"{use.vendor} {use.profile}: {exc.explained()}")
+        return None
+    return use.command.program_name
 
 
 def _saved(runtime: Runtime, names: set[str]) -> dict[str, bool | None]:

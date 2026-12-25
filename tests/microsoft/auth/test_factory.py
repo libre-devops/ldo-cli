@@ -1,9 +1,11 @@
 import pytest
 
 from fakes.azcli import az_runner
+from fakes.commands import printing, python
 from fakes.ids import CLIENT_ID, TENANT
 from fakes.keychain import FakeKeychain
 from libre_devops_helpers.core.errors import AuthError
+from libre_devops_helpers.core.secret_command import SecretCommand
 from libre_devops_helpers.core.token_store import FILE_ENV, FileStore, MemoryStore
 from libre_devops_helpers.microsoft.auth import (
     AzureCliCredential,
@@ -77,3 +79,21 @@ def test_a_client_secret_can_come_from_the_keychain_the_profile_names():
     assert keychain.asked == ["soc-app"]
     with pytest.raises(AuthError, match="no secret is saved as 'soc-app'"):
         credential_for(app, environ={}, keychain=FakeKeychain)
+
+
+def test_a_client_secret_can_come_from_the_command_the_profile_gives():
+    from fakes.http import fake_session, form_body
+
+    command = SecretCommand("client_secret_command", printing("from the vault"))
+    app = profile(auth="client-secret", client_id=CLIENT_ID, client_secret_command=command)
+    session, adapter = fake_session(
+        lambda request: (200, {"access_token": "t", "expires_in": 3600})
+    )
+    credential_for(app, environ={}, session=session).get_token(
+        "https://graph.microsoft.com", TENANT
+    )
+    assert form_body(adapter.requests[-1])["client_secret"] == "from the vault"
+    locked = SecretCommand("client_secret_command", python("raise SystemExit(1)"))
+    app = profile(auth="client-secret", client_id=CLIENT_ID, client_secret_command=locked)
+    with pytest.raises(AuthError, match="client_secret_command gave no secret"):
+        credential_for(app, environ={})

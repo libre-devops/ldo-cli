@@ -163,6 +163,25 @@ def test_a_profile_can_name_the_secrets_its_keychain_holds():
         parse(sign_in="sdk", client_secret_keychain="snow-app")
 
 
+def test_a_profile_can_give_the_commands_that_print_its_secrets():
+    dev = parse(
+        client_id="abc", password_command=["op", "read", "x"], client_secret_command=["snow-app"]
+    ).profiles["dev"]
+    assert (dev.password_command.setting, dev.password_command.words) == (
+        "password_command",
+        ("op", "read", "x"),
+    )
+    assert (dev.client_secret_command.setting, dev.client_secret_command.words) == (
+        "client_secret_command",
+        ("snow-app",),
+    )
+    assert dev.password_command.config == PATH  # which must be your own when it is run
+    with pytest.raises(ConfigError, match="set password_keychain or password_command, not both"):
+        parse(client_id="abc", password_command=["op"], password_keychain="snow-dev")
+    with pytest.raises(ConfigError, match='sign_in = "sdk"'):
+        parse(sign_in="sdk", client_secret_command=["op"])
+
+
 def test_a_secret_put_where_its_name_goes_is_refused_and_not_repeated():
     with pytest.raises(ConfigError, match="password_keychain must be the name") as caught:
         parse(client_id="abc", password_keychain="Hunter2!")

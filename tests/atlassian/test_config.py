@@ -92,3 +92,13 @@ def test_a_profile_can_name_the_token_its_keychain_holds():
     with pytest.raises(ConfigError, match="token_keychain must be the name") as caught:
         from_file(section({"work": work}))
     assert "ATATT3x" not in str(caught.value)
+
+
+def test_a_profile_can_give_the_command_that_prints_its_token():
+    work = {"site": "contoso", "email": "ana@example.com", "token_command": ["op", "read", "x"]}
+    command = from_file(section({"work": work})).profiles["work"].token_command
+    assert (command.setting, command.words) == ("token_command", ("op", "read", "x"))
+    work["token_command"] = "ATATT3x"
+    with pytest.raises(ConfigError, match="token_command must be a list") as caught:
+        from_file(section({"work": work}))
+    assert "ATATT3x" not in str(caught.value)

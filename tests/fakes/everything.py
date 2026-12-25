@@ -15,6 +15,7 @@ from fakes.atlassian import SITE as ATLASSIAN_SITE
 from fakes.atlassian import FakeSite
 from fakes.automation import FakeAutomation
 from fakes.azcli import account_json, az_runner
+from fakes.commands import printing
 from fakes.detections import rule as detection_rule
 from fakes.http import fake_session, json_body
 from fakes.ids import CLIENT_ID, SUBSCRIPTION, TENANT
@@ -72,6 +73,12 @@ tenant_id = "{TENANT}"
 auth = "client-secret"
 client_id = "{CLIENT_ID}"
 client_secret_keychain = "soc-app"
+
+[microsoft.profiles.vault]
+tenant_id = "{TENANT}"
+auth = "client-secret"
+client_id = "{CLIENT_ID}"
+client_secret_command = {json.dumps(printing("app-secret"))}
 """
 
 

@@ -173,6 +173,34 @@ def test_sign_out_forgets_the_kept_sign_in():
     assert "nothing is kept" in basic.stderr
 
 
+def test_sign_out_never_runs_a_command_for_a_secret(monkeypatch, tmp_path):
+    from fakes.commands import own_config, python
+
+    ran = tmp_path / "ran"
+    words = json.dumps(python(f"open({str(ran)!r}, 'w').close()"))
+    path = own_config(
+        monkeypatch,
+        tmp_path,
+        f"""
+[servicenow.profiles.basic]
+instance = "{INSTANCE}"
+auth = "basic"
+username = "ana"
+password_command = {words}
+
+[servicenow.profiles.app]
+instance = "{INSTANCE}"
+client_id = "{CLIENT_ID}"
+client_secret_command = {words}
+""",
+    )
+    basic = run(["snow", "sign-out", "-p", "basic"], FakeInstance(), config=path)
+    assert "nothing is kept" in basic.stderr
+    app = run(["snow", "sign-out", "-p", "app"], FakeInstance(), config=path)
+    assert "No sign-in was kept for app" in app.stderr
+    assert not ran.exists()
+
+
 def test_instance_reports_the_release_and_exits_3_without_sir():
     instance = FakeInstance()
     result = run(["snow", "instance"], instance, environ=BASIC)

@@ -33,7 +33,7 @@ import re
 import threading
 import webbrowser
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
@@ -92,7 +92,8 @@ class OAuthApp:
 
     instance: str
     client_id: str
-    client_secret: str | None  # None: from the kept sign-in, or asked for
+    # None: from the kept sign-in, or asked for.
+    client_secret: str | None = field(repr=False)
     redirect_uri: str
     public: bool = False  # a public client: no secret is asked for or sent, PKCE alone
     scope: str | None = None  # sent in the sign-in link when set, even when empty
@@ -165,9 +166,12 @@ class OAuthCredential:
             kept = self._recall()
             refresh = kept.get("refresh_token")
             if refresh:
+                # Outside the try: a client secret that cannot be had says nothing about the kept
+                # sign-in, which must not be forgotten for it.
+                secret = self._client_secret(kept)
                 try:
                     return self._grant(
-                        {"grant_type": "refresh_token", "refresh_token": refresh}, kept
+                        {"grant_type": "refresh_token", "refresh_token": refresh}, kept, secret
                     )
                 except AuthError:
                     self._forget()
@@ -205,7 +209,7 @@ class OAuthCredential:
             if not password:
                 raise self._needs_sign_in("no password to sign in with")
             form = {"grant_type": "password", "username": self.username or "", "password": password}
-            return self._grant(form, kept)
+            return self._grant(form, kept, self._client_secret(kept))
         if self._ask is None:
             raise self._needs_sign_in("signing in needs a browser and someone to paste back")
         if self.sign_in_method == "sdk":
@@ -262,7 +266,7 @@ class OAuthCredential:
             "redirect_uri": self.app.redirect_uri,
             "code_verifier": proof.verifier,
         }
-        return self._grant(form, kept)
+        return self._grant(form, kept, self._client_secret(kept))
 
     def _needs_sign_in(self, why: str) -> ReauthRequired:
         return ReauthRequired(
@@ -273,9 +277,10 @@ class OAuthCredential:
 
     # The token endpoint --------------------------------------------------------------
 
-    def _grant(self, form: Mapping[str, str], kept: dict[str, str]) -> AccessToken:
-        # A public client has no secret: PKCE (and the refresh token) prove the caller.
-        secret, typed = ("", False) if self.app.public else self._client_secret(kept)
+    def _grant(
+        self, form: Mapping[str, str], kept: dict[str, str], client_secret: tuple[str, bool]
+    ) -> AccessToken:
+        secret, typed = client_secret
         body = {"client_id": self.app.client_id, **form}
         if secret:
             body["client_secret"] = secret
@@ -302,7 +307,10 @@ class OAuthCredential:
         )
 
     def _client_secret(self, kept: Mapping[str, str]) -> tuple[str, bool]:
-        """The client secret, and whether it was typed in just now (so worth keeping)."""
+        """The client secret, and whether it was typed in just now (so worth keeping). A public
+        client has none: PKCE (and the refresh token) prove the caller."""
+        if self.app.public:
+            return "", False
         if self.app.client_secret:
             return self.app.client_secret, False
         if kept.get("client_secret"):
@@ -378,7 +386,7 @@ def credential_for(
     keychain: Callable[[], TokenStore] = open_keychain,
 ) -> Credential:
     """The credential ``profile`` describes, with its secrets from ``environ``, from the
-    keychain when it names them there, or asked for."""
+    keychain or the command it names, or asked for."""
     username = profile.username or environ.get(USERNAME_ENV, "").strip() or None
     if profile.auth == "basic":
         if not username:
@@ -386,12 +394,13 @@ def credential_for(
                 f"ServiceNow profile {profile.name!r} has no username",
                 hint=f"set username on the profile, or {USERNAME_ENV}",
             )
-        password = find(environ, profile.password_env, profile.password_keychain, keychain)
+        password = _password(profile, environ, keychain)
         if not password:
             raise AuthError(
                 f"ServiceNow profile {profile.name!r} needs a password",
                 hint=f"set {profile.password_env}, or save it in the keychain and name it in "
-                "password_keychain; the config file never holds passwords",
+                "password_keychain, or give a command that prints it as password_command; the "
+                "config file never holds passwords",
             )
         return BasicCredential(username, password)
     app = _oauth_app(profile, environ, keychain)
@@ -402,12 +411,10 @@ def credential_for(
         )
     return OAuthCredential(
         app,
-        key=f"servicenow|{profile.host}|{app.client_id}|{profile.name}",
+        key=_kept_as(profile, app.client_id),
         sign_in=profile.sign_in,
         username=username,
-        password=lambda: (
-            find(environ, profile.password_env, profile.password_keychain, keychain) or None
-        ),
+        password=lambda: _password(profile, environ, keychain) or None,
         ask=ask,
         store=store or open_store(profile.token_cache, environ=environ),
         session=session,
@@ -419,12 +426,61 @@ def credential_for(
     )
 
 
+def sign_out(
+    profile: Profile, *, environ: Mapping[str, str] = os.environ, store: TokenStore | None = None
+) -> bool:
+    """Forget the sign-in kept for ``profile``. True when there was one. No secret is read for
+    it, since reading one can ask a person something."""
+    client_id = SDK_CLIENT_ID if profile.sign_in == "sdk" else _client_id(profile, environ)
+    kept = store or open_store(profile.token_cache, environ=environ)
+    return kept.delete(_kept_as(profile, client_id))
+
+
+def _kept_as(profile: Profile, client_id: str) -> str:
+    """What the sign-in kept for ``profile`` is called in its store."""
+    return f"servicenow|{profile.host}|{client_id}|{profile.name}"
+
+
+def _password(
+    profile: Profile, environ: Mapping[str, str], keychain: Callable[[], TokenStore]
+) -> str:
+    """The profile's password, from where it says: empty when it says nowhere."""
+    return find(
+        environ,
+        profile.password_env,
+        profile.password_keychain,
+        keychain,
+        command=profile.password_command,
+    )
+
+
 def _oauth_app(
     profile: Profile, environ: Mapping[str, str], keychain: Callable[[], TokenStore]
 ) -> OAuthApp:
     """The application ``profile`` signs in through: the SDK's, or an entry of its own."""
     if profile.sign_in == "sdk":
         return OAuthApp.sdk(profile.instance)
+    secret = ""
+    client_id = _client_id(profile, environ)
+    if not profile.public_client:
+        secret = find(
+            environ,
+            profile.client_secret_env,
+            profile.client_secret_keychain,
+            keychain,
+            command=profile.client_secret_command,
+        )
+    return OAuthApp(
+        instance=profile.instance,
+        client_id=client_id,
+        client_secret=secret or None,
+        redirect_uri=profile.redirect_uri,
+        public=profile.public_client,
+    )
+
+
+def _client_id(profile: Profile, environ: Mapping[str, str]) -> str:
+    """The client id of the profile's own application registry entry."""
     client_id = profile.client_id or environ.get(CLIENT_ID_ENV, "").strip()
     if not client_id:
         raise AuthError(
@@ -435,18 +491,7 @@ def _oauth_app(
                 "signs in through the instance's own ServiceNow SDK application instead"
             ),
         )
-    secret = (
-        None
-        if profile.public_client
-        else find(environ, profile.client_secret_env, profile.client_secret_keychain, keychain)
-    )
-    return OAuthApp(
-        instance=profile.instance,
-        client_id=client_id,
-        client_secret=secret or None,
-        redirect_uri=profile.redirect_uri,
-        public=profile.public_client,
-    )
+    return client_id
 
 
 def _code_from_address(pasted: str, state: str) -> str:

@@ -3,8 +3,8 @@
 Each profile is one site and the account on it. Jira and Confluence share a site, and
 both read with the account's API token, sent with its email as HTTP Basic: the token
 reads whatever that account can, and nothing more. The token never goes in the file: it
-comes from an environment variable (``JIRA_TOKEN`` unless a profile names another), or from
-the operating system's keychain under the name a profile gives.
+comes from an environment variable (``JIRA_TOKEN`` unless a profile names another), from the
+operating system's keychain under the name a profile gives, or from the command it gives.
 Without an ``[atlassian]`` section, ``JIRA_INSTANCE``, ``JIRA_EMAIL`` and ``JIRA_TOKEN``
 make a profile called ``env``.
 """
@@ -26,10 +26,12 @@ from libre_devops_helpers.core.config import (
     keychain_name,
     load_config_file,
     reject_unknown,
+    secret_command,
     table,
     text,
 )
 from libre_devops_helpers.core.errors import ConfigError
+from libre_devops_helpers.core.secret_command import SecretCommand
 
 SECTION = "atlassian"
 ENV_PROFILE = "env"
@@ -41,7 +43,9 @@ _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SITE_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 _SECTION_KEYS = frozenset({"default_profile", "profiles"})
-_PROFILE_KEYS = frozenset({"description", "site", "email", "token_env", "token_keychain"})
+_PROFILE_KEYS = frozenset(
+    {"description", "site", "email", "token_env", "token_keychain", "token_command"}
+)
 
 CONFIG_TEMPLATE = f"""\
 # Atlassian Cloud sites, for Jira and Confluence. Each profile is a site and the account
@@ -59,6 +63,8 @@ email = "you@example.com"
 # token_env = "{TOKEN_ENV}"   another variable, for a second site
 # token_keychain = "jira"   the name of a token kept in the operating system's keychain
 #                           ({brand.COMMAND} secret set jira); the variable wins if set
+# token_command = ["op", "read", "op://Work/Jira/token"]   or a command that prints it, such
+#                           as a password manager's
 """
 
 
@@ -71,6 +77,7 @@ class Profile:
     email: str
     token_env: str = TOKEN_ENV
     token_keychain: str | None = None  # its name in the operating system's keychain
+    token_command: SecretCommand | None = None  # or the command that prints it
     description: str = ""
 
     @property
@@ -137,7 +144,7 @@ def from_file(file: ConfigFile) -> AtlassianConfig | None:
     where = f"{file.path}: [{SECTION}]"
     reject_unknown(section, _SECTION_KEYS, where)
     profiles = {
-        name: _parse_profile(name, value, str(file.path))
+        name: _parse_profile(name, value, file.path)
         for name, value in table(section.get("profiles", {}), f"{where}.profiles").items()
     }
     default = text(section, "default_profile", where)
@@ -165,7 +172,7 @@ def profile_from_env(environ: Mapping[str, str] = os.environ) -> Profile | None:
     )
 
 
-def _parse_profile(name: str, value: Any, path: str) -> Profile:
+def _parse_profile(name: str, value: Any, path: Path) -> Profile:
     where = f"{path}: [{SECTION}.profiles.{name}]"
     check_name(name, where)
     body = table(value, where)
@@ -183,6 +190,7 @@ def _parse_profile(name: str, value: Any, path: str) -> Profile:
         email=_email(email, where),
         token_env=token_env,
         token_keychain=keychain_name(body, "token_keychain", where),
+        token_command=secret_command(body, "token_command", where, path),
         description=text(body, "description", where) or "",
     )
 

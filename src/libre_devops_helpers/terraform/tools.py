@@ -5,13 +5,12 @@ install it."""
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from libre_devops_helpers.core.errors import CommandError
-from libre_devops_helpers.core.process import CommandRunner, Runner
+from libre_devops_helpers.core.process import CommandRunner, Runner, find_program
 
 Finder = Callable[[str], "str | None"]
 # terraform first, as the module's own tool; OpenTofu's formats the same.
@@ -29,7 +28,7 @@ class TfpolicyRunner(CommandRunner):
 
 
 def formatter(
-    *, which: Finder = shutil.which, runner: Runner = subprocess.run
+    *, which: Finder = find_program, runner: Runner = subprocess.run
 ) -> CommandRunner | None:
     """terraform, else tofu, as found on PATH; None when neither is there."""
     for name in FORMATTERS:
@@ -40,7 +39,7 @@ def formatter(
 
 
 def require_formatter(
-    *, which: Finder = shutil.which, runner: Runner = subprocess.run
+    *, which: Finder = find_program, runner: Runner = subprocess.run
 ) -> CommandRunner:
     """terraform, else tofu, as found on PATH: a CommandError saying how to install it when
     neither is there."""
@@ -61,7 +60,7 @@ def format_code(tool: CommandRunner, targets: Sequence[Path], *, recursive: bool
 
 
 def terraform_docs(
-    *, which: Finder = shutil.which, runner: Runner = subprocess.run
+    *, which: Finder = find_program, runner: Runner = subprocess.run
 ) -> CommandRunner:
     """terraform-docs, as found on PATH: a CommandError saying how to install it when not."""
     found = which("terraform-docs")
@@ -70,7 +69,7 @@ def terraform_docs(
     return CommandRunner("terraform-docs", found, runner=runner)
 
 
-def tfpolicy(*, which: Finder = shutil.which, runner: Runner = subprocess.run) -> CommandRunner:
+def tfpolicy(*, which: Finder = find_program, runner: Runner = subprocess.run) -> CommandRunner:
     """tfpolicy, as found on PATH: a CommandError saying how to install it when not."""
     found = which("tfpolicy")
     if found is None:

@@ -3,6 +3,7 @@ import re
 
 import pytest
 
+from fakes.commands import printing, python
 from fakes.http import fake_session, form_body
 from fakes.keychain import FakeKeychain
 from fakes.servicenow import (
@@ -16,12 +17,14 @@ from fakes.servicenow import (
     FakeInstance,
 )
 from libre_devops_helpers.core.errors import AuthError, ReauthRequired
+from libre_devops_helpers.core.secret_command import SecretCommand
 from libre_devops_helpers.core.token_store import FileStore, MemoryStore
 from libre_devops_helpers.servicenow.auth import (
     BasicCredential,
     OAuthApp,
     OAuthCredential,
     credential_for,
+    sign_out,
 )
 from libre_devops_helpers.servicenow.config import (
     SDK_CLIENT_ID,
@@ -117,6 +120,23 @@ def test_a_refused_refresh_token_is_forgotten_and_it_signs_in_again():
     assert credential.get_token().token in instance.access
     assert instance.grants == ["refresh_token", "password"]
     assert any("refused" in notice for notice in notices)
+
+
+def test_a_kept_sign_in_is_not_forgotten_for_want_of_the_client_secret():
+    # As in a scheduled run without the variable that holds it: nothing was refused.
+    instance = FakeInstance()
+    store = MemoryStore()
+    store.save(KEY, json.dumps({"refresh_token": "kept"}))
+    credential, notices = oauth(instance, secret=None, store=store)
+    with pytest.raises(ReauthRequired, match="no client secret"):
+        credential.get_token()
+    assert json.loads(store.load(KEY)) == {"refresh_token": "kept"}
+    assert notices == []
+    assert instance.grants == []
+
+
+def test_an_application_never_shows_its_secret():
+    assert CLIENT_SECRET not in repr(OAuthApp(INSTANCE, CLIENT_ID, CLIENT_SECRET, REDIRECT))
 
 
 def test_the_browser_sign_in_uses_pkce_and_the_pasted_address():
@@ -489,3 +509,64 @@ def test_the_factory_reads_secrets_a_profile_names_from_the_keychain():
     )
     assert credential.get_token(INSTANCE, "").token
     assert instance.grants == ["password"]
+
+
+def test_the_factory_reads_secrets_from_the_commands_a_profile_gives():
+    password = SecretCommand("password_command", printing(PASSWORD))
+    app = SecretCommand("client_secret_command", printing(CLIENT_SECRET))
+    basic = Profile("dev", INSTANCE, username=USERNAME, auth="basic", password_command=password)
+    sent = credential_for(basic, environ={})
+    assert sent.authorization() == BasicCredential(USERNAME, PASSWORD).authorization()
+    instance = FakeInstance()
+    oauth = Profile(
+        "dev",
+        INSTANCE,
+        username=USERNAME,
+        client_id=CLIENT_ID,
+        sign_in="password",
+        password_command=password,
+        client_secret_command=app,
+    )
+    credential = credential_for(
+        oauth, environ={}, session=fake_session(instance)[0], store=MemoryStore()
+    )
+    assert credential.get_token(INSTANCE, "").token
+    assert instance.grants == ["password"]
+
+
+def test_the_password_command_is_not_run_while_the_kept_sign_in_serves(tmp_path):
+    ran = tmp_path / "ran"
+    words = python(f"open({str(ran)!r}, 'a').write('x'); print({PASSWORD!r})")
+    profile = Profile(
+        "dev",
+        INSTANCE,
+        username=USERNAME,
+        client_id=CLIENT_ID,
+        sign_in="password",
+        password_command=SecretCommand("password_command", words),
+    )
+    instance, store = FakeInstance(), MemoryStore()
+    for _ in range(3):  # three commands, one after another
+        credential = credential_for(
+            profile,
+            environ={"SNOW_CLIENT_SECRET": CLIENT_SECRET},
+            session=fake_session(instance)[0],
+            store=store,
+        )
+        assert credential.get_token(INSTANCE, "").token
+    assert instance.grants == ["password", "refresh_token", "refresh_token"]
+    assert ran.read_text(encoding="utf-8") == "x"
+
+
+def test_signing_out_reads_no_secret():
+    stops = SecretCommand("password_command", python("raise SystemExit('it was run')"))
+    app = SecretCommand("client_secret_command", stops.words)
+    own = Profile(
+        "dev", INSTANCE, client_id=CLIENT_ID, password_command=stops, client_secret_command=app
+    )
+    sdk = Profile("sdk", INSTANCE, sign_in="sdk", public_client=True)
+    for profile, client in ((own, CLIENT_ID), (sdk, SDK_CLIENT_ID)):
+        store = MemoryStore()
+        store.save(f"servicenow|{own.host}|{client}|{profile.name}", '{"refresh_token": "kept"}')
+        assert sign_out(profile, environ={}, store=store) is True
+        assert sign_out(profile, environ={}, store=store) is False

@@ -140,3 +140,32 @@ client_secret_keychain = "snow-app"
     assert signed_in({}) == {"basic": None, "app": None}
     given = {"SNOW_INSTANCE_PASSWORD": "p", "SNOW_CLIENT_SECRET": "s"}
     assert signed_in(given) == {"basic": True, "app": False}
+
+
+def test_profiles_never_runs_a_command_to_say_who_is_signed_in(monkeypatch, tmp_path):
+    from fakes.commands import own_config, python
+    from fakes.servicenow import INSTANCE
+
+    ran = tmp_path / "ran"
+    words = json.dumps(python(f"open({str(ran)!r}, 'w').close()"))
+    config = own_config(
+        monkeypatch,
+        tmp_path,
+        f"""
+[servicenow.profiles.basic]
+instance = "{INSTANCE}"
+auth = "basic"
+username = "ana"
+password_command = {words}
+
+[servicenow.profiles.app]
+instance = "{INSTANCE}"
+client_id = "0123456789abcdef0123456789abcdef"
+client_secret_command = {words}
+""",
+    )
+    result = runner.invoke(app, ["profiles", "-o", "json"], obj=runtime(config, routes({})))
+    assert result.exit_code == 0, result.output
+    signed_in = {row["name"]: row["signed_in"] for row in json.loads(result.stdout)}
+    assert signed_in == {"basic": None, "app": None}
+    assert not ran.exists()

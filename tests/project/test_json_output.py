@@ -20,6 +20,7 @@ import pytest
 
 from fakes import copilot, tfpolicy
 from fakes.analyzer import write_windows_zip
+from fakes.commands import own_config
 from fakes.everything import CATALOG_APP_ID, CONFIG, Everything, invoke
 from fakes.ids import SUBSCRIPTION
 from fakes.kusto import HUNT_TESTS, RULE, TESTS, write_hunts, write_queries, write_suite
@@ -288,10 +289,9 @@ def _merge(shapes: list[Any]) -> Any:
 
 
 @pytest.fixture
-def config_file(tmp_path):
-    path = tmp_path / "config.toml"
-    path.write_text(CONFIG, encoding="utf-8")
-    return path
+def config_file(monkeypatch, tmp_path):
+    # Your own, as only that one can name a command that prints a secret.
+    return own_config(monkeypatch, tmp_path, CONFIG)
 
 
 @pytest.fixture

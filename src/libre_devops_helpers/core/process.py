@@ -11,10 +11,11 @@ import itertools
 import json
 import logging
 import os
-import shutil
 import subprocess
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from libre_devops_helpers.core import colour
@@ -23,6 +24,37 @@ from libre_devops_helpers.core.errors import CommandError
 log = logging.getLogger(__name__)
 
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
+# What Windows takes for a program when PATHEXT does not say.
+_ENDINGS = ".COM;.EXE;.BAT;.CMD"
+
+
+def find_program(name: str) -> str | None:
+    """Where the program called ``name`` is, in full, or None when ``PATH`` does not lead to it.
+
+    ``shutil.which`` looks in the current folder too, and on Windows it looks there first: a file
+    left in a folder you work in, such as a cloned repository, would run in place of the program.
+    Only the folders that ``PATH`` gives in full are looked in here.
+    """
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        folder = Path(entry.strip('"'))  # Windows allows quotes around one
+        if folder.is_absolute() and (found := program_at(folder / name)):
+            return found
+    return None
+
+
+def program_at(path: Path) -> str | None:
+    """``path`` when a program is there, with the ending Windows lets a name go without, or
+    None."""
+    endings = [""]
+    if sys.platform == "win32":
+        known = [ending for ending in os.environ.get("PATHEXT", _ENDINGS).split(";") if ending]
+        if path.suffix.lower() not in (ending.lower() for ending in known):
+            endings = known
+    for ending in endings:
+        program = f"{path}{ending}"
+        if os.path.isfile(program) and os.access(program, os.X_OK):
+            return program
+    return None
 
 
 @dataclass(frozen=True)
@@ -79,7 +111,7 @@ class CommandRunner:
     def executable(self) -> str:
         """Path to the tool, resolved on first use so importing never requires it."""
         if self._executable is None:
-            found = shutil.which(self.name)
+            found = find_program(self.name)
             if found is None:
                 raise self.error_type(f"'{self.name}' is not on PATH", hint=self._install_hint)
             self._executable = found

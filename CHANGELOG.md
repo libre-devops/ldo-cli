@@ -3,6 +3,30 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Security
+
+- On Windows, `ldo` ran a program called `az` from the current folder in place of the Azure CLI, so any
+  command run in a folder with an `az.cmd` of somebody else's in it ran that. So it was for `terraform`,
+  `terraform-docs`, `tfpolicy` and `powershell`. A program is now taken only from the folders that `PATH`
+  gives in full, on every system.
+
+### Added
+
+- `password_command`, `client_secret_command` and `token_command`: a profile can give the command that
+  prints its secret. So 1Password, Bitwarden, KeePassXC, `pass`, Azure Key Vault or a script of your own
+  can keep it, on Linux, macOS and Windows, and in WSL it can be one that Windows keeps. Only your own
+  config file can give one, no shell reads it, and what it prints is never shown or logged.
+- `ldo secret list` shows these too, with the program each would run. In its JSON `command` is new, and
+  `name` and `saved` are null for one.
+
+### Fixed
+
+- A kept ServiceNow sign-in is no longer forgotten when there is no client secret to use it with, as in a
+  scheduled run without the variable.
+- `ldo snow sign-out` and `ldo entra sign-out` no longer read a profile's secrets.
+
 ## 0.23.0
 
 ### Added

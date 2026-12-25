@@ -8,13 +8,13 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from libre_devops_helpers.core import brand
 from libre_devops_helpers.core.errors import CommandError
-from libre_devops_helpers.core.process import Runner
+from libre_devops_helpers.core.process import Runner, find_program
 
 # Where Linux keeps what every running program was started from, and what lists it elsewhere.
 _PROC = Path("/proc")
@@ -68,16 +68,25 @@ def _stop_programs(name: str) -> None:
 
 
 def running(
-    platform: str = sys.platform, *, proc: Path = _PROC, runner: Runner = subprocess.run
+    platform: str = sys.platform,
+    *,
+    proc: Path = _PROC,
+    which: Callable[[str], str | None] = find_program,
+    runner: Runner = subprocess.run,
 ) -> list[tuple[int, str]]:
     """The programs that are running, each by its id and the path it was started from, as far
     as this system tells."""
     if platform == "linux":
         return [(int(folder.name), _started_from(folder)) for folder in proc.glob("[0-9]*")]
-    listing = _POWERSHELL if platform == "win32" else _PS
+    name, *words = _POWERSHELL if platform == "win32" else _PS
+    # By its full path: by its name alone, Windows would look in the current folder first.
+    program = which(name)
+    if program is None:  # there is nothing here to list them with
+        return []
+    listing = [program, *words]
     try:
         said = runner(listing, capture_output=True, encoding="utf-8", errors="replace", check=False)
-    except OSError:  # there is nothing here to list them with
+    except OSError:
         return []
     lines = [line.split(maxsplit=1) for line in (said.stdout or "").splitlines()]
     return [(int(line[0]), line[1]) for line in lines if len(line) == 2 and line[0].isdigit()]

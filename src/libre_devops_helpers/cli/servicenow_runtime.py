@@ -23,6 +23,7 @@ from libre_devops_helpers.servicenow import (
     credential_for,
     from_file,
     profile_from_env,
+    sign_out,
 )
 from libre_devops_helpers.servicenow.config import (
     CLIENT_ID_ENV,
@@ -159,6 +160,10 @@ class ServiceNowRuntime:
                 keychain=runtime.keychain,
             )
         return self._credentials[profile.name]
+
+    def sign_out(self, profile: Profile) -> bool:
+        """Forget the sign-in kept for ``profile``. True when there was one."""
+        return sign_out(profile, environ=self.runtime.environ, store=self.runtime.token_store)
 
     def tables(self, profile: Profile) -> TableClient:
         """A Table API client for ``profile``, signed in by its credential, closed when the command

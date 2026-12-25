@@ -1,8 +1,11 @@
 import json
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from fakes.commands import own_config, printing, python
 from fakes.http import routes
 from fakes.ids import CLIENT_ID, TENANT
 from fakes.keychain import FakeKeychain
@@ -10,7 +13,7 @@ from fakes.servicenow import INSTANCE
 from fakes.tenant import runner, runtime
 from libre_devops_helpers.cli import app
 from libre_devops_helpers.cli.commands import secret as secret_commands
-from libre_devops_helpers.core.errors import AuthError, InputError, NotFoundError
+from libre_devops_helpers.core.errors import AuthError, ConfigError, InputError, NotFoundError
 
 CONFIG = f"""
 [microsoft.profiles.soc-app]
@@ -235,3 +238,79 @@ def test_a_command_uses_the_secret_its_profile_names(config):
     refused = runner.invoke(app, ["snow", "whoami", "-p", "dev"], obj=obj)
     assert isinstance(refused.exception, AuthError)
     assert "no secret is saved as 'snow-dev'" in str(refused.exception)
+
+
+# Commands that print a secret ----------------------------------------------------------
+
+
+def with_commands(password, token):
+    """A config file whose profiles have a command each, and one that names a kept secret."""
+    return f"""
+[servicenow.profiles.dev]
+instance = "{INSTANCE}"
+auth = "basic"
+username = "ana"
+password_command = {json.dumps(password)}
+
+[servicenow.profiles.prod]
+instance = "{INSTANCE}"
+auth = "basic"
+username = "ana"
+password_env = "PROD_PASSWORD"
+password_keychain = "snow-prod"
+
+[atlassian.profiles.site]
+site = "https://example.atlassian.net"
+email = "ana@example.com"
+token_command = {json.dumps(token)}
+"""
+
+
+def test_list_shows_the_program_a_command_would_run_without_running_it(monkeypatch, tmp_path):
+    ran = tmp_path / "ran"
+    words = python(f"open({str(ran)!r}, 'w').close()", "op://Work/ServiceNow")
+    config = own_config(monkeypatch, tmp_path, with_commands(words, ["no-such-program", "x"]))
+    keychain = FakeKeychain({"snow-prod": "p4ss-word"})
+    result = run(["secret", "list", "-o", "json"], keychain, config=config)
+    assert result.exit_code == 0, result.output
+    rows = json.loads(result.stdout)
+    name = Path(sys.executable).name
+    keys = ("profile", "setting", "name", "saved", "from", "command")
+    assert [tuple(row[key] for key in keys) for row in rows] == [
+        ("dev", "password_command", None, None, "command", name),
+        ("prod", "password_keychain", "snow-prod", True, "keychain", None),
+        ("site", "token_command", None, None, None, None),
+    ]
+    assert "atlassian site: the program that token_command starts with was not" in result.stderr
+    assert "no-such-program" not in result.output  # it may be the secret, put there by mistake
+    table = run(["secret", "list"], keychain, config=config)
+    dev = next(line for line in table.stdout.splitlines() if "servicenow dev" in line)
+    assert dev.split() == [
+        "-", "-", "servicenow", "dev", "password_command", "SNOW_INSTANCE_PASSWORD", name,
+    ]  # fmt: skip
+    assert "nothing" in table.stdout
+    assert not ran.exists()
+    given = run(
+        ["secret", "list", "-o", "json"], keychain, config=config, environ={"JIRA_TOKEN": "t"}
+    )
+    assert json.loads(given.stdout)[2]["from"] == "environment"
+
+
+def test_a_command_uses_what_the_profiles_command_prints(monkeypatch, tmp_path):
+    from fakes.servicenow import PASSWORD, FakeInstance
+
+    text = with_commands(printing(PASSWORD), ["op"])
+    config = own_config(monkeypatch, tmp_path, text)
+    whoami = ["snow", "whoami", "-p", "dev"]
+    result = runner.invoke(app, whoami, obj=runtime(config, FakeInstance()))
+    assert result.exit_code == 0, result.output
+    assert "Ana Analyst" in result.stdout
+    # The same file somewhere else is not your own, so what it names is not run.
+    copy = tmp_path / "copy.toml"
+    copy.write_text(text, encoding="utf-8")
+    refused = runner.invoke(app, whoami, obj=runtime(copy, FakeInstance()))
+    assert isinstance(refused.exception, ConfigError)
+    assert "only run from your own config file" in str(refused.exception)
+    listed = run(["secret", "list"], FakeKeychain(), config=copy)
+    assert listed.exit_code == 0, listed.output
+    assert "only run from your own config file" in listed.stderr

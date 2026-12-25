@@ -3,7 +3,7 @@
 A profile is a tenant, optionally pinned to one subscription, in one cloud, with one way
 of getting tokens. Tenant and subscription ids describe an environment, not code, so
 they live in the config file rather than the repository; a client secret never does, and
-is read from the environment, or the operating system's keychain, instead.
+is read from the environment, the operating system's keychain or a command, instead.
 """
 
 from __future__ import annotations
@@ -23,10 +23,12 @@ from libre_devops_helpers.core.config import (
     load_config_file,
     parse_config_file,
     reject_unknown,
+    secret_command,
     table,
     text,
 )
 from libre_devops_helpers.core.errors import ConfigError, InputError
+from libre_devops_helpers.core.secret_command import SecretCommand
 from libre_devops_helpers.core.token_store import DEFAULT_TOKEN_CACHE, TOKEN_CACHES
 from libre_devops_helpers.microsoft.clouds import CLOUDS, PUBLIC, Cloud, get_cloud
 from libre_devops_helpers.microsoft.resource_ids import looks_like_resource_id
@@ -61,6 +63,7 @@ _PROFILE_KEYS = frozenset(
         "workspace_id",
         "token_cache",
         "client_secret_keychain",
+        "client_secret_command",
     }
 )
 
@@ -109,6 +112,8 @@ tenant_id = "{PLACEHOLDER_ID}"
 # client_secret_keychain = "soc-app"   for client-secret: the name of a secret kept in the
 #                              operating system's keychain ({brand.COMMAND} secret set soc-app);
 #                              AZURE_CLIENT_SECRET wins if set
+# client_secret_command = ["op", "read", "op://Work/SOC app/secret"]   or a command that
+#                              prints it, such as a password manager's
 #
 # For interactive and device-code, token_cache says where the sign-in is kept between
 # commands, so you are not asked to sign in for each one:
@@ -139,8 +144,10 @@ class Profile:
     workspace_id: str | None = None
     # Where an interactive or device-code sign-in is kept between commands.
     token_cache: str = DEFAULT_TOKEN_CACHE
-    # The name a client secret is kept under in the operating system's keychain.
+    # The name a client secret is kept under in the operating system's keychain, or the command
+    # that prints it, for a password manager (core.secret_command).
     client_secret_keychain: str | None = None
+    client_secret_command: SecretCommand | None = None
 
     @property
     def kind(self) -> str:
@@ -206,8 +213,7 @@ def from_file(file: ConfigFile) -> MicrosoftConfig:
     if not isinstance(tables, dict) or not tables:
         raise ConfigError(f"{where}: define at least one [microsoft.profiles.<name>] table")
     profiles = {
-        str(name): _parse_profile(str(name), value, str(file.path))
-        for name, value in tables.items()
+        str(name): _parse_profile(str(name), value, file.path) for name, value in tables.items()
     }
     default = section.get("default_profile")
     if default is not None and (not isinstance(default, str) or default not in profiles):
@@ -215,7 +221,7 @@ def from_file(file: ConfigFile) -> MicrosoftConfig:
     return MicrosoftConfig(path=file.path, profiles=profiles, default_profile=default)
 
 
-def _parse_profile(name: str, value: object, path: str) -> Profile:
+def _parse_profile(name: str, value: object, path: Path) -> Profile:
     where = f"{path}: [microsoft.profiles.{name}]"
     check_name(name, where)
     data = table(value, where)
@@ -243,9 +249,9 @@ def _parse_profile(name: str, value: object, path: str) -> Profile:
             f'{where}: token_cache applies to auth = "interactive" or "device-code"',
             hint="the Azure CLI keeps its own sign-in, and the other methods have none to keep",
         )
-    secret = keychain_name(data, "client_secret_keychain", where)
-    if secret is not None and auth != "client-secret":
-        raise ConfigError(f'{where}: client_secret_keychain applies to auth = "client-secret"')
+    for key in ("client_secret_keychain", "client_secret_command"):
+        if key in data and auth != "client-secret":
+            raise ConfigError(f'{where}: {key} applies to auth = "client-secret"')
 
     return Profile(
         name=name,
@@ -259,7 +265,8 @@ def _parse_profile(name: str, value: object, path: str) -> Profile:
         workspace=_workspace(data, where),
         workspace_id=_workspace_id(data, where),
         token_cache=token_cache or DEFAULT_TOKEN_CACHE,
-        client_secret_keychain=secret,
+        client_secret_keychain=keychain_name(data, "client_secret_keychain", where),
+        client_secret_command=secret_command(data, "client_secret_command", where, path),
     )
 
 

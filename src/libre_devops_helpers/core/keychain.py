@@ -33,6 +33,7 @@ from typing import ClassVar, Protocol
 from libre_devops_helpers.core import brand
 from libre_devops_helpers.core.errors import AuthError, CommandError, InputError
 from libre_devops_helpers.core.process import CommandRunner, Exchange, Runner
+from libre_devops_helpers.core.secret_command import SecretCommand
 from libre_devops_helpers.core.token_store import TokenStore
 
 log = logging.getLogger(__name__)
@@ -376,15 +377,21 @@ def find(
     variable: str,
     name: str | None,
     open_store: Callable[[], TokenStore] = open_keychain,
+    command: SecretCommand | None = None,
 ) -> str:
-    """A profile's secret: from ``variable``, else the one kept as ``name`` when the profile
-    gives one. Empty when it gives none, and an AuthError when nothing is kept as ``name``."""
+    """A profile's secret: from ``variable``, else what ``command`` prints or the one kept as
+    ``name``, when the profile gives either. Empty when it gives none, and an AuthError when it
+    is not where the profile says."""
     value = environ.get(variable, "")
-    if value and name:
+    if value and (name or command):
         shows = brand.command("secret list")
         log.info(
-            "an environment variable is used, not the secret in the keychain: %s says so", shows
+            "an environment variable is used, not the keychain or command the profile names: "
+            "%s says so",
+            shows,
         )
+    if not value and command:
+        return command.read()
     if value or not name:
         return value
     kept = open_store().load(name)

@@ -13,9 +13,7 @@ section rejects unknown keys and bad values the same way.
 
 from __future__ import annotations
 
-import os
 import re
-import sys
 import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -23,8 +21,10 @@ from pathlib import Path
 from typing import Any
 
 from libre_devops_helpers.core import brand, network
+from libre_devops_helpers.core.config_path import default_config_path
 from libre_devops_helpers.core.errors import ConfigError, ConfigNotFoundError
 from libre_devops_helpers.core.keychain import NAMING, is_name
+from libre_devops_helpers.core.secret_command import SecretCommand
 from libre_devops_helpers.core.util import is_guid
 
 CONFIG_HEADER = f"""\
@@ -68,18 +68,6 @@ class ConfigFile:
         if not isinstance(value, dict):
             raise ConfigError(f"{self.path}: [{name}] must be a table")
         return value
-
-
-def default_config_path() -> Path:
-    """Where the config file lives when no explicit path is given."""
-    override = os.environ.get(brand.CONFIG_ENV)
-    if override:
-        return Path(override).expanduser()
-    if sys.platform == "win32":
-        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-    else:
-        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    return base / brand.CONFIG_DIR / "config.toml"
 
 
 def load_config_file(
@@ -150,6 +138,32 @@ def keychain_name(data: Mapping[str, Any], key: str, where: str) -> str | None:
             hint=f"save the secret with {brand.command('secret set NAME')}, and put NAME here",
         )
     return value
+
+
+def secret_command(
+    data: Mapping[str, Any], key: str, where: str, path: Path
+) -> SecretCommand | None:
+    """``data[key]`` as the command that prints a secret, None when absent, or a ConfigError.
+    ``path`` is the config file it is in. What cannot be a command may be the secret itself, and
+    is not repeated."""
+    value = data.get(key)
+    if value is None:
+        return None
+    if not _is_command(value):
+        raise ConfigError(
+            f"{where}: {key} must be a list: a program, then each of its arguments",
+            hint=f'such as {key} = ["op", "read", "op://Work/ServiceNow/password"]',
+        )
+    beside = key.replace("_command", "_keychain")
+    if beside in data:
+        raise ConfigError(f"{where}: set {beside} or {key}, not both")
+    return SecretCommand(key, tuple(value), path)
+
+
+def _is_command(value: object) -> bool:
+    if not isinstance(value, list) or not value:
+        return False
+    return all(isinstance(word, str) and "\0" not in word for word in value) and bool(value[0])
 
 
 def table(value: object, where: str) -> Mapping[str, Any]:

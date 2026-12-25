@@ -51,14 +51,21 @@ def token_for(
     environ: Mapping[str, str],
     keychain: Callable[[], TokenStore] = open_keychain,
 ) -> ApiToken:
-    """The profile's email with the token in its ``token_env``, or kept in the keychain as its
-    ``token_keychain``, or an AuthError saying how."""
-    token = find(environ, profile.token_env, profile.token_keychain, keychain).strip()
+    """The profile's email with the token in its ``token_env``, kept in the keychain as its
+    ``token_keychain``, or printed by its ``token_command``, or an AuthError saying how."""
+    token = find(
+        environ,
+        profile.token_env,
+        profile.token_keychain,
+        keychain,
+        command=profile.token_command,
+    ).strip()
     if not token:
         raise AuthError(
             f"no Atlassian API token in {profile.token_env}",
             hint=f"create one at {TOKEN_PAGE}, then export {profile.token_env}=<token>, or save "
-            "it in the keychain and name it in token_keychain",
+            "it in the keychain and name it in token_keychain, or give a command that prints it "
+            "as token_command",
         )
     return ApiToken(profile.email, token)
 
@@ -100,8 +107,7 @@ class AtlassianServiceClient(ServiceClient):
         verify: bool | str = True,
         keychain: Callable[[], TokenStore] = open_keychain,
     ) -> Self:
-        """A client for ``profile``'s site, with the token its ``token_env`` holds, or the
-        keychain does."""
+        """A client for ``profile``'s site, with the token that ``token_for`` finds."""
         profile.require_real_site()
         token = token_for(profile, environ, keychain)
         return cls.create(profile.site, token, session=session, verify=verify)

@@ -61,7 +61,7 @@ def test_a_timeout_is_reported():
 
 
 def test_missing_az_is_reported(monkeypatch):
-    monkeypatch.setattr("shutil.which", lambda name: None)
+    monkeypatch.setenv("PATH", "")
     with pytest.raises(AzCliError, match="not on PATH"):
         AzureCliRunner().run("account", "show")
 

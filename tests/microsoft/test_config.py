@@ -141,3 +141,16 @@ def test_a_client_secret_profile_can_name_the_secret_its_keychain_holds():
     assert prod.client_secret_keychain == "soc-app"
     with pytest.raises(ConfigError, match='applies to auth = "client-secret"'):
         parse(config(auth="interactive", **named))
+
+
+def test_a_client_secret_profile_can_give_the_command_that_prints_its_secret():
+    named = {"client_id": CLIENT_ID, "client_secret_command": ["op", "read", "op://Work/SOC app"]}
+    command = parse(config(auth="client-secret", **named)).profiles["prod"].client_secret_command
+    assert command.setting == "client_secret_command"
+    assert command.words == ("op", "read", "op://Work/SOC app")
+    applies = 'client_secret_command applies to auth = "client-secret"'
+    with pytest.raises(ConfigError, match=applies):
+        parse(config(auth="interactive", **named))
+    both = "set client_secret_keychain or client_secret_command, not both"
+    with pytest.raises(ConfigError, match=both):
+        parse(config(auth="client-secret", client_secret_keychain="soc-app", **named))

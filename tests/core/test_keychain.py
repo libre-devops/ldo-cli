@@ -9,6 +9,7 @@ import uuid
 
 import pytest
 
+from fakes.commands import python
 from fakes.keychain import FakeCredentialManager, FakeKeychain, FakeSecretTool, FakeSecurity
 from fakes.shared_cases import cases, ids
 from libre_devops_helpers.core import credential_manager
@@ -22,6 +23,7 @@ from libre_devops_helpers.core.keychain import (
     is_name,
     open_keychain,
 )
+from libre_devops_helpers.core.secret_command import SecretCommand
 
 SHARED = cases("keychain")
 KINDS = {
@@ -34,7 +36,7 @@ KINDS = {
 def secret_tool_is_installed(monkeypatch):
     """The Linux tool is looked for on the PATH, where a build machine has none."""
     found = "/usr/bin/secret-tool"
-    monkeypatch.setattr("libre_devops_helpers.core.process.shutil.which", lambda name: found)
+    monkeypatch.setattr("libre_devops_helpers.core.process.find_program", lambda name: found)
 
 
 def windows():
@@ -301,7 +303,7 @@ def test_the_entry_macos_could_not_tell_apart_is_never_in_the_error():
 
 
 def test_linux_without_secret_tool_says_what_to_install(monkeypatch):
-    monkeypatch.setattr("libre_devops_helpers.core.process.shutil.which", lambda name: None)
+    monkeypatch.setattr("libre_devops_helpers.core.process.find_program", lambda name: None)
     with pytest.raises(AuthError, match="cannot read the system keyring") as caught:
         SecretService().load("snow-dev")
     assert "libsecret-tools" in caught.value.hint
@@ -338,7 +340,7 @@ def test_the_environment_wins_and_the_keychain_is_then_left_alone(caplog):
     keychain = FakeKeychain({"snow-dev": "kept"})
     with caplog.at_level(logging.INFO):
         assert find({"PASSWORD": "given"}, "PASSWORD", "snow-dev", lambda: keychain) == "given"
-    assert "an environment variable is used, not the secret in the keychain" in caplog.text
+    assert "an environment variable is used, not the keychain" in caplog.text
     assert not [each for each in ("given", "snow-dev", "PASSWORD") if each in caplog.text]
     assert keychain.asked == []
     assert find({"PASSWORD": ""}, "PASSWORD", "snow-dev", lambda: keychain) == "kept"
@@ -350,6 +352,22 @@ def test_a_profile_that_names_no_secret_never_opens_the_keychain():
         raise AssertionError("the keychain was opened")
 
     assert find({}, "PASSWORD", None, opened) == ""
+
+
+def test_a_command_gives_the_secret_unless_the_variable_has_it(tmp_path, caplog):
+    def opened():
+        raise AssertionError("the keychain was opened")
+
+    ran = tmp_path / "ran"
+    words = python(f"open({str(ran)!r}, 'w').close(); print('kept')")
+    command = SecretCommand("password_command", words)
+    with caplog.at_level(logging.INFO):
+        given = find({"PASSWORD": "given"}, "PASSWORD", None, opened, command=command)
+    assert given == "given"
+    assert not ran.exists()
+    assert "an environment variable is used, not the keychain or command" in caplog.text
+    assert find({}, "PASSWORD", None, opened, command=command) == "kept"
+    assert ran.exists()
 
 
 def test_a_secret_that_was_never_saved_says_how_to_save_it():

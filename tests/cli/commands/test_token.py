@@ -86,6 +86,29 @@ def test_sign_out_with_nothing_kept_or_an_azure_cli_profile_says_so(tmp_path, pr
     assert "az logout" in (cli.exception.hint or "")
 
 
+def test_sign_out_of_an_application_says_none_is_kept_without_its_secret(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        f"""
+[microsoft.profiles.app]
+tenant_id = "{TENANT}"
+auth = "client-secret"
+client_id = "{CLIENT_ID}"
+client_secret_keychain = "soc-app"
+""",
+        encoding="utf-8",
+    )
+    obj = runtime(path)
+
+    def opened():
+        raise AssertionError("the keychain was opened")
+
+    obj.keychain = opened
+    result = runner.invoke(app, ["entra", "sign-out", "-p", "app"], obj=obj)
+    assert result.exit_code == 0, result.output
+    assert "No sign-in was kept for app" in result.stderr
+
+
 def test_token_checks_as_tsv_are_one_check_a_line_and_never_the_token(profiles_config):
     result = runner.invoke(
         app, ["entra", "token", "graph", "-o", "tsv"], obj=runtime(profiles_config)

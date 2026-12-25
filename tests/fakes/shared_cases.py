@@ -28,6 +28,8 @@ here first, then copy the folder there. Each file's ``about`` says what its case
 - ``pivot.json``: ``microsoft.xdr.pivot`` and Invoke-LdoDefenderPivot (part of it is recorded: see
   ``tests/microsoft/xdr/test_pivot.py``)
 - ``keychain.json``: ``core.keychain`` and LibreDevOpsHelpers.Secrets, which share one keychain
+- ``secret-command.json``: ``core.secret_command`` and ``core.config_path``, and the same in the Go
+  tool. The PowerShell module has no profiles to name a command in, and needs no copy
 - ``incident-changes.json``: ``microsoft.incidents.changes`` and Set-LdoDefenderIncident (part
   of it is recorded: see ``tests/microsoft/incidents/test_changes.py``)
 """

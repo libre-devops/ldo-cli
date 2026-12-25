@@ -62,7 +62,7 @@ def write_module(folder: Path) -> Path:
 
 
 class FakeTools:
-    """``find`` stands in for shutil.which and ``run`` for subprocess.run: terraform fmt
+    """``find`` stands in for find_program and ``run`` for subprocess.run: terraform fmt
     formats nothing, or with -list=false drops the blanks that end a line in the .tf files of
     the folder it is given; terraform-docs writes GENERATED between a README's markers, or with
     --output-check fails as the real one does when the README differs; and tfpolicy is

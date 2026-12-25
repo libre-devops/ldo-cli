@@ -10,8 +10,8 @@ Either way the refresh token is kept, so later commands sign in by themselves. `
 
 Passwords and client secrets never go in the file. They come from environment variables
 (``SNOW_INSTANCE_PASSWORD`` and ``SNOW_CLIENT_SECRET`` unless a profile names others), from
-the operating system's keychain under the names a profile gives, or are asked for, hidden,
-when you sign in. Without a ``[servicenow]`` section,
+the operating system's keychain under the names a profile gives, from the commands a profile
+gives, or are asked for, hidden, when you sign in. Without a ``[servicenow]`` section,
 ``SNOW_INSTANCE_URL`` makes a profile called ``env``.
 """
 
@@ -32,10 +32,12 @@ from libre_devops_helpers.core.config import (
     keychain_name,
     load_config_file,
     reject_unknown,
+    secret_command,
     table,
     text,
 )
 from libre_devops_helpers.core.errors import ConfigError
+from libre_devops_helpers.core.secret_command import SecretCommand
 from libre_devops_helpers.core.token_store import DEFAULT_TOKEN_CACHE, TOKEN_CACHES
 
 SECTION = "servicenow"
@@ -78,6 +80,8 @@ _PROFILE_KEYS = frozenset(
         "client_secret_env",
         "password_keychain",
         "client_secret_keychain",
+        "password_command",
+        "client_secret_command",
         "public_client",
     }
 )
@@ -87,6 +91,7 @@ _SDK_SETS = (
     "redirect_uri",
     "client_secret_env",
     "client_secret_keychain",
+    "client_secret_command",
     "public_client",
 )
 
@@ -122,6 +127,8 @@ client_id = "<client id>"
 # password_keychain = "snow-dev"   the name of a password kept in the operating system's
 #                       keychain ({brand.COMMAND} secret set snow-dev); the variable wins if set
 # client_secret_keychain = "snow-dev-app"   the same, for the client secret
+# password_command = ["op", "read", "op://Work/ServiceNow/password"]   or a command that
+#                       prints it, such as a password manager's (client_secret_command too)
 """
 
 
@@ -142,6 +149,9 @@ class Profile:
     # The names these are kept under in the operating system's keychain (core.keychain).
     password_keychain: str | None = None
     client_secret_keychain: str | None = None
+    # The commands that print them, for a password manager (core.secret_command).
+    password_command: SecretCommand | None = None
+    client_secret_command: SecretCommand | None = None
     public_client: bool = False  # the entry has no secret; implied by sign_in = "sdk"
     description: str = ""
 
@@ -216,7 +226,7 @@ def from_file(file: ConfigFile) -> ServiceNowConfig | None:
     where = f"{file.path}: [{SECTION}]"
     reject_unknown(section, _SECTION_KEYS, where)
     profiles = {
-        name: _parse_profile(name, value, str(file.path))
+        name: _parse_profile(name, value, file.path)
         for name, value in table(section.get("profiles", {}), f"{where}.profiles").items()
     }
     default = text(section, "default_profile", where)
@@ -242,7 +252,7 @@ def profile_from_env(environ: Mapping[str, str] = os.environ) -> Profile | None:
     )
 
 
-def _parse_profile(name: str, value: object, path: str) -> Profile:
+def _parse_profile(name: str, value: object, path: Path) -> Profile:
     where = f"{path}: [{SECTION}.profiles.{name}]"
     check_name(name, where)
     data = table(value, where)
@@ -286,6 +296,8 @@ def _parse_profile(name: str, value: object, path: str) -> Profile:
         client_secret_env=_env_name(data, "client_secret_env", where) or CLIENT_SECRET_ENV,
         password_keychain=keychain_name(data, "password_keychain", where),
         client_secret_keychain=keychain_name(data, "client_secret_keychain", where),
+        password_command=secret_command(data, "password_command", where, path),
+        client_secret_command=secret_command(data, "client_secret_command", where, path),
         public_client=bool(public),
         description=text(data, "description", where) or "",
     )

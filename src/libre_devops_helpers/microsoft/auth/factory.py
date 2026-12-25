@@ -2,7 +2,8 @@
 
 Secrets never come from the config file. They come from the environment, under the
 same names the Azure SDKs use, so a CI job configured for one works for the other; or, on a
-person's own machine, from the operating system's keychain, under the name a profile gives.
+person's own machine, from the operating system's keychain, under the name a profile gives, or
+from the command it gives.
 """
 
 from __future__ import annotations
@@ -103,13 +104,21 @@ def credential_for(
 def _client_secret(
     profile: Profile, environ: Mapping[str, str], keychain: Callable[[], TokenStore]
 ) -> str:
-    """The secret from the environment or the keychain: the config file never holds one."""
-    secret = find(environ, SECRET_VARIABLE, profile.client_secret_keychain, keychain)
+    """The secret from the environment, the keychain or a command: the config file never holds
+    one."""
+    secret = find(
+        environ,
+        SECRET_VARIABLE,
+        profile.client_secret_keychain,
+        keychain,
+        command=profile.client_secret_command,
+    )
     if not secret:
         raise AuthError(
             f"profile {profile.name!r} needs a client secret",
             hint=f"set {SECRET_VARIABLE}, or save it in the keychain and name it in "
-            "client_secret_keychain; the config file never holds secrets",
+            "client_secret_keychain, or give a command that prints it as client_secret_command; "
+            "the config file never holds secrets",
         )
     return secret
 

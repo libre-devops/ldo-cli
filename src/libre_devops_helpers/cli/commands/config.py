@@ -9,7 +9,8 @@ from libre_devops_helpers.atlassian.config import CONFIG_TEMPLATE as ATLASSIAN_T
 from libre_devops_helpers.cli import render
 from libre_devops_helpers.cli.options import get_runtime
 from libre_devops_helpers.core import brand
-from libre_devops_helpers.core.config import CONFIG_HEADER, default_config_path
+from libre_devops_helpers.core.config import CONFIG_HEADER
+from libre_devops_helpers.core.config_path import default_config_path
 from libre_devops_helpers.core.errors import ConfigError
 from libre_devops_helpers.microsoft.config import CONFIG_TEMPLATE as MICROSOFT_TEMPLATE
 from libre_devops_helpers.servicenow.config import CONFIG_TEMPLATE as SERVICENOW_TEMPLATE

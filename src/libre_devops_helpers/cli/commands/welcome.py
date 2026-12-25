@@ -6,7 +6,7 @@ from libre_devops_helpers import __version__
 from libre_devops_helpers.cli import render
 from libre_devops_helpers.cli.options import get_runtime
 from libre_devops_helpers.core import brand
-from libre_devops_helpers.core.config import default_config_path
+from libre_devops_helpers.core.config_path import default_config_path
 
 
 def register(app: typer.Typer) -> None:

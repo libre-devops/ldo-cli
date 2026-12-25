@@ -33,7 +33,9 @@ your shell history.
 
 The password and the client secret can also stay in the operating system's keychain, with the profile
 naming them in `password_keychain` and `client_secret_keychain`: see
-[Secrets in the keychain](authentication.md#secrets-in-the-keychain).
+[Secrets in the keychain](authentication.md#secrets-in-the-keychain). Or a password manager can print them,
+with `password_command` and `client_secret_command`: see
+[Secrets from a password manager](authentication.md#secrets-from-a-password-manager).
 
 `auth = "basic"` sends the password with every request instead. ServiceNow refuses that for
 interactive accounts unless they hold the `snc_basic_auth_api_access` role, so prefer OAuth.

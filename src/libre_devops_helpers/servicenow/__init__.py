@@ -14,6 +14,7 @@ from libre_devops_helpers.servicenow.auth import (
     OAuthApp,
     OAuthCredential,
     credential_for,
+    sign_out,
 )
 from libre_devops_helpers.servicenow.config import (
     AUTH_METHODS,
@@ -47,4 +48,5 @@ __all__ = [
     "from_file",
     "load_config",
     "profile_from_env",
+    "sign_out",
 ]
