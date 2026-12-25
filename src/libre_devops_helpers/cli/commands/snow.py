@@ -65,11 +65,13 @@ def sign_in(ctx: typer.Context, profile: ProfileOption = None) -> None:
         )
     credential.sign_in()
     user = runtime.instance(selected).current_user()
-    render.note(
-        f"Signed in to {selected.host} as {user.user_name} ({user.name}). "
-        f"The sign-in is kept ({selected.token_cache}); "
-        f"{brand.command(f'snow sign-out -p {selected.name}')} forgets it."
-    )
+    kept = ""
+    if selected.token_cache != "memory" and credential.has_kept_sign_in():
+        kept = (
+            f" The sign-in is kept ({selected.token_cache}); "
+            f"{brand.command(f'snow sign-out -p {selected.name}')} forgets it."
+        )
+    render.note(f"Signed in to {selected.host} as {user.user_name} ({user.name}).{kept}")
 
 
 @snow_app.command("sign-out")

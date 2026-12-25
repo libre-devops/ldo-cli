@@ -82,6 +82,7 @@ class _DelegatedCredential:
         self._sleep = sleep
         self._notify = notify or _notify_by_log
         self._store = store or MemoryStore()
+        self._instead: MemoryStore | None = None  # used once the store has failed
         self._monotonic = monotonic
         self._lock = threading.Lock()
 
@@ -130,21 +131,32 @@ class _DelegatedCredential:
 
     def _recall(self, tenant_id: str) -> str | None:
         try:
-            return self._store.load(self._key(tenant_id))
+            return (self._instead or self._store).load(self._key(tenant_id))
         except LdoError as exc:
-            self._notify(f"The kept sign-in cannot be used ({exc}); signing in afresh.")
+            self._stop_keeping(
+                "The kept sign-in cannot be used, so this one is for this command alone", exc
+            )
             return None
 
     def _remember(self, tenant_id: str, refresh: str) -> None:
         try:
-            self._store.save(self._key(tenant_id), refresh)
+            (self._instead or self._store).save(self._key(tenant_id), refresh)
         except LdoError as exc:
-            # The token works for this command all the same.
-            self._notify(f"The sign-in could not be kept for the next command: {exc}")
+            self._stop_keeping("The sign-in could not be kept for the next command", exc).save(
+                self._key(tenant_id), refresh
+            )
+
+    def _stop_keeping(self, what: str, why: LdoError) -> MemoryStore:
+        """Say, once, why the store cannot be used and what to do, and use this command's memory
+        in its place, so a second API needs no second sign-in. What could not be read is never
+        written over."""
+        self._instead = MemoryStore()
+        self._notify(f"{what}: {why.explained()}")
+        return self._instead
 
     def _forget(self, tenant_id: str) -> None:
         try:
-            self._store.delete(self._key(tenant_id))
+            (self._instead or self._store).delete(self._key(tenant_id))
         except LdoError as exc:
             log.warning("could not forget a refused refresh token: %s", exc)
 

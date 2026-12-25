@@ -19,6 +19,11 @@ class LdoError(Exception):
         super().__init__(message)
         self.hint = hint
 
+    def explained(self) -> str:
+        """What is wrong and what to do about it, on one line, for a note about something that
+        does not stop the command. The hint is last, as it can end in a command to copy."""
+        return f"{self}. To fix it: {self.hint}" if self.hint else str(self)
+
 
 class ConfigError(LdoError):
     """The config file is invalid, or a profile cannot be used."""

@@ -141,6 +141,7 @@ class OAuthCredential:
         self._password = password
         self._ask = ask
         self._store = store or MemoryStore()
+        self._unkept = False  # the store failed, so this sign-in is for this command alone
         self._clock = clock
         self._notify = notify or (lambda message: log.warning("%s", message))
         self._open_browser = open_browser
@@ -187,6 +188,8 @@ class OAuthCredential:
 
     def has_kept_sign_in(self) -> bool:
         """Whether a sign-in is kept that could be refreshed without asking anyone."""
+        if self._unkept:
+            return False
         try:
             return bool(self._decode(self._store.load(self.key)).get("refresh_token"))
         except LdoError:
@@ -313,17 +316,30 @@ class OAuthCredential:
     # The kept sign-in ----------------------------------------------------------------
 
     def _recall(self) -> dict[str, str]:
+        if self._unkept:
+            return {}
         try:
             return self._decode(self._store.load(self.key))
         except LdoError as exc:
-            self._notify(f"The kept ServiceNow sign-in cannot be used ({exc}); signing in afresh.")
+            self._stop_keeping(
+                "The kept ServiceNow sign-in cannot be used, so this one is for this command alone",
+                exc,
+            )
             return {}
 
     def _remember(self, record: Mapping[str, str]) -> None:
+        if self._unkept:
+            return
         try:
             self._store.save(self.key, json.dumps(dict(record), sort_keys=True))
         except LdoError as exc:
-            self._notify(f"The ServiceNow sign-in could not be kept for the next command: {exc}")
+            self._stop_keeping("The ServiceNow sign-in could not be kept for the next command", exc)
+
+    def _stop_keeping(self, what: str, why: LdoError) -> None:
+        """Say, once, why the store cannot be used and what to do. What could not be read is
+        never written over."""
+        self._unkept = True
+        self._notify(f"{what}: {why.explained()}")
 
     def _forget(self) -> None:
         try:

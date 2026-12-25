@@ -310,26 +310,48 @@ def test_an_api_the_app_may_not_use_keeps_the_sign_in_and_asks_for_no_other():
     assert len(browser.urls) == 1
 
 
-class BrokenStore:
+class LockedStore(MemoryStore):
+    """A store that fails, as a locked keychain does: all of it, or only its writing."""
+
+    def __init__(self, reading: bool) -> None:
+        super().__init__()
+        self.reading = reading
+
     def load(self, key):
-        raise AuthError("the keychain is locked")
+        if self.reading:
+            raise AuthError("the keychain is locked", hint="unlock it")
+        return super().load(key)
 
     def save(self, key, value):
-        raise AuthError("the keychain is locked")
+        raise AuthError("the keychain is locked", hint="unlock it")
 
     def delete(self, key):
-        raise AuthError("the keychain is locked")
+        raise AuthError("the keychain is locked", hint="unlock it")
 
 
-def test_a_store_that_fails_is_reported_and_the_command_still_works():
+@pytest.mark.parametrize(
+    ("reading", "said"),
+    [
+        (True, "The kept sign-in cannot be used, so this one is for this command alone"),
+        (False, "The sign-in could not be kept for the next command"),
+    ],
+)
+def test_a_store_that_fails_costs_one_sign_in_and_is_said_once(reading, said):
     browser = Browser()
     notices: list[str] = []
     credential, _ = interactive(
-        lambda request: token_reply("graph-token"), browser, notices, store=BrokenStore()
+        lambda request: token_reply("a-token"), browser, notices, store=LockedStore(reading)
     )
-    assert credential.get_token(GRAPH, TENANT).token == "graph-token"
-    assert any("cannot be used" in notice for notice in notices)
-    assert any("could not be kept" in notice for notice in notices)
+    # Two APIs, as a command often needs: one sign-in serves both, kept or not.
+    assert credential.get_token(GRAPH, TENANT).token == "a-token"
+    assert credential.get_token(ARM, TENANT).token == "a-token"
+    assert len(browser.urls) == 1
+    assert [each for each in notices if "keychain" in each] == [
+        f"{said}: the keychain is locked. To fix it: unlock it"
+    ]
+    # Signing out must not say it did what it did not do.
+    with pytest.raises(AuthError, match="locked"):
+        credential.sign_out(TENANT)
 
 
 def test_sign_out_forgets_the_kept_sign_in():

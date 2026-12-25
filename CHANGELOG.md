@@ -17,6 +17,8 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 
 - With `token_cache = "keychain"` on Windows, a sign-in that Windows refuses to encrypt, as it can in an
   SSH session, is an error that says so. It was a traceback.
+- A kept sign-in that cannot be used, such as one in a locked keychain, says what to do about it. It costs
+  one sign-in however many APIs the command calls, and `ldo snow sign-in` no longer says it was kept.
 
 ## 0.22.0
 

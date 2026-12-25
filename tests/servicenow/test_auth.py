@@ -236,22 +236,45 @@ def test_the_factory_says_what_is_missing(overrides, environ, message):
     assert message in f"{caught.value} {caught.value.hint}"
 
 
-class BrokenStore:
+class LockedStore(MemoryStore):
+    """A store whose reading or writing fails, as a locked keychain's does."""
+
+    def __init__(self, reading: bool, writing: bool) -> None:
+        super().__init__()
+        self.reading, self.writing = reading, writing
+
     def load(self, key):
-        raise AuthError("the keychain is locked")
+        if self.reading:
+            raise AuthError("the keychain is locked", hint="unlock it")
+        return super().load(key)
 
     def save(self, key, value):
-        raise AuthError("the keychain is locked")
+        if self.writing:
+            raise AuthError("the keychain is locked", hint="unlock it")
+        super().save(key, value)
 
-    def delete(self, key):
-        raise AuthError("the keychain is locked")
 
-
-def test_a_store_that_fails_is_reported_and_the_sign_in_still_works():
-    credential, notices = oauth(FakeInstance(), store=BrokenStore(), password=lambda: PASSWORD)
-    assert credential.get_token().token
-    assert any("cannot be used" in notice for notice in notices)
-    assert any("could not be kept" in notice for notice in notices)
+@pytest.mark.parametrize(
+    ("store", "said"),
+    [
+        (
+            LockedStore(reading=True, writing=False),
+            "The kept ServiceNow sign-in cannot be used, so this one is for this command alone",
+        ),
+        (
+            LockedStore(reading=False, writing=True),
+            "The ServiceNow sign-in could not be kept for the next command",
+        ),
+    ],
+)
+def test_a_store_that_fails_is_reported_once_and_the_sign_in_still_works(store, said):
+    credential, notices = oauth(FakeInstance(), store=store, password=lambda: PASSWORD)
+    kept = json.dumps({"refresh_token": "as it was"})
+    MemoryStore.save(store, credential.key, kept)
+    assert credential.sign_in().token
+    assert notices == [f"{said}: the keychain is locked. To fix it: unlock it"]
+    # What was there is left alone, and is not passed off as this sign-in.
+    assert MemoryStore.load(store, credential.key) == kept
     assert not credential.has_kept_sign_in()
 
 
