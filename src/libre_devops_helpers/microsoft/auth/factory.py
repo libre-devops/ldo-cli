@@ -1,7 +1,8 @@
 """Build the credential a profile's ``auth`` setting names.
 
 Secrets never come from the config file. They come from the environment, under the
-same names the Azure SDKs use, so a CI job configured for one works for the other.
+same names the Azure SDKs use, so a CI job configured for one works for the other; or, on a
+person's own machine, from the operating system's keychain, under the name a profile gives.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import requests
 
 from libre_devops_helpers.core.auth import TokenProvider
 from libre_devops_helpers.core.errors import AuthError
+from libre_devops_helpers.core.keychain import find, open_keychain
 from libre_devops_helpers.core.token_store import TokenStore, open_store
 from libre_devops_helpers.microsoft.auth.azure_cli import AzureCliCredential, Reauthenticate
 from libre_devops_helpers.microsoft.auth.delegated import (
@@ -48,13 +50,15 @@ def credential_for(
     notify: Callable[[str], None] | None = None,
     reauthenticate: Reauthenticate | None = None,
     token_store: TokenStore | None = None,
+    keychain: Callable[[], TokenStore] = open_keychain,
 ) -> TokenProvider:
     """The token provider for ``profile``. Raises AuthError when its inputs are missing.
 
     ``reauthenticate`` is offered to the Azure CLI credential, to sign the CLI in again
     when its session has lapsed; see AzureCliCredential. ``token_store`` keeps an
     interactive or device-code sign-in between commands; without it, the store the
-    profile's ``token_cache`` names is opened.
+    profile's ``token_cache`` names is opened. ``keychain`` opens the store a client secret
+    is read from when the profile names one there.
     """
     login_url = profile.cloud.login_url
     if profile.auth == "azure-cli":
@@ -80,7 +84,7 @@ def credential_for(
     if profile.auth == "client-secret":
         return ClientSecretCredential(
             client_id,
-            _client_secret(profile, environ),
+            _client_secret(profile, environ, keychain),
             login_url=login_url,
             session=session,
             verify=verify,
@@ -96,13 +100,16 @@ def credential_for(
     raise AuthError(f"profile {profile.name!r} has an unknown auth method {profile.auth!r}")
 
 
-def _client_secret(profile: Profile, environ: Mapping[str, str]) -> str:
-    """The secret from the environment: the config file never holds one."""
-    secret = environ.get(SECRET_VARIABLE, "")
+def _client_secret(
+    profile: Profile, environ: Mapping[str, str], keychain: Callable[[], TokenStore]
+) -> str:
+    """The secret from the environment or the keychain: the config file never holds one."""
+    secret = find(environ, SECRET_VARIABLE, profile.client_secret_keychain, keychain)
     if not secret:
         raise AuthError(
             f"profile {profile.name!r} needs a client secret",
-            hint=f"set {SECRET_VARIABLE}; the config file never holds secrets",
+            hint=f"set {SECRET_VARIABLE}, or save it in the keychain and name it in "
+            "client_secret_keychain; the config file never holds secrets",
         )
     return secret
 

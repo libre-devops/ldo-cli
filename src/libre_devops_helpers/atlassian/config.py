@@ -3,7 +3,8 @@
 Each profile is one site and the account on it. Jira and Confluence share a site, and
 both read with the account's API token, sent with its email as HTTP Basic: the token
 reads whatever that account can, and nothing more. The token never goes in the file: it
-comes from an environment variable (``JIRA_TOKEN`` unless a profile names another).
+comes from an environment variable (``JIRA_TOKEN`` unless a profile names another), or from
+the operating system's keychain under the name a profile gives.
 Without an ``[atlassian]`` section, ``JIRA_INSTANCE``, ``JIRA_EMAIL`` and ``JIRA_TOKEN``
 make a profile called ``env``.
 """
@@ -22,6 +23,7 @@ from libre_devops_helpers.core import brand
 from libre_devops_helpers.core.config import (
     ConfigFile,
     check_name,
+    keychain_name,
     load_config_file,
     reject_unknown,
     table,
@@ -39,7 +41,7 @@ _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SITE_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 _SECTION_KEYS = frozenset({"default_profile", "profiles"})
-_PROFILE_KEYS = frozenset({"description", "site", "email", "token_env"})
+_PROFILE_KEYS = frozenset({"description", "site", "email", "token_env", "token_keychain"})
 
 CONFIG_TEMPLATE = f"""\
 # Atlassian Cloud sites, for Jira and Confluence. Each profile is a site and the account
@@ -55,6 +57,8 @@ description = "Our Atlassian site"
 site = "{PLACEHOLDER_SITE}"
 email = "you@example.com"
 # token_env = "{TOKEN_ENV}"   another variable, for a second site
+# token_keychain = "jira"   the name of a token kept in the operating system's keychain
+#                           ({brand.COMMAND} secret set jira); the variable wins if set
 """
 
 
@@ -66,6 +70,7 @@ class Profile:
     site: str
     email: str
     token_env: str = TOKEN_ENV
+    token_keychain: str | None = None  # its name in the operating system's keychain
     description: str = ""
 
     @property
@@ -177,6 +182,7 @@ def _parse_profile(name: str, value: Any, path: str) -> Profile:
         site=site_url(site, where),
         email=_email(email, where),
         token_env=token_env,
+        token_keychain=keychain_name(body, "token_keychain", where),
         description=text(body, "description", where) or "",
     )
 

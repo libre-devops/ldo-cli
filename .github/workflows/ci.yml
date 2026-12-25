@@ -162,6 +162,18 @@ jobs:
       - name: Test
         run: uv run pytest
 
+      # Windows and macOS tested their own keychain above. Linux has none until one is started.
+      - name: Test with a Linux keyring
+        if: runner.os == 'Linux' && matrix.python-version == '3.13'
+        env:
+          LDO_TEST_KEYRING: "1"
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gnome-keyring libsecret-tools
+          dbus-run-session -- sh -c '
+            echo test | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            uv run pytest --no-cov tests/core/test_keychain.py'
+
   # Line and branch coverage on one platform, so the number is the same on every run.
   # The floor (fail_under) lives in pyproject.toml, beside the rest of the coverage config.
   coverage:

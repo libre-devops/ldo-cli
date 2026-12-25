@@ -3,6 +3,16 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo secret set`, `get`, `list` and `delete` keep a password, an API token or a client secret in
+  Windows Credential Manager, the macOS keychain or the Linux keyring. A profile names it with
+  `password_keychain`, `client_secret_keychain` or `token_keychain`. The environment variable still wins
+  when it is set, so pipelines need no change. Windows and macOS need nothing installed; Linux needs
+  `secret-tool`. `ldo-go` and LibreDevOpsHelpers read the same entries.
+
 ## 0.22.0
 
 ### Added

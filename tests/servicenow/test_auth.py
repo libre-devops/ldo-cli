@@ -4,6 +4,7 @@ import re
 import pytest
 
 from fakes.http import fake_session, form_body
+from fakes.keychain import FakeKeychain
 from fakes.servicenow import (
     CLIENT_ID,
     CLIENT_SECRET,
@@ -439,3 +440,29 @@ def test_the_link_opens_in_a_browser_when_there_is_one(overrides, answer):
     assert credential.get_token().token in instance.access
     assert len(opened) == 1
     assert "/oauth_auth.do?" in opened[0]
+
+
+def test_the_factory_reads_secrets_a_profile_names_from_the_keychain():
+    keychain = FakeKeychain({"snow-dev": PASSWORD, "snow-app": CLIENT_SECRET})
+    basic = Profile("dev", INSTANCE, username=USERNAME, auth="basic", password_keychain="snow-dev")
+    sent = credential_for(basic, environ={}, keychain=lambda: keychain)
+    assert sent.authorization() == BasicCredential(USERNAME, PASSWORD).authorization()
+    instance = FakeInstance()
+    oauth = Profile(
+        "dev",
+        INSTANCE,
+        username=USERNAME,
+        client_id=CLIENT_ID,
+        sign_in="password",
+        password_keychain="snow-dev",
+        client_secret_keychain="snow-app",
+    )
+    credential = credential_for(
+        oauth,
+        environ={},
+        session=fake_session(instance)[0],
+        store=MemoryStore(),
+        keychain=lambda: keychain,
+    )
+    assert credential.get_token(INSTANCE, "").token
+    assert instance.grants == ["password"]

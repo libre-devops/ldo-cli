@@ -65,6 +65,7 @@ NOT_THIS_APP = {
     "json",
     "network",
     "profiles",
+    "secret",
     "self-test",
     "snow",
     "terraform",

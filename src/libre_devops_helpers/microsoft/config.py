@@ -2,8 +2,8 @@
 
 A profile is a tenant, optionally pinned to one subscription, in one cloud, with one way
 of getting tokens. Tenant and subscription ids describe an environment, not code, so
-they live in the config file rather than the repository; a client secret never does,
-and is read from the environment instead.
+they live in the config file rather than the repository; a client secret never does, and
+is read from the environment, or the operating system's keychain, instead.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from libre_devops_helpers.core.config import (
     check_name,
     guid,
     https_url,
+    keychain_name,
     load_config_file,
     parse_config_file,
     reject_unknown,
@@ -59,6 +60,7 @@ _PROFILE_KEYS = frozenset(
         "workspace",
         "workspace_id",
         "token_cache",
+        "client_secret_keychain",
     }
 )
 
@@ -104,6 +106,9 @@ tenant_id = "{PLACEHOLDER_ID}"
 #                              AZURE_FEDERATED_TOKEN_FILE, or requested from GitHub Actions
 # auth = "managed-identity"    client_id is optional and picks a user-assigned identity
 # client_id = "<app or identity client id>"
+# client_secret_keychain = "soc-app"   for client-secret: the name of a secret kept in the
+#                              operating system's keychain ({brand.COMMAND} secret set soc-app);
+#                              AZURE_CLIENT_SECRET wins if set
 #
 # For interactive and device-code, token_cache says where the sign-in is kept between
 # commands, so you are not asked to sign in for each one:
@@ -134,6 +139,8 @@ class Profile:
     workspace_id: str | None = None
     # Where an interactive or device-code sign-in is kept between commands.
     token_cache: str = DEFAULT_TOKEN_CACHE
+    # The name a client secret is kept under in the operating system's keychain.
+    client_secret_keychain: str | None = None
 
     @property
     def kind(self) -> str:
@@ -236,6 +243,9 @@ def _parse_profile(name: str, value: object, path: str) -> Profile:
             f'{where}: token_cache applies to auth = "interactive" or "device-code"',
             hint="the Azure CLI keeps its own sign-in, and the other methods have none to keep",
         )
+    secret = keychain_name(data, "client_secret_keychain", where)
+    if secret is not None and auth != "client-secret":
+        raise ConfigError(f'{where}: client_secret_keychain applies to auth = "client-secret"')
 
     return Profile(
         name=name,
@@ -249,6 +259,7 @@ def _parse_profile(name: str, value: object, path: str) -> Profile:
         workspace=_workspace(data, where),
         workspace_id=_workspace_id(data, where),
         token_cache=token_cache or DEFAULT_TOKEN_CACHE,
+        client_secret_keychain=secret,
     )
 
 

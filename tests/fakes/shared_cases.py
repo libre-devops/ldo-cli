@@ -27,6 +27,7 @@ here first, then copy the folder there. Each file's ``about`` says what its case
 - ``tfpolicy-lint.json``: ``terraform.policy.lint`` and Invoke-LdoTfPolicyLint
 - ``pivot.json``: ``microsoft.xdr.pivot`` and Invoke-LdoDefenderPivot (part of it is recorded: see
   ``tests/microsoft/xdr/test_pivot.py``)
+- ``keychain.json``: ``core.keychain`` and LibreDevOpsHelpers.Secrets, which share one keychain
 - ``incident-changes.json``: ``microsoft.incidents.changes`` and Set-LdoDefenderIncident (part
   of it is recorded: see ``tests/microsoft/incidents/test_changes.py``)
 """

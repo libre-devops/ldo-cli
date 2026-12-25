@@ -14,7 +14,7 @@ import os
 import shutil
 import subprocess
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from libre_devops_helpers.core import colour
@@ -38,6 +38,16 @@ class Outcome:
     def text(self) -> str:
         """All it wrote: stdout, then stderr. Read as one stream, their lines could mix."""
         return "\n".join(part for part in (self.out, self.err) if part)
+
+
+@dataclass(frozen=True)
+class Exchange:
+    """How a command that handles a secret ended: its exit ``code``, the bytes it wrote to
+    stdout (``out``, left out when this is shown), and its stderr (``err``)."""
+
+    code: int
+    out: bytes = field(repr=False)
+    err: str = field(default="", repr=False)
 
 
 class CommandRunner:
@@ -103,20 +113,28 @@ class CommandRunner:
         """Run the tool with ``args`` and say how it ended, whatever its exit code, for one
         whose exit code is its answer. Raises only when it gave none: it could not be run, took
         too long, or was stopped."""
+        result = self._ended(args, env=env, encoding="utf-8", errors="replace")
+        return Outcome(result.returncode, _plain(result.stdout), _plain(result.stderr))
+
+    def exchange(self, *args: str, stdin: bytes = b"") -> Exchange:
+        """``attempt``, for a tool that is given a secret, or gives one: ``stdin`` is what it
+        reads, and its stdout is the bytes it wrote, with nothing decoded, stripped or logged."""
+        result = self._ended(args, input=stdin)
+        return Exchange(result.returncode, result.stdout, result.stderr.decode("utf-8", "replace"))
+
+    def _ended(
+        self, args: tuple[str, ...], *, env: Mapping[str, str] | None = None, **options: Any
+    ) -> subprocess.CompletedProcess[Any]:
+        """Run the tool to an end of its own: an error when it had none."""
         try:
             result = self._start(
-                args,
-                timeout=self.timeout_seconds,
-                env=env,
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
+                args, timeout=self.timeout_seconds, env=env, capture_output=True, **options
             )
         except OSError as exc:
             raise self._not_run(exc.strerror or str(exc)) from None
         if result.returncode < 0:
             raise self._not_run(f"it was stopped by signal {-result.returncode}")
-        return Outcome(result.returncode, _plain(result.stdout), _plain(result.stderr))
+        return result
 
     def _not_run(self, why: str) -> CommandError:
         return self.error_type(

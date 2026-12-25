@@ -31,6 +31,10 @@ The client secret comes from `SNOW_CLIENT_SECRET`, or `sign-in` asks for it (hid
 it with the sign-in. A public client (`public_client = true`) and `sdk` have none. There is no option to pass it on the command line, where it would land in
 your shell history.
 
+The password and the client secret can also stay in the operating system's keychain, with the profile
+naming them in `password_keychain` and `client_secret_keychain`: see
+[Secrets in the keychain](authentication.md#secrets-in-the-keychain).
+
 `auth = "basic"` sends the password with every request instead. ServiceNow refuses that for
 interactive accounts unless they hold the `snc_basic_auth_api_access` role, so prefer OAuth.
 

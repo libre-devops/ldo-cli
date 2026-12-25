@@ -2,6 +2,7 @@ import pytest
 
 from fakes.azcli import az_runner
 from fakes.ids import CLIENT_ID, TENANT
+from fakes.keychain import FakeKeychain
 from libre_devops_helpers.core.errors import AuthError
 from libre_devops_helpers.core.token_store import FILE_ENV, FileStore, MemoryStore
 from libre_devops_helpers.microsoft.auth import (
@@ -66,3 +67,13 @@ def test_a_delegated_profile_keeps_its_sign_in_where_token_cache_says(tmp_path):
     assert isinstance(default._store, FileStore)
     memory = profile(auth="device-code", client_id=CLIENT_ID, token_cache="memory")
     assert isinstance(credential_for(memory, environ=environ)._store, MemoryStore)
+
+
+def test_a_client_secret_can_come_from_the_keychain_the_profile_names():
+    app = profile(auth="client-secret", client_id=CLIENT_ID, client_secret_keychain="soc-app")
+    keychain = FakeKeychain({"soc-app": "s"})
+    kept = credential_for(app, environ={}, keychain=lambda: keychain)
+    assert isinstance(kept, ClientSecretCredential)
+    assert keychain.asked == ["soc-app"]
+    with pytest.raises(AuthError, match="no secret is saved as 'soc-app'"):
+        credential_for(app, environ={}, keychain=FakeKeychain)

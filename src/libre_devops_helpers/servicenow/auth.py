@@ -44,6 +44,7 @@ from libre_devops_helpers.core.auth import AccessToken, Pkce, utc_now
 from libre_devops_helpers.core.browser import can_launch_browser, open_quietly
 from libre_devops_helpers.core.errors import ApiError, AuthError, LdoError, ReauthRequired
 from libre_devops_helpers.core.http import ApiClient
+from libre_devops_helpers.core.keychain import find, open_keychain
 from libre_devops_helpers.core.token_store import MemoryStore, TokenStore, open_store
 from libre_devops_helpers.servicenow.config import (
     CLIENT_ID_ENV,
@@ -358,23 +359,26 @@ def credential_for(
     sign_in_hint: str = "sign in again",
     has_browser: Callable[[], bool] = can_launch_browser,
     open_browser: Callable[[str], object] = webbrowser.open,
+    keychain: Callable[[], TokenStore] = open_keychain,
 ) -> Credential:
-    """The credential ``profile`` describes, with its secrets from ``environ`` (or asked)."""
+    """The credential ``profile`` describes, with its secrets from ``environ``, from the
+    keychain when it names them there, or asked for."""
     username = profile.username or environ.get(USERNAME_ENV, "").strip() or None
     if profile.auth == "basic":
-        password = environ.get(profile.password_env, "")
         if not username:
             raise AuthError(
                 f"ServiceNow profile {profile.name!r} has no username",
                 hint=f"set username on the profile, or {USERNAME_ENV}",
             )
+        password = find(environ, profile.password_env, profile.password_keychain, keychain)
         if not password:
             raise AuthError(
                 f"ServiceNow profile {profile.name!r} needs a password",
-                hint=f"set {profile.password_env}; the config file never holds passwords",
+                hint=f"set {profile.password_env}, or save it in the keychain and name it in "
+                "password_keychain; the config file never holds passwords",
             )
         return BasicCredential(username, password)
-    app = _oauth_app(profile, environ)
+    app = _oauth_app(profile, environ, keychain)
     if profile.sign_in == "password" and not username:
         raise AuthError(
             f"ServiceNow profile {profile.name!r} signs in with a password but has no username",
@@ -385,7 +389,9 @@ def credential_for(
         key=f"servicenow|{profile.host}|{app.client_id}|{profile.name}",
         sign_in=profile.sign_in,
         username=username,
-        password=lambda: environ.get(profile.password_env) or None,
+        password=lambda: (
+            find(environ, profile.password_env, profile.password_keychain, keychain) or None
+        ),
         ask=ask,
         store=store or open_store(profile.token_cache, environ=environ),
         session=session,
@@ -397,7 +403,9 @@ def credential_for(
     )
 
 
-def _oauth_app(profile: Profile, environ: Mapping[str, str]) -> OAuthApp:
+def _oauth_app(
+    profile: Profile, environ: Mapping[str, str], keychain: Callable[[], TokenStore]
+) -> OAuthApp:
     """The application ``profile`` signs in through: the SDK's, or an entry of its own."""
     if profile.sign_in == "sdk":
         return OAuthApp.sdk(profile.instance)
@@ -411,11 +419,15 @@ def _oauth_app(profile: Profile, environ: Mapping[str, str]) -> OAuthApp:
                 "signs in through the instance's own ServiceNow SDK application instead"
             ),
         )
-    secret = None if profile.public_client else environ.get(profile.client_secret_env) or None
+    secret = (
+        None
+        if profile.public_client
+        else find(environ, profile.client_secret_env, profile.client_secret_keychain, keychain)
+    )
     return OAuthApp(
         instance=profile.instance,
         client_id=client_id,
-        client_secret=secret,
+        client_secret=secret or None,
         redirect_uri=profile.redirect_uri,
         public=profile.public_client,
     )

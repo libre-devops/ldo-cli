@@ -9,8 +9,9 @@ Either way the refresh token is kept, so later commands sign in by themselves. `
 (the password with every request) is there for instances that allow it.
 
 Passwords and client secrets never go in the file. They come from environment variables
-(``SNOW_INSTANCE_PASSWORD`` and ``SNOW_CLIENT_SECRET`` unless a profile names others), or
-are asked for, hidden, when you sign in. Without a ``[servicenow]`` section,
+(``SNOW_INSTANCE_PASSWORD`` and ``SNOW_CLIENT_SECRET`` unless a profile names others), from
+the operating system's keychain under the names a profile gives, or are asked for, hidden,
+when you sign in. Without a ``[servicenow]`` section,
 ``SNOW_INSTANCE_URL`` makes a profile called ``env``.
 """
 
@@ -28,6 +29,7 @@ from libre_devops_helpers.core import brand
 from libre_devops_helpers.core.config import (
     ConfigFile,
     check_name,
+    keychain_name,
     load_config_file,
     reject_unknown,
     table,
@@ -74,16 +76,24 @@ _PROFILE_KEYS = frozenset(
         "token_cache",
         "password_env",
         "client_secret_env",
+        "password_keychain",
+        "client_secret_keychain",
         "public_client",
     }
 )
 # What sign_in = "sdk" settles itself, so a profile may not set them too.
-_SDK_SETS = ("client_id", "redirect_uri", "client_secret_env", "public_client")
+_SDK_SETS = (
+    "client_id",
+    "redirect_uri",
+    "client_secret_env",
+    "client_secret_keychain",
+    "public_client",
+)
 
 CONFIG_TEMPLATE = f"""\
 # ServiceNow instances. Each profile is an instance and the account you sign in with.
-# Passwords and client secrets come from the environment, never this file. Without
-# this section, {URL_ENV} and {USERNAME_ENV} make a profile called "{ENV_PROFILE}".
+# Passwords and client secrets come from the environment or your keychain, never this
+# file. Without this section, {URL_ENV} and {USERNAME_ENV} make a profile called "{ENV_PROFILE}".
 # Replace the placeholder instance, then run: {brand.COMMAND} snow whoami
 [servicenow]
 default_profile = "dev"
@@ -109,6 +119,9 @@ client_id = "<client id>"
 #                       instance allows it
 # password_env = "{PASSWORD_ENV}"   another variable, for a second instance
 # client_secret_env = "{CLIENT_SECRET_ENV}"
+# password_keychain = "snow-dev"   the name of a password kept in the operating system's
+#                       keychain ({brand.COMMAND} secret set snow-dev); the variable wins if set
+# client_secret_keychain = "snow-dev-app"   the same, for the client secret
 """
 
 
@@ -126,6 +139,9 @@ class Profile:
     token_cache: str = DEFAULT_TOKEN_CACHE
     password_env: str = PASSWORD_ENV
     client_secret_env: str = CLIENT_SECRET_ENV
+    # The names these are kept under in the operating system's keychain (core.keychain).
+    password_keychain: str | None = None
+    client_secret_keychain: str | None = None
     public_client: bool = False  # the entry has no secret; implied by sign_in = "sdk"
     description: str = ""
 
@@ -268,6 +284,8 @@ def _parse_profile(name: str, value: object, path: str) -> Profile:
         token_cache=token_cache or DEFAULT_TOKEN_CACHE,
         password_env=_env_name(data, "password_env", where) or PASSWORD_ENV,
         client_secret_env=_env_name(data, "client_secret_env", where) or CLIENT_SECRET_ENV,
+        password_keychain=keychain_name(data, "password_keychain", where),
+        client_secret_keychain=keychain_name(data, "client_secret_keychain", where),
         public_client=bool(public),
         description=text(data, "description", where) or "",
     )

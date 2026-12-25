@@ -19,6 +19,7 @@ from fakes.detections import rule as detection_rule
 from fakes.http import fake_session, json_body
 from fakes.ids import CLIENT_ID, SUBSCRIPTION, TENANT
 from fakes.incidents import incident
+from fakes.keychain import FakeKeychain
 from fakes.kusto import FakeKusto
 from fakes.logicapps import CODE_VIEW
 from fakes.pim import RULES
@@ -65,6 +66,12 @@ default_profile = "tenant"
 tenant_id = "{TENANT}"
 subscription_id = "{SUBSCRIPTION}"
 workspace_id = "{WORKSPACE}"
+
+[microsoft.profiles.app]
+tenant_id = "{TENANT}"
+auth = "client-secret"
+client_id = "{CLIENT_ID}"
+client_secret_keychain = "soc-app"
 """
 
 
@@ -733,4 +740,5 @@ def invoke(config_file, tenant: Everything, args, *, stdin=None):
         command_runner=TOOLS.run,
     )
     obj.interactive = lambda: False
+    obj.keychain = lambda: FakeKeychain({"soc-app": "app-secret"})
     return runner.invoke(app, args, obj=obj, input=stdin)

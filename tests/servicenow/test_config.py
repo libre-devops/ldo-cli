@@ -151,3 +151,20 @@ def test_the_template_parses_and_its_placeholder_is_refused():
         dev.require_real_instance()
     with pytest.raises(ConfigError, match="unknown ServiceNow profile 'prod'"):
         config.get("prod")
+
+
+def test_a_profile_can_name_the_secrets_its_keychain_holds():
+    dev = parse(
+        client_id="abc", password_keychain="snow-dev", client_secret_keychain="snow_app"
+    ).profiles["dev"]
+    assert (dev.password_keychain, dev.client_secret_keychain) == ("snow-dev", "snow_app")
+    assert parse(client_id="abc").profiles["dev"].password_keychain is None
+    with pytest.raises(ConfigError, match='sign_in = "sdk"'):
+        parse(sign_in="sdk", client_secret_keychain="snow-app")
+
+
+def test_a_secret_put_where_its_name_goes_is_refused_and_not_repeated():
+    with pytest.raises(ConfigError, match="password_keychain must be the name") as caught:
+        parse(client_id="abc", password_keychain="Hunter2!")
+    assert "Hunter2!" not in f"{caught.value} {caught.value.hint}"
+    assert "secret set NAME" in caught.value.hint

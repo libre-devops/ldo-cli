@@ -1571,8 +1571,24 @@
       "name": "string",
       "sign_in": "string",
       "signed_in": "boolean",
-      "subscription_id": "string",
+      "subscription_id": "null | string",
       "tenant_id": "string",
+      "vendor": "string"
+    }
+  ],
+  "secret get": {
+    "kept_in": "string",
+    "name": "string",
+    "saved": "boolean"
+  },
+  "secret list": [
+    {
+      "from": "string",
+      "name": "string",
+      "profile": "string",
+      "saved": "boolean",
+      "setting": "string",
+      "variable": "string",
       "vendor": "string"
     }
   ],

@@ -2,6 +2,7 @@ import pytest
 
 from fakes.atlassian import EMAIL, ENV, SITE, FakeSite
 from fakes.http import fake_session
+from fakes.keychain import FakeKeychain
 from libre_devops_helpers.atlassian import ApiToken, AtlassianServiceClient, Profile, token_for
 from libre_devops_helpers.atlassian.client import TOKEN_PAGE
 from libre_devops_helpers.core.errors import ApiError, AuthError
@@ -15,7 +16,8 @@ def test_the_token_goes_with_the_email_and_is_never_shown():
     assert repr(credential) == "ApiToken(email='ana@example.com')"
     with pytest.raises(AuthError, match="no Atlassian API token in JIRA_TOKEN") as error:
         token_for(PROFILE, {})
-    assert error.value.hint == f"create one at {TOKEN_PAGE}, then export JIRA_TOKEN=<token>"
+    assert error.value.hint.startswith(f"create one at {TOKEN_PAGE}, then export JIRA_TOKEN=")
+    assert "token_keychain" in error.value.hint
     for email, token in (("", "t"), ("a@example.com", "")):
         with pytest.raises(AuthError):
             ApiToken(email, token)
@@ -35,3 +37,15 @@ def test_a_profile_makes_a_client_for_its_site():
     session, _ = fake_session(FakeSite())
     with AtlassianServiceClient.for_profile(PROFILE, ENV, session=session) as client:
         assert client.api.get("/rest/api/3/myself")["displayName"] == "Ana"
+
+
+def test_a_token_can_come_from_the_keychain_the_profile_names():
+    profile = Profile("work", SITE, EMAIL, token_keychain="jira")
+    keychain = FakeKeychain({"jira": ENV["JIRA_TOKEN"]})
+    session, _ = fake_session(FakeSite())
+    with AtlassianServiceClient.for_profile(
+        profile, {}, session=session, keychain=lambda: keychain
+    ) as client:
+        assert client.api.get("/rest/api/3/myself")["displayName"] == "Ana"
+    with pytest.raises(AuthError, match="no secret is saved as 'jira'"):
+        token_for(profile, {}, FakeKeychain)

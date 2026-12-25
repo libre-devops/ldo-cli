@@ -24,6 +24,7 @@ from typing import Any
 
 from libre_devops_helpers.core import brand, network
 from libre_devops_helpers.core.errors import ConfigError, ConfigNotFoundError
+from libre_devops_helpers.core.keychain import NAMING, is_name
 from libre_devops_helpers.core.util import is_guid
 
 CONFIG_HEADER = f"""\
@@ -136,6 +137,19 @@ def check_name(name: str, where: str) -> None:
     """Profile and instance names are lowercase, so they are easy to type and complete."""
     if not _NAME.fullmatch(name):
         raise ConfigError(f"{where}: use lowercase letters, digits, '-' and '_' in names")
+
+
+def keychain_name(data: Mapping[str, Any], key: str, where: str) -> str | None:
+    """``data[key]`` as the name of a secret in the keychain, None when absent, or a
+    ConfigError. It is only ever a name, so what cannot be one may be the secret itself, and
+    is not repeated."""
+    value = text(data, key, where)
+    if value is not None and not is_name(value):
+        raise ConfigError(
+            f"{where}: {key} must be the name a secret is saved under: {NAMING}",
+            hint=f"save the secret with {brand.command('secret set NAME')}, and put NAME here",
+        )
+    return value
 
 
 def table(value: object, where: str) -> Mapping[str, Any]:

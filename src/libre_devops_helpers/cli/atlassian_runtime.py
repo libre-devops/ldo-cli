@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Protocol, TypeVar
 
 import requests
@@ -21,6 +21,7 @@ from libre_devops_helpers.atlassian.jira import JiraClient
 from libre_devops_helpers.core import brand
 from libre_devops_helpers.core.config import ConfigFile
 from libre_devops_helpers.core.errors import ConfigError
+from libre_devops_helpers.core.keychain import Keychain
 
 
 class _Closeable(Protocol):
@@ -41,6 +42,10 @@ class Host(Protocol):
     @property
     def session(self) -> requests.Session | None:
         """The HTTP session to use, or None for each client's own (tests pass one)."""
+
+    @property
+    def keychain(self) -> Callable[[], Keychain]:
+        """Opens the operating system's store of secrets."""
 
     def optional_config_file(self) -> ConfigFile | None:
         """The config file, or None when there is none."""
@@ -102,6 +107,7 @@ class AtlassianRuntime:
                 self.runtime.environ,
                 session=self.runtime.session,
                 verify=self.runtime.verify(),
+                keychain=self.runtime.keychain,
             )
         )
 
@@ -113,6 +119,7 @@ class AtlassianRuntime:
                 self.runtime.environ,
                 session=self.runtime.session,
                 verify=self.runtime.verify(),
+                keychain=self.runtime.keychain,
             )
         )
 

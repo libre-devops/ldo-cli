@@ -178,6 +178,8 @@ COMMANDS: dict[str, list[str]] = {
     "planner tasks": ["planner", "tasks", "Operations"],
     "pim settings": ["pim", "settings", "Owner", "--scope", "/subscriptions/{subscription}"],
     "profiles": ["profiles"],
+    "secret get": ["secret", "get", "soc-app"],
+    "secret list": ["secret", "list"],
     "snow apps": ["snow", "apps"],
     "snow instance": ["snow", "instance"],
     "snow sir choices": ["snow", "sir", "choices"],

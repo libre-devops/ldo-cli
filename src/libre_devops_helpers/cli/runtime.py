@@ -34,6 +34,7 @@ from libre_devops_helpers.core.auth import CachingTokenProvider, utc_now
 from libre_devops_helpers.core.browser import can_launch_browser
 from libre_devops_helpers.core.config import ConfigFile, load_config_file
 from libre_devops_helpers.core.errors import ConfigError, ConfigNotFoundError
+from libre_devops_helpers.core.keychain import Keychain, open_keychain
 from libre_devops_helpers.core.process import Runner
 from libre_devops_helpers.core.token_store import TokenStore
 from libre_devops_helpers.microsoft.auth import credential_for
@@ -145,6 +146,8 @@ class Runtime:
     open_browser: Callable[[str], object] = webbrowser.open
     # Tests replace the store a profile's token_cache would open.
     token_store: TokenStore | None = None
+    # Opens the operating system's store of secrets (tests pass one of their own).
+    keychain: Callable[[], Keychain] = open_keychain
     # How the local tools a command runs (terraform, terraform-docs) are found and run.
     find_command: Callable[[str], str | None] = shutil.which
     command_runner: Runner = subprocess.run
@@ -271,6 +274,7 @@ class MicrosoftRuntime:
                 notify=self.runtime.notify,
                 reauthenticate=self._reauthenticate,
                 token_store=self.runtime.token_store,
+                keychain=self.runtime.keychain,
             )
             self._tokens[profile.name] = CachingTokenProvider(credential)
         return self._tokens[profile.name]
@@ -285,6 +289,7 @@ class MicrosoftRuntime:
             environ=self.runtime.environ,
             notify=self.runtime.notify,
             token_store=self.runtime.token_store,
+            keychain=self.runtime.keychain,
         )
         forget = getattr(credential, "sign_out", None)
         return bool(forget(profile.tenant_id)) if callable(forget) else False

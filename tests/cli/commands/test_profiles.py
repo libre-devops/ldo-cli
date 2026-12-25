@@ -104,3 +104,39 @@ token_cache = "keychain"
     rows = [re.split(r"\s{2,}", line.strip()) for line in table.stdout.splitlines()]
     work = next(cells for cells in rows if "work (default)" in cells)
     assert {"itsm.example.com", "oauth (browser)"} <= set(work)
+
+
+def test_profiles_never_opens_the_keychain_to_say_who_is_signed_in(tmp_path):
+    from fakes.servicenow import INSTANCE
+
+    config = tmp_path / "config.toml"
+    config.write_text(
+        f"""
+[servicenow.profiles.basic]
+instance = "{INSTANCE}"
+auth = "basic"
+username = "ana"
+password_keychain = "snow-dev"
+
+[servicenow.profiles.app]
+instance = "{INSTANCE}"
+client_id = "0123456789abcdef0123456789abcdef"
+client_secret_keychain = "snow-app"
+""",
+        encoding="utf-8",
+    )
+
+    def signed_in(environ):
+        obj = runtime(config, routes({}), environ)
+
+        def opened():
+            raise AssertionError("the keychain was opened")
+
+        obj.keychain = opened
+        result = runner.invoke(app, ["profiles", "-o", "json"], obj=obj)
+        assert result.exit_code == 0, result.output
+        return {row["name"]: row["signed_in"] for row in json.loads(result.stdout)}
+
+    assert signed_in({}) == {"basic": None, "app": None}
+    given = {"SNOW_INSTANCE_PASSWORD": "p", "SNOW_CLIENT_SECRET": "s"}
+    assert signed_in(given) == {"basic": True, "app": False}

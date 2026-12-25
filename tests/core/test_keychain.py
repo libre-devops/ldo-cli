@@ -1,0 +1,383 @@
+import logging
+import os
+import random
+import subprocess
+import sys
+import uuid
+
+import pytest
+
+from fakes.keychain import FakeCredentialManager, FakeKeychain, FakeSecretTool, FakeSecurity
+from fakes.shared_cases import cases, ids
+from libre_devops_helpers.core import credential_manager
+from libre_devops_helpers.core.errors import AuthError, InputError
+from libre_devops_helpers.core.keychain import (
+    SERVICE,
+    MacKeychain,
+    SecretService,
+    WindowsCredentials,
+    find,
+    is_name,
+    open_keychain,
+)
+
+SHARED = cases("keychain")
+KINDS = {
+    kind: [case for case in SHARED if case["kind"] == kind]
+    for kind in ("save", "macos-read", "length", "name")
+}
+
+
+@pytest.fixture(autouse=True)
+def secret_tool_is_installed(monkeypatch):
+    """The Linux tool is looked for on the PATH, where a build machine has none."""
+    found = "/usr/bin/secret-tool"
+    monkeypatch.setattr("libre_devops_helpers.core.process.shutil.which", lambda name: found)
+
+
+def windows():
+    api = FakeCredentialManager()
+    return WindowsCredentials(api), api
+
+
+def macos(**options):
+    command = FakeSecurity(**options)
+    return MacKeychain(command), command
+
+
+def linux(**options):
+    command = FakeSecretTool(**options)
+    return SecretService(command), command
+
+
+EACH = pytest.mark.parametrize("system", [windows, macos, linux], ids=lambda make: make.__name__)
+
+
+# What the three tools share ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("case", KINDS["save"], ids=ids(KINDS["save"]))
+def test_every_tool_writes_a_secret_the_same_way(case):
+    store, api = windows()
+    store.save("snow-dev", case["value"])
+    assert api.kept == {f"{SERVICE}:snow-dev": ("snow-dev", bytes.fromhex(case["windows"]))}
+    assert store.load("snow-dev") == case["value"]
+    store, command = macos()
+    store.save("snow-dev", case["value"])
+    line = case["macos"].replace("SERVICE", SERVICE) + "\n"
+    assert command.calls[0] == (["-i"], line.encode())
+    assert store.load("snow-dev") == case["value"]
+    store, command = linux()
+    store.save("snow-dev", case["value"])
+    names = ["service", SERVICE, "username", "snow-dev"]
+    label = f"--label={SERVICE}: snow-dev"
+    assert command.calls[0] == (["store", label, *names], bytes.fromhex(case["linux"]))
+    assert store.load("snow-dev") == case["value"]
+
+
+@pytest.mark.parametrize("case", KINDS["macos-read"], ids=ids(KINDS["macos-read"]))
+def test_every_tool_reads_what_security_shows_the_same_way(case):
+    asked = []
+
+    def security(cmd, **options):
+        asked.append(cmd[-1])
+        out, err = (case["shown"], "") if cmd[-1] == "-w" else ("keychain: x", case["details"])
+        return subprocess.CompletedProcess(cmd, 0, f"{out}\n".encode(), f"{err}\n".encode())
+
+    store = MacKeychain(security)
+    if case["value"] is None:
+        with pytest.raises(AuthError, match="is not text") as caught:
+            store.load("snow-dev")
+        assert case["shown"] not in str(caught.value)
+    else:
+        assert store.load("snow-dev") == case["value"]
+    assert asked == (["-w"] if case["details"] is None else ["-w", "-g"])
+
+
+@pytest.mark.parametrize("case", KINDS["length"], ids=ids(KINDS["length"]))
+def test_what_would_be_cut_short_is_refused_before_it_is_sent(case):
+    for system, make in (("windows", windows), ("macos", macos), ("linux", linux)):
+        store, behind = make()
+        longest = case["repeat"] * case[system]
+        store.save("a" * 64, longest)  # the longest name as well
+        assert store.load("a" * 64) == longest
+        store, behind = make()
+        with pytest.raises(InputError, match=f"too long for {store.title}"):
+            store.save("snow-dev", longest + case["repeat"])
+        assert not behind.kept
+
+
+@pytest.mark.parametrize("case", KINDS["name"], ids=ids(KINDS["name"]))
+def test_a_name_is_safe_wherever_it_goes(case):
+    assert is_name(case["value"]) is case["ok"]
+    if not case["ok"]:
+        for make in (windows, macos, linux):
+            store, behind = make()
+            for act in (store.load, store.delete, lambda name, to=store: to.save(name, "s")):
+                with pytest.raises(InputError, match="a secret's name is"):
+                    act(case["value"])
+            assert not getattr(behind, "calls", [])
+
+
+# Each store --------------------------------------------------------------------------
+
+
+@EACH
+def test_a_secret_is_replaced_and_removed(system):
+    store, _ = system()
+    assert store.load("snow-dev") is None
+    store.save("snow-dev", "the last one, which was longer")
+    store.save("snow-dev", "p4ss")
+    store.save("other", "kept")
+    assert store.load("snow-dev") == "p4ss"
+    assert [store.delete("snow-dev"), store.delete("snow-dev")] == [True, False]
+    assert (store.load("snow-dev"), store.load("other")) == (None, "kept")
+
+
+@EACH
+def test_any_text_comes_back_exactly(system):
+    store, _ = system()
+    chosen = random.Random(20261225)
+    alphabet = [chr(code) for code in range(1, 0x180)] + list(
+        "пароль密码😀\u200b\u2028\ufeff\uffff"
+    )
+    for _ in range(400):
+        value = "".join(chosen.choices(alphabet, k=chosen.randint(1, 40)))
+        store.save("snow-dev", value)
+        assert store.load("snow-dev") == value
+
+
+@EACH
+@pytest.mark.parametrize(
+    ("value", "why"),
+    [("", "empty"), ("p4ss\0word", "null character"), ("p4ss\udce4", "is not text")],
+)
+def test_what_a_store_would_not_give_back_is_refused(system, value, why):
+    store, behind = system()
+    with pytest.raises(InputError, match=why) as caught:
+        store.save("snow-dev", value)
+    assert "p4ss" not in str(caught.value)
+    assert not behind.kept
+
+
+@pytest.mark.parametrize("make", [macos, linux])
+def test_a_secret_is_never_an_argument_or_in_a_log(make, caplog):
+    store, command = make()
+    with caplog.at_level(logging.DEBUG):
+        for case in KINDS["save"]:
+            store.save("snow-dev", case["value"])
+            store.load("snow-dev")
+        store.delete("snow-dev")
+    given = [argument for args, _ in command.calls for argument in args]
+    for case in KINDS["save"][:-1]:
+        forms = (case["value"], case["value"].encode().hex())
+        assert not [form for form in forms if form in given and form != "-w"]
+        assert not [form for form in forms if len(form) > 2 and form in caplog.text]
+
+
+def test_a_store_that_keeps_something_else_is_an_error():
+    store, api = windows()
+    api.write = lambda target, user, blob: None
+    with pytest.raises(AuthError, match="did not keep the secret as it was given") as caught:
+        store.save("snow-dev", "p4ss-word")
+    assert "secret delete snow-dev" in caught.value.hint
+    assert "p4ss-word" not in f"{caught.value} {caught.value.hint}"
+
+
+def test_a_second_entry_of_the_same_name_is_not_left_unsaid():
+    store, api = windows()
+    store.save("snow-dev", "p4ss-word")
+    api.delete = lambda target: True
+    with pytest.raises(AuthError, match="more than one secret called 'snow-dev'"):
+        store.delete("snow-dev")
+
+
+def test_what_is_not_text_is_refused_and_not_shown():
+    store, api = windows()
+    api.write(f"{SERVICE}:odd", "me", b"abc")  # UTF-16 is never an odd number of bytes
+    with pytest.raises(AuthError, match="'odd' is not text") as caught:
+        store.load("odd")
+    assert "abc" not in str(caught.value)
+    store, command = linux()
+    command.kept[("service", SERVICE, "username", "odd")] = b"abc\xff"
+    with pytest.raises(AuthError, match="'odd' is not text"):
+        store.load("odd")
+    api.write(f"{SERVICE}:nothing", "me", b"")
+    assert WindowsCredentials(api).load("nothing") is None
+
+
+def test_an_entry_added_to_the_macos_keychain_by_hand_is_read_and_replaced():
+    store, command = macos()
+    command.kept[(SERVICE, "by-hand")] = "pässwörd".encode()
+    assert store.load("by-hand") == "pässwörd"
+    store.save("by-hand", "another")
+    assert command.kept == {(SERVICE, "by-hand"): b"another"}
+
+
+# When it cannot be reached ------------------------------------------------------------
+
+
+UNREACHABLE = [
+    (lambda: WindowsCredentials(FakeCredentialManager(broken=True)), "logon session"),
+    (lambda: macos(refuses=FakeSecurity.LOCKED)[0], "it is locked"),
+    (lambda: macos(refuses=-128)[0], "you did not allow it"),
+    (lambda: linux(broken="Cannot autolaunch D-Bus")[0], "D-Bus"),
+]
+
+
+@pytest.mark.parametrize(("make", "why"), UNREACHABLE, ids=[why for _, why in UNREACHABLE])
+@pytest.mark.parametrize(
+    "act",
+    [
+        lambda store: store.load("snow-dev"),
+        lambda store: store.save("snow-dev", "s3cret"),
+        lambda store: store.delete("snow-dev"),
+    ],
+    ids=["load", "save", "delete"],
+)
+def test_a_store_out_of_reach_says_why_and_never_shows_the_secret(make, why, act):
+    store = make()
+    with pytest.raises(AuthError, match=why) as caught:
+        act(store)
+    said = f"{caught.value} {caught.value.hint}"
+    assert store.title in said
+    assert "environment variable" in said
+    assert "s3cret" not in said
+    assert b"s3cret".hex() not in said
+
+
+def test_the_entry_macos_could_not_tell_apart_is_never_in_the_error():
+    def security(cmd, **options):
+        code = 0 if cmd[-1] == "-w" else 1
+        return subprocess.CompletedProcess(cmd, code, b"abcd1234\n", b'password: "abcd1234"\n')
+
+    with pytest.raises(AuthError, match="cannot read the macOS keychain: exit code 1") as caught:
+        MacKeychain(security).load("snow-dev")
+    assert "abcd1234" not in f"{caught.value} {caught.value.hint}"
+
+
+def test_linux_without_secret_tool_says_what_to_install(monkeypatch):
+    monkeypatch.setattr("libre_devops_helpers.core.process.shutil.which", lambda name: None)
+    with pytest.raises(AuthError, match="cannot read the system keyring") as caught:
+        SecretService().load("snow-dev")
+    assert "libsecret-tools" in caught.value.hint
+    assert "environment variable" in caught.value.hint
+
+
+def test_the_reason_a_keyring_gives_is_shown_without_its_libraries_own_noise():
+    noise = "(secret-tool:418): GLib-GObject-CRITICAL **: g_object_unref: assertion failed"
+    store, command = linux()
+    command.answer = lambda args, stdin: (1, b"", f"{noise}\nsecret-tool: No D-Bus\n".encode())
+    with pytest.raises(AuthError) as caught:
+        store.load("snow-dev")
+    assert str(caught.value) == "cannot read the system keyring: No D-Bus"
+
+
+def test_a_keyring_that_never_answers_is_given_up_on():
+    def waiting(cmd, **options):
+        raise subprocess.TimeoutExpired(cmd, options["timeout"])
+
+    with pytest.raises(AuthError, match="timed out") as caught:
+        SecretService(waiting).load("snow-dev")
+    assert "unlocked" in caught.value.hint
+
+
+def test_open_keychain_opens_this_systems_store():
+    opened = [open_keychain(platform=name) for name in ("win32", "darwin", "linux")]
+    assert [type(store) for store in opened] == [WindowsCredentials, MacKeychain, SecretService]
+
+
+# A profile's secret -------------------------------------------------------------------
+
+
+def test_the_environment_wins_and_the_keychain_is_then_left_alone(caplog):
+    keychain = FakeKeychain({"snow-dev": "kept"})
+    with caplog.at_level(logging.INFO):
+        assert find({"PASSWORD": "given"}, "PASSWORD", "snow-dev", lambda: keychain) == "given"
+    assert "PASSWORD is set, so the secret saved as 'snow-dev' is not used" in caplog.text
+    assert "given" not in caplog.text
+    assert keychain.asked == []
+    assert find({"PASSWORD": ""}, "PASSWORD", "snow-dev", lambda: keychain) == "kept"
+    assert keychain.asked == ["snow-dev"]
+
+
+def test_a_profile_that_names_no_secret_never_opens_the_keychain():
+    def opened():
+        raise AssertionError("the keychain was opened")
+
+    assert find({}, "PASSWORD", None, opened) == ""
+
+
+def test_a_secret_that_was_never_saved_says_how_to_save_it():
+    with pytest.raises(AuthError, match="no secret is saved as 'snow-dev'") as caught:
+        find({}, "PASSWORD", "snow-dev", FakeKeychain)
+    assert "secret set snow-dev" in caught.value.hint
+    assert "PASSWORD" in caught.value.hint
+
+
+# The real one: always on Windows and macOS, and on Linux where a keyring is running
+# (LDO_TEST_KEYRING=1), which a build machine or WSL has none of unless it starts one.
+REAL = sys.platform in ("win32", "darwin") or os.environ.get("LDO_TEST_KEYRING") == "1"
+real = pytest.mark.skipif(not REAL, reason="no keyring is running here")
+
+
+@pytest.fixture
+def entry(monkeypatch):
+    """The real store, and a name of this test's own in it, gone when the test ends."""
+    monkeypatch.undo()  # the real secret-tool, where there is one
+    store, name = open_keychain(), f"test-{uuid.uuid4().hex}"
+    assert store.load(name) is None
+    yield store, name
+    store.delete(name)
+    assert store.load(name) is None
+    assert store.delete(name) is False
+
+
+@real
+def test_this_systems_own_store_gives_back_every_shared_case(entry):
+    store, name = entry
+    for case in KINDS["save"]:
+        store.save(name, case["value"])
+        assert store.load(name) == case["value"], case["name"]
+
+
+@real
+def test_this_systems_own_store_keeps_the_longest_it_says_it_does(entry):
+    store, name = entry
+    for case in KINDS["length"]:
+        longest = case["repeat"] * (store.limit // len(case["repeat"].encode(store.encoding)))
+        store.save(name, longest)
+        assert store.load(name) == longest
+        with pytest.raises(InputError):
+            store.save(name, longest + case["repeat"])
+
+
+@real
+def test_this_systems_own_store_gives_back_any_text(entry):
+    store, name = entry
+    chosen = random.Random(name)
+    alphabet = [chr(code) for code in range(1, 0x180)] + list("пароль密码😀")
+    for _ in range(25):
+        value = "".join(chosen.choices(alphabet, k=chosen.randint(1, 40)))
+        store.save(name, value)
+        assert store.load(name) == value
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Credential Manager is Windows only")
+def test_windows_finds_what_cmdkey_adds(entry):
+    store, name = entry
+    command = ["cmdkey", f"/generic:{SERVICE}:{name}", "/user:me", "/pass:by-hand"]
+    subprocess.run(command, check=True, capture_output=True)
+    assert store.load(name) == "by-hand"
+    assert credential_manager.read(f"{SERVICE}:{name}") == "by-hand".encode("utf-16-le")
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the macOS keychain is macOS only")
+@pytest.mark.parametrize("value", ["by-hand", "pässwörd", "70c3a47373", "back\\slash"])
+def test_macos_finds_what_security_adds(entry, value):
+    store, name = entry
+    command = ["/usr/bin/security", "add-generic-password", "-s", SERVICE, "-a", name, "-w", value]
+    subprocess.run(command, check=True, capture_output=True)
+    assert store.load(name) == value
+    store.save(name, "another")
+    assert store.load(name) == "another"

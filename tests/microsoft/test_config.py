@@ -133,3 +133,11 @@ def test_token_cache_defaults_to_a_file_and_is_read_for_delegated_profiles():
 def test_token_cache_is_checked(profile, message):
     with pytest.raises(ConfigError, match=message):
         parse(config(**profile))
+
+
+def test_a_client_secret_profile_can_name_the_secret_its_keychain_holds():
+    named = {"client_id": CLIENT_ID, "client_secret_keychain": "soc-app"}
+    prod = parse(config(auth="client-secret", **named)).profiles["prod"]
+    assert prod.client_secret_keychain == "soc-app"
+    with pytest.raises(ConfigError, match='applies to auth = "client-secret"'):
+        parse(config(auth="interactive", **named))

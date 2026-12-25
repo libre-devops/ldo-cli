@@ -83,3 +83,12 @@ def test_the_templates_placeholder_site_is_refused():
 
     with pytest.raises(ConfigError, match="placeholder"):
         Profile("work", "https://your-site.atlassian.net", "a@example.com").require_real_site()
+
+
+def test_a_profile_can_name_the_token_its_keychain_holds():
+    work = {"site": "contoso", "email": "ana@example.com", "token_keychain": "jira"}
+    assert from_file(section({"work": work})).profiles["work"].token_keychain == "jira"
+    work["token_keychain"] = "ATATT3x!"
+    with pytest.raises(ConfigError, match="token_keychain must be the name") as caught:
+        from_file(section({"work": work}))
+    assert "ATATT3x" not in str(caught.value)

@@ -11,6 +11,7 @@ from libre_devops_helpers.core import brand
 from libre_devops_helpers.core.auth import CachingTokenProvider, token_source
 from libre_devops_helpers.core.config import ConfigFile
 from libre_devops_helpers.core.errors import ConfigError
+from libre_devops_helpers.core.keychain import Keychain
 from libre_devops_helpers.core.token_store import TokenStore
 from libre_devops_helpers.servicenow import (
     BasicCredential,
@@ -59,6 +60,10 @@ class Host(Protocol):
     @property
     def token_store(self) -> TokenStore | None:
         """Where sign-ins are kept, instead of each profile's token_cache (tests pass one)."""
+
+    @property
+    def keychain(self) -> Callable[[], Keychain]:
+        """Opens the operating system's store of secrets."""
 
     @property
     def notify(self) -> Callable[[str], None]:
@@ -151,6 +156,7 @@ class ServiceNowRuntime:
                 sign_in_hint=f"run {brand.command(f'snow sign-in -p {profile.name}')}",
                 has_browser=runtime.has_browser,
                 open_browser=runtime.open_browser,
+                keychain=runtime.keychain,
             )
         return self._credentials[profile.name]
 

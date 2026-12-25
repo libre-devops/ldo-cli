@@ -122,3 +122,32 @@ def test_subclasses_supply_their_own_error_type_and_hints():
     with pytest.raises(ToolError) as caught:
         tool.run("status")
     assert caught.value.hint == "run 'tool login'"
+
+
+def test_an_exchange_passes_bytes_both_ways_and_never_logs_or_shows_them(caplog):
+    given = []
+
+    def tool(cmd, **options):
+        given.append(options["input"])
+        return subprocess.CompletedProcess(cmd, 0, b"  k\xc3\xa4y\r\n\x1b[0m\n", b"n\xffte")
+
+    command = CommandRunner("vault", "/usr/bin/vault", runner=tool)
+    with caplog.at_level("DEBUG"):
+        done = command.exchange("store", stdin=b"s3cret")
+        command.exchange("lookup")
+    assert given == [b"s3cret", b""]  # never the terminal, which a tool could wait on
+    assert (done.code, done.out, done.err) == (0, b"  k\xc3\xa4y\r\n\x1b[0m\n", "n\ufffdte")
+    assert repr(done) == "Exchange(code=0)"
+    assert "s3cret" not in caplog.text
+
+
+def test_an_exchange_with_a_tool_that_is_stopped_or_cannot_start_is_an_error():
+    def stopped(cmd, **options):
+        return subprocess.CompletedProcess(cmd, -9, b"", b"")
+
+    def missing(cmd, **options):
+        raise PermissionError(13, "Permission denied")
+
+    for tool, why in ((stopped, "stopped by signal 9"), (missing, "Permission denied")):
+        with pytest.raises(CommandError, match=why):
+            CommandRunner("vault", "/usr/bin/vault", runner=tool).exchange("lookup")

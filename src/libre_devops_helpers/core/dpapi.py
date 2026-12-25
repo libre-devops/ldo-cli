@@ -57,4 +57,5 @@ def _crypt(function: Callable[..., Any], data: bytes) -> bytes:  # pragma: no co
     try:
         return ctypes.string_at(blob_out.data, blob_out.size)
     finally:
+        ctypes.memset(blob_out.data, 0, blob_out.size)  # what is freed is not cleared
         _library("kernel32").LocalFree(blob_out.data)

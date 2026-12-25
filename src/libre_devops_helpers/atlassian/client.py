@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Self
 
 import requests
@@ -11,6 +11,8 @@ import requests
 from libre_devops_helpers.atlassian.config import Profile
 from libre_devops_helpers.core.errors import AuthError
 from libre_devops_helpers.core.http import ApiClient, ServiceClient
+from libre_devops_helpers.core.keychain import find, open_keychain
+from libre_devops_helpers.core.token_store import TokenStore
 
 TOKEN_PAGE = "https://id.atlassian.com/manage-profile/security/api-tokens"
 # Atlassian's errors carry no code, so their hints go by status.
@@ -44,13 +46,19 @@ class ApiToken:
         return self._encoded
 
 
-def token_for(profile: Profile, environ: Mapping[str, str]) -> ApiToken:
-    """The profile's email with the token in its ``token_env``, or an AuthError saying how."""
-    token = environ.get(profile.token_env, "").strip()
+def token_for(
+    profile: Profile,
+    environ: Mapping[str, str],
+    keychain: Callable[[], TokenStore] = open_keychain,
+) -> ApiToken:
+    """The profile's email with the token in its ``token_env``, or kept in the keychain as its
+    ``token_keychain``, or an AuthError saying how."""
+    token = find(environ, profile.token_env, profile.token_keychain, keychain).strip()
     if not token:
         raise AuthError(
             f"no Atlassian API token in {profile.token_env}",
-            hint=f"create one at {TOKEN_PAGE}, then export {profile.token_env}=<token>",
+            hint=f"create one at {TOKEN_PAGE}, then export {profile.token_env}=<token>, or save "
+            "it in the keychain and name it in token_keychain",
         )
     return ApiToken(profile.email, token)
 
@@ -90,7 +98,10 @@ class AtlassianServiceClient(ServiceClient):
         *,
         session: requests.Session | None = None,
         verify: bool | str = True,
+        keychain: Callable[[], TokenStore] = open_keychain,
     ) -> Self:
-        """A client for ``profile``'s site, with the token its ``token_env`` holds."""
+        """A client for ``profile``'s site, with the token its ``token_env`` holds, or the
+        keychain does."""
         profile.require_real_site()
-        return cls.create(profile.site, token_for(profile, environ), session=session, verify=verify)
+        token = token_for(profile, environ, keychain)
+        return cls.create(profile.site, token, session=session, verify=verify)

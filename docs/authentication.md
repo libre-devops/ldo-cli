@@ -92,6 +92,50 @@ Linux needs the `keychain` extra:
 uv tool install "libre-devops-helpers[keychain]"
 ```
 
+## Secrets in the keychain
+
+A password, an API token or a client secret can stay in the operating system's own store, so it is
+neither in the config file nor exported in every shell:
+
+```bash
+ldo secret set snow-dev             # asks for it, without showing it
+ldo secret list                     # what your profiles name, and whether each is saved
+ldo secret get snow-dev             # is it saved? (--raw prints it, for piping)
+ldo secret delete snow-dev
+```
+
+Then the profile gives the name, never the secret:
+
+```toml
+[servicenow.profiles.dev]
+instance = "dev12345"
+auth = "basic"
+username = "admin"
+password_keychain = "snow-dev"
+```
+
+| Setting | On | The variable that wins when it is set |
+| --- | --- | --- |
+| `password_keychain` | a ServiceNow profile | `SNOW_INSTANCE_PASSWORD`, or its `password_env` |
+| `client_secret_keychain` | a ServiceNow profile | `SNOW_CLIENT_SECRET`, or its `client_secret_env` |
+| `client_secret_keychain` | a Microsoft profile with `auth = "client-secret"` | `AZURE_CLIENT_SECRET` |
+| `token_keychain` | an Atlassian profile | `JIRA_TOKEN`, or its `token_env` |
+
+The variable winning means a pipeline needs no keychain, and nothing changes for one that sets it.
+
+| On | It is kept in | Needs |
+| --- | --- | --- |
+| Windows | Credential Manager, as a generic credential called `ldo:snow-dev` | nothing |
+| macOS | your login keychain, as the account `snow-dev` of the service `ldo` | nothing |
+| Linux | the Secret Service: GNOME Keyring, KWallet, or KeePassXC with its Secret Service integration on | `secret-tool` (`libsecret-tools` on Debian and Ubuntu, `libsecret` on Fedora and RHEL) and an unlocked keyring |
+
+- On Windows, one added by hand works too: Credential Manager > Windows Credentials > **Add a generic
+  credential**, with `ldo:snow-dev` as the address, or `cmdkey /generic:ldo:snow-dev /user:me /pass`.
+- `ldo-go` and the LibreDevOpsHelpers PowerShell module read the same entries.
+- Only your own account can read it, but any program running as you can. It keeps a secret out of files,
+  shell history and other people's reach. It does not protect it from malware on your machine.
+- WSL, containers and servers usually have no keyring running, so use the variable there.
+
 ## Your own app registration
 
 The Azure CLI's token carries the scopes Microsoft chose, and the PIM, incident and hunting
