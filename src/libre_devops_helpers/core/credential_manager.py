@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -16,6 +17,7 @@ _LOCAL_MACHINE = 2  # kept for this account on this machine, and never roamed to
 _NOT_FOUND = 1168
 _TURN_WAIT = 10_000  # milliseconds: a turn takes a few
 _GIVEN, _ABANDONED = 0x00, 0x80  # what a wait ends with when the lock is ours
+_SETTLE = 0.25  # seconds
 
 
 class _FileTime(ctypes.Structure):
@@ -108,6 +110,15 @@ def turn(name: str) -> Iterator[None]:  # pragma: no cover - Windows only
             kernel.ReleaseMutex(lock)
         if lock:
             kernel.CloseHandle(lock)
+
+
+def settle() -> None:  # pragma: no cover - Windows only
+    """Wait until a read shows what Windows keeps.
+
+    While another program changes a credential, reads come from memory, which can differ from
+    what is on the disk. On the slowest machine it was measured on, that was over in 50 ms.
+    """
+    time.sleep(_SETTLE)
 
 
 def _library() -> Any:  # pragma: no cover - Windows only

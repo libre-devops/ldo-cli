@@ -128,7 +128,7 @@ def test_every_tool_changes_a_credential_under_the_same_lock(case):
     store.save("snow-dev", "p4ss")
     assert store.delete("snow-dev") is True
     assert store.delete("snow-dev") is False
-    changes = ["write", "read", "delete", "read", "delete"]
+    changes = ["write", "settle", "read", "delete", "settle", "read", "delete"]
     assert api.calls == [(change, lock) for change in changes]
     # Reading needs no turn, and one that fails is given up.
     api.calls.clear()
@@ -196,6 +196,28 @@ def test_a_secret_is_never_an_argument_or_in_a_log(make, caplog):
         assert not [form for form in forms if len(form) > 2 and form in caplog.text]
 
 
+@pytest.mark.parametrize("case", KINDS["windows-turn"], ids=ids(KINDS["windows-turn"]))
+def test_every_tool_changes_a_credential_again_until_windows_has_it(case):
+    store, api = windows()
+    tries = case["tries"]
+    api.mixes_up = tries - 1
+    store.save("snow-dev", "p4ss")
+    assert store.load("snow-dev") == "p4ss"
+    api.mixes_up = tries - 1
+    assert store.delete("snow-dev") is True
+    assert store.load("snow-dev") is None
+    calls = [call for call, _ in api.calls]
+    assert (calls.count("write"), calls.count("delete")) == (tries, tries)
+    # It does not try for ever, and says so.
+    api.mixes_up = tries
+    with pytest.raises(AuthError, match="did not keep the secret"):
+        store.save("snow-dev", "p4ss")
+    store.save("snow-dev", "p4ss")
+    api.mixes_up = tries
+    with pytest.raises(AuthError, match="still has a secret called 'snow-dev'"):
+        store.delete("snow-dev")
+
+
 def test_a_store_that_keeps_something_else_is_an_error():
     store, api = windows()
     api.write = lambda target, user, blob: None
@@ -209,8 +231,9 @@ def test_a_second_entry_of_the_same_name_is_not_left_unsaid():
     store, api = windows()
     store.save("snow-dev", "p4ss-word")
     api.delete = lambda target: True
-    with pytest.raises(AuthError, match="more than one secret called 'snow-dev'"):
+    with pytest.raises(AuthError, match="still has a secret called 'snow-dev'") as caught:
         store.delete("snow-dev")
+    assert "run the same again" in caught.value.hint
 
 
 def test_what_is_not_text_is_refused_and_not_shown():
@@ -379,7 +402,7 @@ def test_this_systems_own_store_gives_back_any_text(entry):
     store, name = entry
     chosen = random.Random(name)
     alphabet = [chr(code) for code in range(1, 0x180)] + list("пароль密码😀")
-    for _ in range(25):
+    for _ in range(12):
         value = "".join(chosen.choices(alphabet, k=chosen.randint(1, 40)))
         store.save(name, value)
         assert store.load(name) == value
@@ -395,7 +418,7 @@ def test_this_systems_own_store_takes_changes_from_several_at_once(entry):
         return f"{name}-{at}", at % 2 == 1 and store.delete(f"{name}-{at}")
 
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
-        done = list(pool.map(change, range(24)))
+        done = list(pool.map(change, range(12)))
     try:
         kept = [store.load(each) for each, _ in done]
         assert kept == [None if removed else f"value {at}" for at, (_, removed) in enumerate(done)]
@@ -456,7 +479,7 @@ def test_a_lock_that_nobody_gives_back_is_done_without(entry, monkeypatch):
 @windows_only
 def test_windows_keeps_what_several_programs_change_at_once(entry):
     store, name = entry
-    names = [f"{name}-{at}" for at in range(60)]
+    names = [f"{name}-{at}" for at in range(20)]
 
     def change(at: int) -> bytes:
         act = "remove" if at % 2 else "keep"

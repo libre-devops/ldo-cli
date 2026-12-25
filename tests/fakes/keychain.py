@@ -32,11 +32,14 @@ class FakeKeychain(MemoryStore):
 
 
 class FakeCredentialManager:
-    """Windows' calls (see core.credential_manager), over a dictionary."""
+    """Windows' calls (see core.credential_manager), over a dictionary. It mixes up the first
+    ``mixes_up`` changes: each is right when it is read at once, and undone when it settles."""
 
-    def __init__(self, *, broken: bool = False) -> None:
+    def __init__(self, *, broken: bool = False, mixes_up: int = 0) -> None:
         self.kept: dict[str, tuple[str, bytes]] = {}
         self.broken = broken
+        self.mixes_up = mixes_up
+        self._before: dict[str, tuple[str, bytes]] | None = None
         self.held: str | None = None  # the lock that is held now
         self.calls: list[tuple[str, str | None]] = []  # each call, and the lock it was under
 
@@ -48,6 +51,16 @@ class FakeCredentialManager:
             yield
         finally:
             self.held = None
+
+    def settle(self) -> None:
+        self.calls.append(("settle", self.held))
+        if self._before is not None:
+            self.kept, self._before = self._before, None
+
+    def _change(self) -> None:
+        if self.mixes_up:
+            self.mixes_up -= 1
+            self._before = dict(self.kept)
 
     def _check(self, call: str) -> None:
         self.calls.append((call, self.held))
@@ -62,10 +75,12 @@ class FakeCredentialManager:
         self._check("write")
         if len(blob) > 2560:
             raise OSError(1783, "The stub received bad data.")
+        self._change()
         self.kept[target] = (user, blob)
 
     def delete(self, target: str) -> bool:
         self._check("delete")
+        self._change()
         return self.kept.pop(target, None) is not None
 
 

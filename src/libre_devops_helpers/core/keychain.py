@@ -64,6 +64,7 @@ class Keychain(ABC):
     hint: ClassVar[str]  # what to do where it cannot be reached
     limit: ClassVar[int]  # the most bytes one secret can be
     encoding: ClassVar[str] = "utf-8"
+    tries: ClassVar[int] = 1  # how often a change is made, until it is there to see
 
     def load(self, key: str) -> str | None:
         """The secret saved as ``key``, or None."""
@@ -79,28 +80,30 @@ class Keychain(ABC):
         """Save ``value`` as ``key``, replacing what was there, and check that it is there."""
         name, data = checked_name(key), self._bytes(value)
         with self._turn():
-            self._write(name, data)
-            kept = self.load(name)
-        if kept != value:
-            raise AuthError(
-                f"{self.title} did not keep the secret as it was given",
-                hint="another entry may have the same name: "
-                f"{brand.command(f'secret delete {key}')}, then save it again",
-            )
+            for _ in range(self.tries):
+                self._write(name, data)
+                if self._read_back(name) == data:
+                    return
+        raise AuthError(
+            f"{self.title} did not keep the secret as it was given",
+            hint="another entry may have the same name: "
+            f"{brand.command(f'secret delete {key}')}, then save it again",
+        )
 
     def delete(self, key: str) -> bool:
         """Remove ``key``. True when there was something to remove, and now there is not."""
-        name = checked_name(key)
+        name, removed = checked_name(key), False
         with self._turn():
-            if not self._remove(name):
-                return False
-            left = self._read(name)
-        if left is not None:
-            raise AuthError(
-                f"{self.title} had more than one secret called {key!r}, and still has one",
-                hint="run the same again to remove the next",
-            )
-        return True
+            for _ in range(self.tries):
+                if not self._remove(name):
+                    return removed
+                removed = True
+                if self._read_back(name) is None:
+                    return True
+        raise AuthError(
+            f"{self.title} still has a secret called {key!r}",
+            hint="there may be more than one: run the same again to remove the next",
+        )
 
     def _bytes(self, value: str) -> bytes:
         """``value`` as this store keeps it: an InputError for one it would not give back."""
@@ -123,6 +126,10 @@ class Keychain(ABC):
         """Held while an entry is changed and checked: nothing, for a store that takes changes
         from several commands at once."""
         return contextlib.nullcontext()
+
+    def _read_back(self, name: str) -> bytes | None:
+        """The bytes kept as ``name``, or None, once a change to it can be seen."""
+        return self._read(name)
 
     @abstractmethod
     def _read(self, name: str) -> bytes | None:
@@ -152,12 +159,23 @@ class CredentialApi(Protocol):
     def turn(self, name: str) -> contextlib.AbstractContextManager[None]:
         """Wait for whoever holds the lock called ``name``, and hold it meanwhile."""
 
+    def settle(self) -> None:
+        """Wait until a read shows what is kept, and not what a program was just told."""
+
 
 class WindowsCredentials(Keychain):
     """Windows Credential Manager's generic credentials, called ``<service>:<name>``.
 
     The secret is UTF-16, as Windows' own tools write it, so one added by hand in
     Credential Manager, or with ``cmdkey``, is read as well.
+
+    Windows mixes up credentials that several programs change at the same moment, whichever
+    credentials they are: one that was saved can be gone, and one that was removed back, and a
+    program that looks at once is told that all is well. Of those that six programs saved at
+    once, 3 in 100 were lost, and of those they removed, 14 in 100 (Windows 11 build 26300, and
+    Windows Server 2022 and 2025 do it too). So the tools that share these entries take turns to
+    change them, and as no other program does, each change is looked at once Windows has settled,
+    and made again when it is not there.
     """
 
     title = "Windows Credential Manager"
@@ -167,6 +185,7 @@ class WindowsCredentials(Keychain):
     )
     limit = 2560  # CRED_MAX_CREDENTIAL_BLOB_SIZE
     encoding = "utf-16-le"
+    tries = 5
 
     def __init__(self, api: CredentialApi, service: str = SERVICE) -> None:
         self._api = api
@@ -191,11 +210,11 @@ class WindowsCredentials(Keychain):
             raise self._refused("write to", exc) from None
 
     def _turn(self) -> contextlib.AbstractContextManager[None]:
-        # Windows mixes up credentials that several programs change at the same moment, after
-        # telling each that it is done. On Windows 11 (26300), of those that six saved at once,
-        # 3 in 100 were gone a moment later, and of those that six removed, 14 in 100 were back.
-        # So every tool that shares these entries changes them under one lock.
         return self._api.turn(f"Local\\{self._service}-keychain")
+
+    def _read_back(self, name: str) -> bytes | None:
+        self._api.settle()
+        return self._read(name)
 
     def _target(self, name: str) -> str:
         return f"{self._service}:{name}"
