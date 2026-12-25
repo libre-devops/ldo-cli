@@ -140,6 +140,12 @@ coverage:
     - uv sync --locked
     - uv run python --version
     - uv run pytest --cov --cov-report=term-missing --cov-report=xml --junitxml=report.xml
+    # The keychain tests again, with a real Linux keyring, as GitHub's test job has on this Python.
+    - apt-get update -qq
+    - apt-get install -y -qq dbus gnome-keyring libsecret-tools > /dev/null
+    - >-
+      dbus-run-session -- sh -c 'echo test | gnome-keyring-daemon --unlock --components=secrets > /dev/null;
+      LDO_TEST_KEYRING=1 uv run pytest --no-cov tests/core/test_keychain.py'
   coverage: '/^TOTAL.*\s(\d+(?:\.\d+)?)%$/'
   artifacts:
     when: always
