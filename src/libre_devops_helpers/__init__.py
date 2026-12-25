@@ -22,4 +22,4 @@ Feature modules depend on ``core`` only; ``devices`` also uses ``entra``, ``xdr`
 caller's choice.
 """
 
-__version__ = "0.21.1"
+__version__ = "0.22.0"
