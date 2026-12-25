@@ -193,9 +193,9 @@ class FileStore:
 
     def _write(self, data: Mapping[str, Any]) -> None:
         payload = json.dumps(data, indent=2, sort_keys=True).encode("utf-8")
-        if self._protect is not None:
-            payload = self._protect(payload)
         try:
+            if self._protect is not None:
+                payload = self._protect(payload)
             # A name of its own (mkstemp), created 0600, so no other writer shares it.
             descriptor, name = tempfile.mkstemp(
                 dir=self.path.parent, prefix=f".{self.path.name}.", suffix=".tmp"

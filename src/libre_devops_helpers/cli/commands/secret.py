@@ -30,6 +30,9 @@ secret_app = typer.Typer(
 NameArgument = Annotated[
     str, typer.Argument(help="What to call the secret: lowercase letters, digits, - and _.")
 ]
+# A terminal hands over about this much of one typed line at the least (macOS; Linux four
+# times it), and drops the rest without a word.
+_TYPED_LIMIT = 1000
 
 
 def register(app: typer.Typer) -> None:
@@ -215,6 +218,11 @@ def _typed(runtime: Runtime, name: str) -> str:
             hint="paste with a right click, Shift+Insert or Ctrl+Shift+V, or pipe it in with "
             "--stdin",
         )
+    if len(value.encode("utf-8", "surrogatepass")) >= _TYPED_LIMIT:
+        raise InputError(
+            "that is long enough for the terminal to have cut it short",
+            hint="pipe it in with --stdin, which takes all of it",
+        )
     return value
 
 
@@ -225,6 +233,7 @@ def _piped() -> str:
     try:
         # Read as UTF-8 whatever the system's own encoding, which would turn some characters
         # into others without a word.
-        return sys.stdin.buffer.read().decode("utf-8-sig").rstrip("\r\n")
+        piped = sys.stdin.buffer.read().decode("utf-8-sig")
     except UnicodeDecodeError:
         raise InputError("what is piped in is not UTF-8 text") from None
+    return piped.removesuffix("\n").removesuffix("\r")

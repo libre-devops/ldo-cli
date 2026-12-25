@@ -121,12 +121,14 @@ password_keychain = "snow-dev"
 | `client_secret_keychain` | a Microsoft profile with `auth = "client-secret"` | `AZURE_CLIENT_SECRET` |
 | `token_keychain` | an Atlassian profile | `JIRA_TOKEN`, or its `token_env` |
 
-The variable winning means a pipeline needs no keychain, and nothing changes for one that sets it.
+The variable winning means a pipeline needs no keychain, and nothing changes for one that sets it. It
+wins for every profile that reads it: when you have two instances, leave it unset, or give each profile
+a `password_env` of its own.
 
 | On | It is kept in | Needs |
 | --- | --- | --- |
 | Windows | Credential Manager, as a generic credential called `ldo:snow-dev` | nothing |
-| macOS | your login keychain, as the account `snow-dev` of the service `ldo` | nothing |
+| macOS 10.15 or later | your login keychain, as the account `snow-dev` of the service `ldo` | nothing |
 | Linux | the Secret Service: GNOME Keyring, KWallet, or KeePassXC with its Secret Service integration on | `secret-tool` (`libsecret-tools` on Debian and Ubuntu, `libsecret` on Fedora and RHEL) and an unlocked keyring |
 
 - On Windows, one added by hand works too: Credential Manager > Windows Credentials > **Add a generic
@@ -134,6 +136,11 @@ The variable winning means a pipeline needs no keychain, and nothing changes for
 - `ldo-go` and the LibreDevOpsHelpers PowerShell module read the same entries.
 - Only your own account can read it, but any program running as you can. It keeps a secret out of files,
   shell history and other people's reach. It does not protect it from malware on your machine.
+- A secret comes back exactly as it was given. `ldo` reads it back when it saves one, and refuses one too
+  long to keep: 1,280 characters on Windows, 1,900 bytes on macOS, 8,191 bytes on Linux.
+- To save one from a script or another tool, pipe it in: `some-tool | ldo secret set snow-dev --stdin`.
+  Windows PowerShell 5.1 changes letters such as `ä` into `?` when it pipes to a command. PowerShell 7
+  does not.
 - WSL, containers and servers usually have no keyring running, so use the variable there.
 
 ## Your own app registration

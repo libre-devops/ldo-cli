@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -8,6 +9,7 @@ from fakes.keychain import FakeKeychain
 from fakes.servicenow import INSTANCE
 from fakes.tenant import runner, runtime
 from libre_devops_helpers.cli import app
+from libre_devops_helpers.cli.commands import secret
 from libre_devops_helpers.core.errors import AuthError, InputError, NotFoundError
 
 CONFIG = f"""
@@ -91,6 +93,30 @@ def test_set_refuses_what_ctrl_v_types_where_it_does_not_paste():
     assert "Shift+Insert" in result.exception.hint
     assert keychain.asked == []
     assert keychain.load("jira") is None
+
+
+def test_set_refuses_a_typed_secret_that_a_terminal_may_have_cut_short():
+    # A pound sign is two bytes, and it is bytes that a terminal counts.
+    for typed, saved in (("x" * 999, True), ("x" * 1000, False), ("£" * 500, False)):
+        keychain = FakeKeychain()
+        result = run(["secret", "set", "jira"], keychain, ask=lambda *asked, said=typed: said)
+        assert (keychain.load("jira") == typed) is saved
+        if not saved:
+            assert isinstance(result.exception, InputError)
+            assert "cut it short" in str(result.exception)
+            assert "--stdin" in result.exception.hint
+
+
+def test_set_takes_one_line_ending_off_what_is_piped_in_and_no_more():
+    keychain = FakeKeychain()
+    run(["secret", "set", "key", "--stdin"], keychain, stdin=b"-----END KEY-----\n\r\n")
+    assert keychain.load("key") == "-----END KEY-----\n"
+
+
+def test_set_does_not_wait_for_a_pipe_on_a_terminal(monkeypatch):
+    monkeypatch.setattr(secret.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    with pytest.raises(InputError, match="nothing is piped in"):
+        secret._piped()
 
 
 @pytest.mark.parametrize(

@@ -148,7 +148,7 @@ class WindowsCredentials(Keychain):
     title = "Windows Credential Manager"
     hint = (
         "it needs a normal sign-in to Windows, which a service or an SSH session may not "
-        "have: use the environment variable there"
+        "have: there, use the environment variable"
     )
     limit = 2560  # CRED_MAX_CREDENTIAL_BLOB_SIZE
     encoding = "utf-16-le"

@@ -13,6 +13,11 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   when it is set, so pipelines need no change. Windows and macOS need nothing installed; Linux needs
   `secret-tool`. `ldo-go` and LibreDevOpsHelpers read the same entries.
 
+### Fixed
+
+- With `token_cache = "keychain"` on Windows, a sign-in that Windows refuses to encrypt, as it can in an
+  SSH session, is an error that says so. It was a traceback.
+
 ## 0.22.0
 
 ### Added

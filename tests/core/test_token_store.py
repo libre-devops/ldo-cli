@@ -95,6 +95,16 @@ def reverse(data: bytes) -> bytes:
     return data[::-1]
 
 
+def test_an_encrypted_file_store_that_cannot_encrypt_says_so_and_writes_nothing(tmp_path):
+    def refuse(data: bytes) -> bytes:
+        raise OSError("the data could not be encrypted")
+
+    path = tmp_path / "refresh-tokens.dpapi"
+    with pytest.raises(AuthError, match="cannot write the token cache .*could not be encrypted"):
+        FileStore(path, protect=refuse, unprotect=refuse).save("k", "secret-refresh")
+    assert not path.exists()
+
+
 def test_an_encrypted_file_store_holds_only_the_protected_bytes(tmp_path):
     path = tmp_path / "refresh-tokens.dpapi"
     store = FileStore(path, protect=reverse, unprotect=reverse)
