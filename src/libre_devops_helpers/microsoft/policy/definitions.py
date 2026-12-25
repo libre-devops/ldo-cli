@@ -256,9 +256,25 @@ def _check_value(definition: str, name: str, spec: Mapping[str, Any], value: Any
     if check is not None and not check(value):
         raise InputError(f"{definition}: parameter {name} is a {spec.get('type')}, not {value!r}")
     allowed = spec.get("allowedValues")
-    if isinstance(allowed, list) and value not in allowed:
+    if not isinstance(allowed, list):
+        return
+    refused = _refused(value, allowed)
+    if refused:
+        found = ", ".join(json.dumps(item) for item in refused)
         shown = ", ".join(json.dumps(item) for item in allowed)
+        verdict = "is not an allowed value" if len(refused) == 1 else "are not allowed values"
         raise InputError(
-            f"{definition}: {json.dumps(value)} is not an allowed value of {name}",
+            f"{definition}: {found} {verdict} of {name}",
             hint=f"its allowed values, compared exactly: {shown}",
         )
+
+
+def _refused(value: Any, allowed: list[Any]) -> list[Any]:
+    """What of ``value`` is not allowed. An Array parameter's allowed values are those of its
+    items, so a list may hold any of them, and what is refused is each item that is not one. An
+    empty list of allowed values limits nothing: definitions of Microsoft's own have one."""
+    if not allowed or value in allowed:
+        return []
+    if isinstance(value, list):
+        return [item for item in value if item not in allowed]
+    return [value]

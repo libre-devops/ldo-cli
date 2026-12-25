@@ -117,7 +117,9 @@ def test_parameters_take_given_values_then_defaults():
         ({"tags": []}, "needs a value for count, which has no default"),
         ({"count": 1, "other": 1}, "has no parameter other"),
         ({"count": "one"}, "parameter count is a Integer, not 'one'"),
-        ({"count": 1, "effect": "audit"}, "is not an allowed value of effect"),
+        ({"count": 1, "effect": "audit"}, '"audit" is not an allowed value of effect'),
+        ({"count": 1, "zones": ["1", "4"]}, '^d: "4" is not an allowed value of zones'),
+        ({"count": 1, "zones": ["4", "1", "5"]}, '^d: "4", "5" are not allowed values of zones'),
     ],
 )
 def test_parameter_values_are_checked_as_azure_checks_an_assignment(given, message):
@@ -128,12 +130,36 @@ def test_parameter_values_are_checked_as_azure_checks_an_assignment(given, messa
                 "effect": EFFECT,
                 "count": {"type": "Integer"},
                 "tags": {"type": "Array", "defaultValue": []},
+                "zones": {"type": "Array", "allowedValues": ["1", "2", "3"], "defaultValue": []},
             },
             "policyRule": RULE,
         }
     )
     with pytest.raises(InputError, match=message):
         definitions.resolve_parameters(found, given)
+
+
+@pytest.mark.parametrize("value", [[], ["2"], ["3", "1"], ["1", "2", "3"]])
+def test_a_list_may_hold_any_of_its_allowed_values(value):
+    zones = {"type": "Array", "allowedValues": ["1", "2", "3"], "defaultValue": value}
+    found = definitions.from_document({"parameters": {"zones": zones}, "policyRule": RULE})
+    assert definitions.resolve_parameters(found, {}) == {"zones": value}
+    assert definitions.resolve_parameters(found, {"zones": value}) == {"zones": value}
+
+
+def test_an_empty_list_of_allowed_values_limits_nothing():
+    member = {"type": "String", "allowedValues": [], "defaultValue": "Administrator"}
+    found = definitions.from_document({"parameters": {"member": member}, "policyRule": RULE})
+    assert definitions.resolve_parameters(found, {}) == {"member": "Administrator"}
+    assert definitions.resolve_parameters(found, {"member": "ana"}) == {"member": "ana"}
+
+
+def test_allowed_values_that_are_lists_are_each_a_whole_value():
+    pairs = {"type": "Array", "allowedValues": [["1", "2"], ["2", "3"]]}
+    found = definitions.from_document({"parameters": {"pairs": pairs}, "policyRule": RULE})
+    assert definitions.resolve_parameters(found, {"pairs": ["2", "3"]}) == {"pairs": ["2", "3"]}
+    with pytest.raises(InputError, match='"1", "3" are not allowed values of pairs'):
+        definitions.resolve_parameters(found, {"pairs": ["1", "3"]})
 
 
 def test_values_from_the_command_line_read_as_json_unless_text_is_wanted():

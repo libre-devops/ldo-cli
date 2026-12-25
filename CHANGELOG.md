@@ -22,6 +22,12 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 - When Graph refuses an `ldo pim` command, the hint names `write_areas = ["pim"]`, which listing
   requests and activating a role need.
 
+### Fixed
+
+- `ldo azure policy eval` and `test` check each item of a list parameter against its allowed values, as
+  Azure does. They compared the list as a whole, and refused 48 of Microsoft's built-in definitions with
+  their own defaults. An empty list of allowed values, which one more has, limits nothing.
+
 ## 0.21.1
 
 ### Fixed
