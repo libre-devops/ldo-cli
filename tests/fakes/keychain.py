@@ -6,8 +6,10 @@ https://gitlab.gnome.org/GNOME/libsecret (``tool/secret-tool.c``). The tests in
 ``core/test_keychain.py`` run against the real ones too, where there are any.
 """
 
+import contextlib
 import shlex
 import subprocess
+from collections.abc import Iterator
 from typing import Any
 
 from libre_devops_helpers.core.token_store import MemoryStore
@@ -35,23 +37,35 @@ class FakeCredentialManager:
     def __init__(self, *, broken: bool = False) -> None:
         self.kept: dict[str, tuple[str, bytes]] = {}
         self.broken = broken
+        self.held: str | None = None  # the lock that is held now
+        self.calls: list[tuple[str, str | None]] = []  # each call, and the lock it was under
 
-    def _check(self) -> None:
+    @contextlib.contextmanager
+    def turn(self, name: str) -> Iterator[None]:
+        assert self.held is None
+        self.held = name
+        try:
+            yield
+        finally:
+            self.held = None
+
+    def _check(self, call: str) -> None:
+        self.calls.append((call, self.held))
         if self.broken:
             raise OSError(1312, "A specified logon session does not exist.")
 
     def read(self, target: str) -> bytes | None:
-        self._check()
+        self._check("read")
         return self.kept[target][1] if target in self.kept else None
 
     def write(self, target: str, user: str, blob: bytes) -> None:
-        self._check()
+        self._check("write")
         if len(blob) > 2560:
             raise OSError(1783, "The stub received bad data.")
         self.kept[target] = (user, blob)
 
     def delete(self, target: str) -> bool:
-        self._check()
+        self._check("delete")
         return self.kept.pop(target, None) is not None
 
 

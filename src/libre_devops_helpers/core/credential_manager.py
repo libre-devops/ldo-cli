@@ -6,12 +6,16 @@ can read it, and stays on this machine. Windows only: the Windows CI job tests i
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
+from collections.abc import Iterator
 from typing import Any
 
 _GENERIC = 1
 _LOCAL_MACHINE = 2  # kept for this account on this machine, and never roamed to another
 _NOT_FOUND = 1168
+_TURN_WAIT = 10_000  # milliseconds: a turn takes a few
+_GIVEN, _ABANDONED = 0x00, 0x80  # what a wait ends with when the lock is ours
 
 
 class _FileTime(ctypes.Structure):
@@ -79,6 +83,31 @@ def delete(target: str) -> bool:  # pragma: no cover - Windows only
     if _last_error() == _NOT_FOUND:
         return False
     raise _error()
+
+
+@contextlib.contextmanager
+def turn(name: str) -> Iterator[None]:  # pragma: no cover - Windows only
+    """Hold the lock (a named mutex) called ``name``, once whoever has it lets go.
+
+    It guards against a rare fault, so one that cannot be had, as when a program that has it
+    hangs, is done without.
+    """
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    kernel.CreateMutexW.restype = ctypes.c_void_p
+    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel.WaitForSingleObject.restype = ctypes.c_uint32
+    kernel.ReleaseMutex.argtypes = [ctypes.c_void_p]
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    lock = kernel.CreateMutexW(None, False, name)
+    held = bool(lock) and kernel.WaitForSingleObject(lock, _TURN_WAIT) in (_GIVEN, _ABANDONED)
+    try:
+        yield
+    finally:
+        if held:
+            kernel.ReleaseMutex(lock)
+        if lock:
+            kernel.CloseHandle(lock)
 
 
 def _library() -> Any:  # pragma: no cover - Windows only

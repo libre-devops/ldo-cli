@@ -1,8 +1,10 @@
+import concurrent.futures
 import logging
 import os
 import random
 import subprocess
 import sys
+import time
 import uuid
 
 import pytest
@@ -24,7 +26,7 @@ from libre_devops_helpers.core.keychain import (
 SHARED = cases("keychain")
 KINDS = {
     kind: [case for case in SHARED if case["kind"] == kind]
-    for kind in ("save", "macos-read", "length", "name")
+    for kind in ("save", "macos-read", "length", "name", "windows-turn")
 }
 
 
@@ -117,6 +119,24 @@ def test_a_name_is_safe_wherever_it_goes(case):
                 with pytest.raises(InputError, match="a secret's name is"):
                     act(case["value"])
             assert not getattr(behind, "calls", [])
+
+
+@pytest.mark.parametrize("case", KINDS["windows-turn"], ids=ids(KINDS["windows-turn"]))
+def test_every_tool_changes_a_credential_under_the_same_lock(case):
+    store, api = windows()
+    lock = case["value"].replace("SERVICE", SERVICE)
+    store.save("snow-dev", "p4ss")
+    assert store.delete("snow-dev") is True
+    assert store.delete("snow-dev") is False
+    changes = ["write", "read", "delete", "read", "delete"]
+    assert api.calls == [(change, lock) for change in changes]
+    # Reading needs no turn, and one that fails is given up.
+    api.calls.clear()
+    assert store.load("snow-dev") is None
+    api.broken = True
+    with pytest.raises(AuthError):
+        store.save("snow-dev", "p4ss")
+    assert (api.calls, api.held) == ([("read", None), ("write", lock)], None)
 
 
 # Each store --------------------------------------------------------------------------
@@ -365,7 +385,95 @@ def test_this_systems_own_store_gives_back_any_text(entry):
         assert store.load(name) == value
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Credential Manager is Windows only")
+@real
+def test_this_systems_own_store_takes_changes_from_several_at_once(entry):
+    store, name = entry
+
+    def change(at: int) -> tuple[str, bool]:
+        """Save one, look at the one before it, and remove every other."""
+        store.save(f"{name}-{at}", f"value {at}")
+        return f"{name}-{at}", at % 2 == 1 and store.delete(f"{name}-{at}")
+
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        done = list(pool.map(change, range(24)))
+    try:
+        kept = [store.load(each) for each, _ in done]
+        assert kept == [None if removed else f"value {at}" for at, (_, removed) in enumerate(done)]
+        assert [removed for _, removed in done] == [at % 2 == 1 for at in range(len(done))]
+    finally:
+        for each, _ in done:
+            store.delete(each)
+
+
+windows_only = pytest.mark.skipif(
+    sys.platform != "win32", reason="Credential Manager is Windows only"
+)
+LOCK = f"Local\\{SERVICE}-keychain"
+HOLD = """
+import sys, time
+from libre_devops_helpers.core.credential_manager import turn
+with turn(sys.argv[1]):
+    print("held", flush=True)
+    time.sleep(60)
+"""
+CHANGE = """
+import sys
+from libre_devops_helpers.core.keychain import open_keychain
+store, name, remove = open_keychain(), sys.argv[1], sys.argv[2] == "remove"
+store.save(name, "kept")
+assert not remove or store.delete(name)
+"""
+
+
+@windows_only
+def test_a_change_waits_for_another_program_and_no_longer_when_that_is_killed(entry):
+    store, name = entry
+    command = [sys.executable, "-c", HOLD, LOCK]
+    with (
+        subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as holder,
+        concurrent.futures.ThreadPoolExecutor(1) as pool,
+    ):
+        try:
+            assert holder.stdout.readline() == "held\n"
+            saving = pool.submit(store.save, name, "p4ss")
+            waits = not concurrent.futures.wait([saving], timeout=0.5).done
+            meanwhile = store.load(name)  # reading does not wait
+        finally:
+            holder.kill()
+        saving.result(timeout=5)
+    assert (waits, meanwhile, store.load(name)) == (True, None, "p4ss")
+
+
+@windows_only
+def test_a_lock_that_nobody_gives_back_is_done_without(entry, monkeypatch):
+    store, name = entry
+    monkeypatch.setattr(credential_manager, "_TURN_WAIT", 50)
+    with credential_manager.turn(LOCK), concurrent.futures.ThreadPoolExecutor(1) as pool:
+        pool.submit(store.save, name, "p4ss").result(timeout=5)
+    assert store.load(name) == "p4ss"
+
+
+@windows_only
+def test_windows_keeps_what_several_programs_change_at_once(entry):
+    store, name = entry
+    names = [f"{name}-{at}" for at in range(60)]
+
+    def change(at: int) -> bytes:
+        act = "remove" if at % 2 else "keep"
+        command = [sys.executable, "-c", CHANGE, names[at], act]
+        return subprocess.run(command, capture_output=True, check=False).stderr
+
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        failed = [said for said in pool.map(change, range(len(names))) if said]
+    time.sleep(0.5)  # one that Windows loses is there at first
+    kept = [store.load(each) for each in names]
+    for each in names:
+        store.delete(each)
+    assert not failed
+    assert kept == [None if at % 2 else "kept" for at in range(len(names))]
+
+
+@windows_only
 def test_windows_finds_what_cmdkey_adds(entry):
     store, name = entry
     command = ["cmdkey", f"/generic:{SERVICE}:{name}", "/user:me", "/pass:by-hand"]
