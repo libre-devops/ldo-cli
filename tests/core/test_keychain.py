@@ -130,7 +130,8 @@ def test_a_secret_is_replaced_and_removed(system):
     store.save("snow-dev", "p4ss")
     store.save("other", "kept")
     assert store.load("snow-dev") == "p4ss"
-    assert [store.delete("snow-dev"), store.delete("snow-dev")] == [True, False]
+    removed = [store.delete("snow-dev"), store.delete("snow-dev")]
+    assert removed == [True, False]
     assert (store.load("snow-dev"), store.load("other")) == (None, "kept")
 
 
@@ -294,8 +295,8 @@ def test_the_environment_wins_and_the_keychain_is_then_left_alone(caplog):
     keychain = FakeKeychain({"snow-dev": "kept"})
     with caplog.at_level(logging.INFO):
         assert find({"PASSWORD": "given"}, "PASSWORD", "snow-dev", lambda: keychain) == "given"
-    assert "PASSWORD is set, so the secret saved as 'snow-dev' is not used" in caplog.text
-    assert "given" not in caplog.text
+    assert "an environment variable is used, not the secret in the keychain" in caplog.text
+    assert not [each for each in ("given", "snow-dev", "PASSWORD") if each in caplog.text]
     assert keychain.asked == []
     assert find({"PASSWORD": ""}, "PASSWORD", "snow-dev", lambda: keychain) == "kept"
     assert keychain.asked == ["snow-dev"]
@@ -330,7 +331,8 @@ def entry(monkeypatch):
     yield store, name
     store.delete(name)
     assert store.load(name) is None
-    assert store.delete(name) is False
+    again = store.delete(name)
+    assert again is False
 
 
 @real

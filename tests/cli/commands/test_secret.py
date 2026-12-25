@@ -9,7 +9,7 @@ from fakes.keychain import FakeKeychain
 from fakes.servicenow import INSTANCE
 from fakes.tenant import runner, runtime
 from libre_devops_helpers.cli import app
-from libre_devops_helpers.cli.commands import secret
+from libre_devops_helpers.cli.commands import secret as secret_commands
 from libre_devops_helpers.core.errors import AuthError, InputError, NotFoundError
 
 CONFIG = f"""
@@ -114,9 +114,9 @@ def test_set_takes_one_line_ending_off_what_is_piped_in_and_no_more():
 
 
 def test_set_does_not_wait_for_a_pipe_on_a_terminal(monkeypatch):
-    monkeypatch.setattr(secret.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(secret_commands.sys, "stdin", SimpleNamespace(isatty=lambda: True))
     with pytest.raises(InputError, match="nothing is piped in"):
-        secret._piped()
+        secret_commands._piped()
 
 
 @pytest.mark.parametrize(

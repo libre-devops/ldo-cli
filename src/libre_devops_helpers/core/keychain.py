@@ -340,7 +340,10 @@ def find(
     gives one. Empty when it gives none, and an AuthError when nothing is kept as ``name``."""
     value = environ.get(variable, "")
     if value and name:
-        log.info("%s is set, so the secret saved as %r is not used", variable, name)
+        shows = brand.command("secret list")
+        log.info(
+            "an environment variable is used, not the secret in the keychain: %s says so", shows
+        )
     if value or not name:
         return value
     kept = open_store().load(name)

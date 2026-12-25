@@ -100,7 +100,7 @@ def test_an_encrypted_file_store_that_cannot_encrypt_says_so_and_writes_nothing(
         raise OSError("the data could not be encrypted")
 
     path = tmp_path / "refresh-tokens.dpapi"
-    with pytest.raises(AuthError, match="cannot write the token cache .*could not be encrypted"):
+    with pytest.raises(AuthError, match=r"cannot write the token cache .*could not be encrypted"):
         FileStore(path, protect=refuse, unprotect=refuse).save("k", "secret-refresh")
     assert not path.exists()
 
