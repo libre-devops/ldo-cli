@@ -29,7 +29,7 @@ ARG DEBIAN_UPGRADE=true
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # Build: the tool and its locked dependencies, into a virtual environment at /opt/ldo.
-FROM docker.io/library/python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS build
+FROM docker.io/library/python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -80,12 +80,12 @@ RUN --mount=type=secret,id=netrc,target=/root/.netrc \
 # same on every architecture for one Python version, and this is the same base image, so
 # the result is what compiling in place would give, in seconds rather than an hour.
 # unchecked-hash: the image never changes, so Python need not check the sources.
-FROM --platform=$BUILDPLATFORM docker.io/library/python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS compile-az
+FROM --platform=$BUILDPLATFORM docker.io/library/python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS compile-az
 COPY --from=build-az /opt/az /opt/az
 RUN python -W ignore -m compileall -q -j 0 --invalidation-mode unchecked-hash /opt/az/lib
 
 # Runtime: the same base, patched, with a non-root user and the tool on PATH.
-FROM docker.io/library/python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
+FROM docker.io/library/python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS runtime
 # DEBIAN_UPGRADE=false where Debian's mirrors cannot be reached: the base image's own
 # packages are then the image's.
 ARG DEBIAN_UPGRADE
