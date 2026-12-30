@@ -29,6 +29,7 @@ from libre_devops_helpers.aws import AwsCliRunner
 from libre_devops_helpers.cli import render
 from libre_devops_helpers.cli.atlassian_runtime import AtlassianRuntime
 from libre_devops_helpers.cli.aws_runtime import AwsRuntime
+from libre_devops_helpers.cli.gcp_runtime import GcpRuntime
 from libre_devops_helpers.cli.servicenow_runtime import ServiceNowRuntime
 from libre_devops_helpers.core import brand, network
 from libre_devops_helpers.core.auth import CachingTokenProvider, utc_now
@@ -38,6 +39,7 @@ from libre_devops_helpers.core.errors import ConfigError, ConfigNotFoundError
 from libre_devops_helpers.core.keychain import Keychain, open_keychain
 from libre_devops_helpers.core.process import Runner, find_program
 from libre_devops_helpers.core.token_store import TokenStore
+from libre_devops_helpers.gcp import GcloudRunner
 from libre_devops_helpers.microsoft.auth import credential_for
 from libre_devops_helpers.microsoft.automation import AutomationClient
 from libre_devops_helpers.microsoft.azcli import AzCli
@@ -121,15 +123,16 @@ class _ClientOptions(TypedDict):
 class Runtime:
     """What every command shares.
 
-    Tests pass an ``az_runner`` and an ``aws_runner`` wrapping a fake subprocess, a
-    ``session`` routing HTTP through a fake adapter, an ``environ`` for credentials that
-    read the environment, a ``clock`` and ``sleep`` so a watch runs without waiting, and a
-    ``now`` for the time of day.
+    Tests pass an ``az_runner``, an ``aws_runner`` and a ``gcloud_runner`` wrapping a fake
+    subprocess, a ``session`` routing HTTP through a fake adapter, an ``environ`` for
+    credentials that read the environment, a ``clock`` and ``sleep`` so a watch runs
+    without waiting, and a ``now`` for the time of day.
     """
 
     config_path: Path | None = None
     az_runner: AzureCliRunner = field(default_factory=AzureCliRunner)
     aws_runner: AwsCliRunner = field(default_factory=AwsCliRunner)
+    gcloud_runner: GcloudRunner = field(default_factory=GcloudRunner)
     session: requests.Session | None = None
     environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
     clock: Callable[[], float] = time.monotonic
@@ -158,6 +161,7 @@ class Runtime:
     _servicenow: ServiceNowRuntime | None = field(default=None, init=False)
     _atlassian: AtlassianRuntime | None = field(default=None, init=False)
     _aws: AwsRuntime | None = field(default=None, init=False)
+    _gcp: GcpRuntime | None = field(default=None, init=False)
     _closers: list[Callable[[], None]] = field(default_factory=list, init=False)
 
     @property
@@ -187,6 +191,13 @@ class Runtime:
         if self._aws is None:
             self._aws = AwsRuntime(self)
         return self._aws
+
+    @property
+    def gcp(self) -> GcpRuntime:
+        """The Google Cloud side of this run, made the first time it is asked for."""
+        if self._gcp is None:
+            self._gcp = GcpRuntime(self)
+        return self._gcp
 
     def config_file(self) -> ConfigFile:
         """The config file, loaded once. Raises ConfigNotFoundError when it is absent."""

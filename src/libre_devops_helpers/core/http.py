@@ -459,7 +459,8 @@ def error_from_response(
 def _error_fields(body: object) -> tuple[str | None, str | None, str | None]:
     """(code, message, request id) from an error body, in the shapes services send.
 
-    Graph, Defender, ARM and Key Vault send ``{"error": {"code", "message"}}``, and
+    Graph, Defender, ARM and Key Vault send ``{"error": {"code", "message"}}``, Google
+    ``{"error": {"code": 403, "status", "message"}}``, whose status is its code, and
     ServiceNow ``{"error": {"message", "detail"}}``, whose detail is added; the Entra
     token endpoint ``{"error": "<code>", "error_description": "..."}``; Jira
     ``{"errorMessages": [...], "errors": {"<field>": "..."}}``, and Confluence
@@ -473,7 +474,9 @@ def _error_fields(body: object) -> tuple[str | None, str | None, str | None]:
     if isinstance(error, dict) and isinstance(error.get("innererror"), dict):
         return _kusto_fields(error)
     if isinstance(error, dict):
-        code = error.get("code") if isinstance(error.get("code"), str) else None
+        # Google gives the HTTP status's number as the code, and names the error in status.
+        named = error.get("code") if isinstance(error.get("code"), str) else error.get("status")
+        code = named if isinstance(named, str) else None
         message = error.get("message") if isinstance(error.get("message"), str) else None
         detail = error.get("detail")
         if message and isinstance(detail, str) and detail.strip() not in ("", message):

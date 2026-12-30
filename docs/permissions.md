@@ -28,6 +28,8 @@ Microsoft and covers most of `ldo`, but not all of it:
 | `aws whoami` | AWS STS | nothing: every identity may ask who it is | not used: it signs in as the AWS CLI does |
 | `aws regions` | AWS Account Management | `account:ListRegions` | not used |
 | `aws resources` | AWS Resource Groups Tagging | `tag:GetResources`, and `account:ListRegions` for `--all-regions` | not used |
+| `gcp whoami` | Google sign-in, Cloud Resource Manager | nothing to say who it is; `resourcemanager.projects.get` on the project for its details | not used: it signs in as gcloud does |
+| `gcp projects` | Cloud Resource Manager | `resourcemanager.projects.get` on each project it is to show | not used |
 | `snow ...` | ServiceNow | what the account's roles let it read; `instance` and `apps` need admin | yes |
 | `snow sir fields`, `choices` | ServiceNow | a role that may read `sys_dictionary` and `sys_choice` (admin on a default instance) | yes |
 | `snow sir list` | ServiceNow | `sn_si.read`, `sn_si.analyst` or above | yes |

@@ -27,7 +27,7 @@
 ---
 
 `ldo` is a fast command line for day-to-day security and platform work across
-Microsoft (Entra ID, Defender XDR, Intune, Azure, Graph, PIM, Logic Apps), AWS, ServiceNow, Jira and Confluence. It
+Microsoft (Entra ID, Defender XDR, Intune, Azure, Graph, PIM, Logic Apps), AWS, Google Cloud, ServiceNow, Jira and Confluence. It
 signs in as you, through the Azure CLI by default, and can read only what you can. It reads
 unless told otherwise: the few commands that change a tenant only say what they would do
 until they are given `--write`. The Python
@@ -55,6 +55,7 @@ PowerShell module, and importable as a library too.
 | `ldo pim` | eligible, active and standing access, requests, approvals, activation settings; and with `--write`, activate and deactivate your own roles | [pim](docs/pim.md) |
 | `ldo logicapp` | offline checks and runs, export and validation for Consumption Logic Apps and Sentinel playbooks | [logic apps](docs/logic-apps.md) |
 | `ldo aws` | AWS: who the AWS CLI is signed in as, the regions the account may use, the tagged resources in them | [aws](docs/aws.md) |
+| `ldo gcp` | Google Cloud: who gcloud is signed in as, and the projects that account can read | [gcp](docs/gcp.md) |
 | `ldo snow` | ServiceNow: sign in, whoami, the instance, applications, a token; security incidents (list, raise, their fields) | [servicenow](docs/servicenow.md) |
 | `ldo news` | Microsoft 365 Message Center: posts by date, service (security ones among them) and category, one post as Markdown | [message center](docs/message-center.md) |
 | `ldo planner` | Microsoft Planner: plans, buckets, tasks, and a task for each Message Center post a plan has none for yet, or one a month summing them up | [message center](docs/message-center.md#raising-tasks) |
@@ -155,8 +156,9 @@ ldo terraform policy check                             # its Terraform policies 
 Incidents, Graph hunting, PIM for Entra roles, Message Center and raising Planner tasks need
 scopes the Azure CLI's token never has: sign in through [your own app
 registration](docs/authentication.md#your-own-app-registration) for those (`-p me` above).
-Jira and Confluence read with an [Atlassian API token](docs/atlassian.md#signing-in), and AWS with
-[the AWS CLI's own sign-in](docs/aws.md#signing-in). [Permissions](docs/permissions.md) lists what each command needs.
+Jira and Confluence read with an [Atlassian API token](docs/atlassian.md#signing-in), AWS with
+[the AWS CLI's own sign-in](docs/aws.md#signing-in), and Google Cloud with
+[gcloud's](docs/gcp.md#signing-in), with no key file. [Permissions](docs/permissions.md) lists what each command needs.
 
 ---
 
@@ -166,7 +168,7 @@ Jira and Confluence read with an [Atlassian API token](docs/atlassian.md#signing
 - [Proxies and certificates](docs/network.md): corporate proxies, cntlm, TLS inspection
 - [Signing in](docs/authentication.md) and [Permissions](docs/permissions.md)
 - [Container images](docs/containers.md), and [HTML reports](docs/configuration.md#html-reports) of any table
-- [AWS](docs/aws.md), [Jira and Confluence](docs/atlassian.md), and [Message Center and Planner](docs/message-center.md)
+- [AWS](docs/aws.md), [Google Cloud](docs/gcp.md), [Jira and Confluence](docs/atlassian.md), and [Message Center and Planner](docs/message-center.md)
 - [Using it as a library](docs/library.md) and [Rebranding](docs/rebranding.md) for your organisation
 - [Development](docs/development.md): `just` recipes, tests, CI and releasing
 - [AI.md](AI.md): the instructions for AI coding assistants (Claude Code, Copilot, Codex, Kiro)

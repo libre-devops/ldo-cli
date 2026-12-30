@@ -752,3 +752,19 @@ def test_a_code_in_the_body_is_kept_over_one_in_a_header():
     with pytest.raises(ApiError) as caught:
         api.get("/x")
     assert caught.value.code == "Mine"
+
+
+def test_googles_error_is_named_by_its_status_and_not_the_number_it_calls_a_code():
+    body = {"error": {"code": 403, "message": "Denied.", "status": "PERMISSION_DENIED"}}
+    api, _, _ = client(lambda request: (403, body))
+    with pytest.raises(ApiError) as caught:
+        api.get("/x")
+    assert caught.value.code == "PERMISSION_DENIED"
+    assert "HTTP 403 PERMISSION_DENIED: Denied" in str(caught.value)
+
+
+def test_an_error_whose_code_and_status_are_both_numbers_has_no_code():
+    api, _, _ = client(lambda request: (400, {"error": {"code": 400, "status": 400}}))
+    with pytest.raises(ApiError) as caught:
+        api.get("/x")
+    assert caught.value.code is None

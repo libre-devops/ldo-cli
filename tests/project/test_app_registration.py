@@ -62,6 +62,7 @@ NOT_THIS_APP = {
     "config",
     "confluence",
     "device",  # another name for devices
+    "gcp",
     "jira",
     "json",
     "network",

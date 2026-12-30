@@ -18,6 +18,8 @@ from fakes.aws import FakeAccount, FakeAwsCli, aws_runner
 from fakes.azcli import account_json, az_runner
 from fakes.commands import printing
 from fakes.detections import rule as detection_rule
+from fakes.gcp import PROJECT as GCP_PROJECT
+from fakes.gcp import FakeGcloud, FakeGoogle, gcloud_runner
 from fakes.http import fake_session, json_body
 from fakes.ids import CLIENT_ID, SUBSCRIPTION, TENANT
 from fakes.incidents import incident
@@ -95,6 +97,7 @@ class Everything:
         self.instance = add_security_incidents(FakeInstance())
         self.site = FakeSite()
         self.account = FakeAccount()
+        self.google = FakeGoogle()
         self.planner = FakePlanner()
         self.kusto = FakeKusto()
         self.requests: list = []
@@ -110,6 +113,8 @@ class Everything:
             return self.kusto(request)
         if host.endswith(".amazonaws.com"):
             return self.account(request)
+        if host.endswith(".googleapis.com"):
+            return self.google(request)
         if host == urlsplit(ATLASSIAN_SITE).netloc:
             if request.method != "GET":
                 # Issues can be changed, and nothing run against this site may.
@@ -747,6 +752,7 @@ def invoke(config_file, tenant: Everything, args, *, stdin=None):
         open_browser=lambda url: None,
         az_runner=az_runner(azure_cli)[0],
         aws_runner=aws_runner(FakeAwsCli({"default": "eu-west-2", "audit": "eu-west-2"}))[0],
+        gcloud_runner=gcloud_runner(FakeGcloud({"default": GCP_PROJECT, "audit": GCP_PROJECT}))[0],
         session=fake_session(tenant)[0],
         environ={**SERVICENOW, **ATLASSIAN},
         find_command=TOOLS.find,

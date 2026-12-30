@@ -173,6 +173,28 @@ AwsRegionOption = Annotated[
     ),
 ]
 
+GcpProfileOption = Annotated[
+    str | None,
+    typer.Option(
+        "--profile",
+        "-p",
+        envvar=brand.env_var("GCP_PROFILE"),
+        help="gcloud configuration to sign in with, by its name there. Default: the one "
+        "gcloud has active.",
+        show_default=False,
+    ),
+]
+
+GcpProjectOption = Annotated[
+    str | None,
+    typer.Option(
+        "--project",
+        help="Google Cloud project, by its id or number. Default: CLOUDSDK_CORE_PROJECT, "
+        "else GOOGLE_CLOUD_PROJECT, else GOOGLE_PROJECT, else the configuration's own.",
+        show_default=False,
+    ),
+]
+
 SchemaOption = Annotated[
     str | None,
     typer.Option(

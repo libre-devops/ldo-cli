@@ -7,6 +7,13 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 
 ### Added
 
+- `ldo gcp whoami` shows the Google account that gcloud is signed in as and the project it reads,
+  with the project's number, parent and state. `ldo gcp projects` lists every project the account
+  can read, with its labels. They sign in as gcloud does, for the configuration `-p` names, and
+  there is no key file anywhere: in a pipeline the token comes from workload identity federation,
+  through gcloud or in `GOOGLE_OAUTH_ACCESS_TOKEN`.
+- `libre_devops_helpers.gcp`, for a library caller: a Google access token from gcloud or the
+  environment, gcloud's configurations and projects, and a client base for Google's APIs.
 - `ldo aws regions` lists the regions the account may use, and with `--all` those it has not
   turned on. `ldo aws resources` lists the tagged resources in a region, or with `--all-regions`
   in every region the account may use, narrowed by `--type` (`s3`, `ec2:instance`) and `--tag`

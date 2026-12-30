@@ -52,6 +52,8 @@ COMMANDS: dict[str, list[str]] = {
     "aws regions": ["aws", "regions", "--all", "-p", "audit"],
     "aws resources": ["aws", "resources", "--all-regions", "-p", "audit"],
     "az whoami": ["az", "whoami"],
+    "gcp projects": ["gcp", "projects", "-p", "audit"],
+    "gcp whoami": ["gcp", "whoami", "-p", "audit"],
     "azure automation accounts": ["azure", "automation", "accounts"],
     "azure automation jobs": ["azure", "automation", "jobs", "aa-ops"],
     "azure automation logs": ["azure", "automation", "logs", "aa-ops", "job-3"],
