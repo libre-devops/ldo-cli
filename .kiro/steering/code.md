@@ -13,9 +13,9 @@ fileMatchPattern: ["src/**/*.py", "tests/**/*.py", "scripts/**/*.py"]
   a clever comprehension, and a named helper to a nested lambda.
 - A new API client subclasses `GraphServiceClient` or `ArmServiceClient`
   (`microsoft/api_clients.py`), which give it `create`, `for_profile`, `close` and `with`,
-  or `core.http.ServiceClient` for any other API. A model reads its JSON through
-  `core.fields` (`text`, `mapping`, `items`, `flag`, `number`, `when`), and an id that goes
-  into a path through `core.util.require_guid`.
+  `AwsServiceClient` (`aws/clients.py`), or `core.http.ServiceClient` for any other. A model reads
+  its JSON through `core.fields` (`text`, `mapping`, `items`, `flag`, `number`, `when`), and an
+  id in a path through `core.util.require_guid`.
 - Raise the specific error: `InputError` for something given that cannot be used,
   `ConfigError` for a profile that cannot do this, `NotFoundError`, `AmbiguousError`,
   `AuthError`, `ApiError`; `ValueError` for a library caller's own mistake. Never the bare

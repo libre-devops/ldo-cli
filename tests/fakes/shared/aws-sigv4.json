@@ -1,0 +1,186 @@
+{
+  "about": "Signature Version 4, as aws.signing makes it and as the Go port must: each request's signing headers, recorded from botocore, the AWS CLI's own signer (2.44.10), with the time held at 'time'. The access key, secret and session token are the examples AWS publishes, and sign nothing real. Of a request's headers, Content-Type and those starting x-amz- are signed along with the host.",
+  "access_key_id": "AKIDEXAMPLE",
+  "secret_access_key": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY",
+  "time": "2015-08-30T12:36:00Z",
+  "cases": [
+    {
+      "name": "a GET with nothing else",
+      "method": "GET",
+      "url": "https://example.amazonaws.com/",
+      "headers": {},
+      "body": "",
+      "session_token": "",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31"
+      }
+    },
+    {
+      "name": "a query is put in order of name",
+      "method": "GET",
+      "url": "https://example.amazonaws.com/?Param2=value2&Param1=value1",
+      "headers": {},
+      "body": "",
+      "session_token": "",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500"
+      }
+    },
+    {
+      "name": "a name given twice is put in order of value",
+      "method": "GET",
+      "url": "https://example.amazonaws.com/?Param1=value2&Param1=Value1&Param1=value1",
+      "headers": {},
+      "body": "",
+      "session_token": "",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=4de277acd87320140a7c9b7fd71dc3efc91c3757b17ff171606cd96a5828ba2e"
+      }
+    },
+    {
+      "name": "a query value that is escaped, and one that is empty",
+      "method": "GET",
+      "url": "https://example.amazonaws.com/?filter=a%20b%2Fc%3Dd&empty=&tilde=~x",
+      "headers": {},
+      "body": "",
+      "session_token": "",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=fb0f30e1f1e6f61bd8f1d533674b071c3e13889478e242f754fcb32589edfb4a"
+      }
+    },
+    {
+      "name": "a POST with a form",
+      "method": "POST",
+      "url": "https://example.amazonaws.com/",
+      "headers": {
+        "Content-Type": "application/x-www-form-urlencoded; charset=utf-8"
+      },
+      "body": "Action=GetCallerIdentity&Version=2011-06-15",
+      "session_token": "",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=content-type;host;x-amz-date, Signature=d8aef9ef9f7b80305f829ce1b9c069c49c4fe4c4d2755d2c3b4fce2542ee0986"
+      }
+    },
+    {
+      "name": "a POST with JSON and a target",
+      "method": "POST",
+      "url": "https://example.amazonaws.com/",
+      "headers": {
+        "Content-Type": "application/x-amz-json-1.1",
+        "X-Amz-Target": "ResourceGroupsTaggingAPI_20170126.GetResources"
+      },
+      "body": "{}",
+      "session_token": "",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-target, Signature=351f15a27028403d74f99549a4677714e6eb37691454ea5d62776f3ff65cd575"
+      }
+    },
+    {
+      "name": "temporary credentials sign their session token",
+      "method": "POST",
+      "url": "https://example.amazonaws.com/",
+      "headers": {
+        "Content-Type": "application/x-www-form-urlencoded; charset=utf-8"
+      },
+      "body": "Action=GetCallerIdentity&Version=2011-06-15",
+      "session_token": "AQoDYXdzEPT//////////wEXAMPLEtc764bNrC9SAPBSM22wDOk4x4HIZ8j4FZTwdQWLWsKWHGBuFqwAeMicRXmxfpSPfIeoIYRqTflfKD8YUuwthAx7mSEI/qkPpKPi/kMcGdQrmGdeehM4IC1NtBmUpp2wUE8phUZampKsburEDy0KPkyQDYwT7WZ0wq5VSXDvp75YU9HFvlRd8Tx6q6fE8YQcHNVXAkiY9q6d+xo0rKwT38xVqr7ZD0u0iPPkUL64lIZbqBAz+scqKmlzm8FDrypNC9Yjc8fPOLn9FX9KSYvKTr4rvx3iSIlTJabIQwj2ICCR/oLxBA==",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-security-token, Signature=29b2365c1b18b273c60b974da1f7aa99d9dbf6f1e0406f90e7a837219fdeac01",
+        "X-Amz-Security-Token": "AQoDYXdzEPT//////////wEXAMPLEtc764bNrC9SAPBSM22wDOk4x4HIZ8j4FZTwdQWLWsKWHGBuFqwAeMicRXmxfpSPfIeoIYRqTflfKD8YUuwthAx7mSEI/qkPpKPi/kMcGdQrmGdeehM4IC1NtBmUpp2wUE8phUZampKsburEDy0KPkyQDYwT7WZ0wq5VSXDvp75YU9HFvlRd8Tx6q6fE8YQcHNVXAkiY9q6d+xo0rKwT38xVqr7ZD0u0iPPkUL64lIZbqBAz+scqKmlzm8FDrypNC9Yjc8fPOLn9FX9KSYvKTr4rvx3iSIlTJabIQwj2ICCR/oLxBA=="
+      }
+    },
+    {
+      "name": "a path is escaped once more than it is sent",
+      "method": "GET",
+      "url": "https://example.amazonaws.com/accounts/a%20b/%E1%88%B4/x:y",
+      "headers": {},
+      "body": "",
+      "session_token": "",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=7b80430ff3dcca5f950848b53ba1ce51dd9e0ee8781c061b549c505b5cef0450"
+      }
+    },
+    {
+      "name": "a header's spaces are trimmed and made one",
+      "method": "GET",
+      "url": "https://example.amazonaws.com/",
+      "headers": {
+        "X-Amz-Meta": "  a   b  c "
+      },
+      "body": "",
+      "session_token": "",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date;x-amz-meta, Signature=f80426e08e02701ba1e6a801742b691f719c2a836756d8c1bceca61b8d71043b"
+      }
+    },
+    {
+      "name": "a port that is not the scheme's own is part of the host",
+      "method": "GET",
+      "url": "https://example.amazonaws.com:8443/things?x=1",
+      "headers": {},
+      "body": "",
+      "session_token": "",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=dc60820ccd310128011ceeb32df92c8ded569e5ff45cc80ee63cdb89ce01be6e"
+      }
+    },
+    {
+      "name": "the scheme's own port is not",
+      "method": "GET",
+      "url": "https://example.amazonaws.com:443/things",
+      "headers": {},
+      "body": "",
+      "session_token": "",
+      "region": "us-east-1",
+      "service": "service",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=84a779f153ed8c17207765a3564751507f6d515c4430089a0ce603c684fd1eaa"
+      }
+    },
+    {
+      "name": "another region and service",
+      "method": "GET",
+      "url": "https://sts.eu-west-2.amazonaws.com/",
+      "headers": {},
+      "body": "",
+      "session_token": "",
+      "region": "eu-west-2",
+      "service": "sts",
+      "expect": {
+        "X-Amz-Date": "20150830T123600Z",
+        "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/eu-west-2/sts/aws4_request, SignedHeaders=host;x-amz-date, Signature=40b09ca17dcd2637f11ce1991c4e83c6ce952d6dd0042fa80e103e72f236e381"
+      }
+    }
+  ]
+}

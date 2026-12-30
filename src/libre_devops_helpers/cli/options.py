@@ -151,6 +151,28 @@ ServiceNowProfileOption = Annotated[
     ),
 ]
 
+AwsProfileOption = Annotated[
+    str | None,
+    typer.Option(
+        "--profile",
+        "-p",
+        envvar=brand.env_var("AWS_PROFILE"),
+        help="AWS CLI profile to sign in with, by its name there. Default: the one the AWS "
+        "CLI would use itself (AWS_PROFILE, else default).",
+        show_default=False,
+    ),
+]
+
+AwsRegionOption = Annotated[
+    str | None,
+    typer.Option(
+        "--region",
+        help="AWS region to call, such as eu-west-2. Default: AWS_REGION, else "
+        "AWS_DEFAULT_REGION, else the profile's own region, else us-east-1.",
+        show_default=False,
+    ),
+]
+
 SchemaOption = Annotated[
     str | None,
     typer.Option(

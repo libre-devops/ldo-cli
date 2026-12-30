@@ -57,6 +57,7 @@ NO_REQUIREMENTS = {
 
 # Command groups that call no Microsoft API as this app: files, other services and ldo itself.
 NOT_THIS_APP = {
+    "aws",
     "az",
     "config",
     "confluence",

@@ -25,8 +25,10 @@ import requests
 import typer
 
 from libre_devops_helpers.atlassian.config import SECTION as ATLASSIAN
+from libre_devops_helpers.aws import AwsCliRunner
 from libre_devops_helpers.cli import render
 from libre_devops_helpers.cli.atlassian_runtime import AtlassianRuntime
+from libre_devops_helpers.cli.aws_runtime import AwsRuntime
 from libre_devops_helpers.cli.servicenow_runtime import ServiceNowRuntime
 from libre_devops_helpers.core import brand, network
 from libre_devops_helpers.core.auth import CachingTokenProvider, utc_now
@@ -119,14 +121,15 @@ class _ClientOptions(TypedDict):
 class Runtime:
     """What every command shares.
 
-    Tests pass an ``az_runner`` wrapping a fake subprocess, a ``session`` routing HTTP
-    through a fake adapter, an ``environ`` for credentials that read the environment, a
-    ``clock`` and ``sleep`` so a watch runs without waiting, and a ``now`` for the time of
-    day.
+    Tests pass an ``az_runner`` and an ``aws_runner`` wrapping a fake subprocess, a
+    ``session`` routing HTTP through a fake adapter, an ``environ`` for credentials that
+    read the environment, a ``clock`` and ``sleep`` so a watch runs without waiting, and a
+    ``now`` for the time of day.
     """
 
     config_path: Path | None = None
     az_runner: AzureCliRunner = field(default_factory=AzureCliRunner)
+    aws_runner: AwsCliRunner = field(default_factory=AwsCliRunner)
     session: requests.Session | None = None
     environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
     clock: Callable[[], float] = time.monotonic
@@ -154,6 +157,7 @@ class Runtime:
     _microsoft: MicrosoftRuntime | None = field(default=None, init=False)
     _servicenow: ServiceNowRuntime | None = field(default=None, init=False)
     _atlassian: AtlassianRuntime | None = field(default=None, init=False)
+    _aws: AwsRuntime | None = field(default=None, init=False)
     _closers: list[Callable[[], None]] = field(default_factory=list, init=False)
 
     @property
@@ -176,6 +180,13 @@ class Runtime:
         if self._atlassian is None:
             self._atlassian = AtlassianRuntime(self)
         return self._atlassian
+
+    @property
+    def aws(self) -> AwsRuntime:
+        """The AWS side of this run, made the first time it is asked for."""
+        if self._aws is None:
+            self._aws = AwsRuntime(self)
+        return self._aws
 
     def config_file(self) -> ConfigFile:
         """The config file, loaded once. Raises ConfigNotFoundError when it is absent."""

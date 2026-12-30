@@ -1,4 +1,16 @@
 {
+  "aws whoami": {
+    "account_id": "string",
+    "arn": "string",
+    "kind": "string",
+    "name": "string",
+    "partition": "string",
+    "profile": "string",
+    "region": "string",
+    "root": "boolean",
+    "session": "string",
+    "user_id": "string"
+  },
   "az whoami": {
     "profile": "string",
     "state": "string",

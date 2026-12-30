@@ -14,6 +14,7 @@ from fakes.atlassian import ENV as ATLASSIAN
 from fakes.atlassian import SITE as ATLASSIAN_SITE
 from fakes.atlassian import FakeSite
 from fakes.automation import FakeAutomation
+from fakes.aws import FakeAccount, FakeAwsCli, aws_runner
 from fakes.azcli import account_json, az_runner
 from fakes.commands import printing
 from fakes.detections import rule as detection_rule
@@ -93,6 +94,7 @@ class Everything:
         self.automation = FakeAutomation()
         self.instance = add_security_incidents(FakeInstance())
         self.site = FakeSite()
+        self.account = FakeAccount()
         self.planner = FakePlanner()
         self.kusto = FakeKusto()
         self.requests: list = []
@@ -106,6 +108,8 @@ class Everything:
             return self.instance(request)
         if host == "localhost:8080":
             return self.kusto(request)
+        if host.endswith(".amazonaws.com"):
+            return self.account(request)
         if host == urlsplit(ATLASSIAN_SITE).netloc:
             if request.method != "GET":
                 # Issues can be changed, and nothing run against this site may.
@@ -734,13 +738,15 @@ TOOLS = FakeTools("terraform", "terraform-docs", "tfpolicy")
 
 
 def invoke(config_file, tenant: Everything, args, *, stdin=None):
-    """Run a command against ``tenant``, with ServiceNow's and Atlassian's env profiles set up."""
+    """Run a command against ``tenant``, with ServiceNow's and Atlassian's env profiles set
+    up, and an AWS CLI signed in to two profiles, ``default`` and ``audit``."""
     obj = Runtime(
         config_path=config_file,
         token_store=MemoryStore(),
         has_browser=lambda: False,
         open_browser=lambda url: None,
         az_runner=az_runner(azure_cli)[0],
+        aws_runner=aws_runner(FakeAwsCli({"default": "eu-west-2", "audit": "eu-west-2"}))[0],
         session=fake_session(tenant)[0],
         environ={**SERVICENOW, **ATLASSIAN},
         find_command=TOOLS.find,

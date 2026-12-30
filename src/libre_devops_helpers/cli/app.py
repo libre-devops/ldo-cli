@@ -20,6 +20,7 @@ from libre_devops_helpers import __version__
 from libre_devops_helpers.cli import render
 from libre_devops_helpers.cli.commands import (
     automation,
+    aws,
     az,
     azure,
     config,
@@ -165,6 +166,7 @@ for _module in (
     logicapp,
     pim,
     devices,
+    aws,
     snow,
     jira,
     confluence,

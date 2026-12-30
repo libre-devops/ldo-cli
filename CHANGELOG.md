@@ -3,6 +3,19 @@
 All notable changes to libre-devops-helpers are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ldo aws whoami` shows the AWS account and identity that the AWS CLI is signed in as: the account,
+  the partition, whether it is a user, a role session or the root user, and its ARN. It signs in as
+  the AWS CLI does, with the profile `-p` names, so `aws login`, IAM Identity Center and assumed roles
+  all work, and `ldo` keeps no sign-in of its own. Without the AWS CLI it uses `AWS_ACCESS_KEY_ID` and
+  `AWS_SECRET_ACCESS_KEY`, as a pipeline sets them. Signed in as the root user, it warns.
+- `libre_devops_helpers.aws`, for a library caller: credentials from the AWS CLI or the environment,
+  request signing (Signature Version 4) with nothing but the standard library, and a client base for
+  AWS's APIs. There is still no runtime dependency beyond `requests` and `typer`.
+
 ## 0.24.0
 
 ### Security

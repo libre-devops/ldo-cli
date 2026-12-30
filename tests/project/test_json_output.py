@@ -48,6 +48,7 @@ _GROUP = f"/subscriptions/{SUBSCRIPTION}/resourceGroups/rg-net"
 
 # Each command, with the arguments that make it write every part of its output.
 COMMANDS: dict[str, list[str]] = {
+    "aws whoami": ["aws", "whoami", "-p", "audit"],
     "az whoami": ["az", "whoami"],
     "azure automation accounts": ["azure", "automation", "accounts"],
     "azure automation jobs": ["azure", "automation", "jobs", "aa-ops"],

@@ -41,10 +41,11 @@ VENDORS = {
     ],
     "servicenow": ["instance", "security_incidents"],
     "atlassian": ["jira", "confluence"],
+    "aws": ["sts"],
     "terraform": ["sort", "docs", "policy"],
 }
 
-SHARED = {"microsoft": ["auth"], "servicenow": [], "atlassian": [], "terraform": []}
+SHARED = {"microsoft": ["auth"], "servicenow": [], "atlassian": [], "aws": [], "terraform": []}
 
 COMPOSITES = {
     "microsoft.devices": {"microsoft.entra", "microsoft.xdr", "microsoft.intune"},

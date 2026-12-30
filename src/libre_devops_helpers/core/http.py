@@ -40,6 +40,9 @@ RETRY_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
 # idempotent can be sent again.
 NOT_TAKEN_STATUSES = frozenset({429})
 USER_AGENT = f"{brand.COMMAND}/{__version__}"
+# Signs one request: (method, URL, the headers it goes with, its body) -> the headers that
+# sign it, for an API that takes a signature of each request where others take a token.
+Signer = Callable[[str, str, Mapping[str, str], bytes], Mapping[str, str]]
 
 
 class ApiClient:
@@ -52,6 +55,11 @@ class ApiClient:
     With ``token=None`` no Authorization header is sent; only then may ``allow_http``
     permit a plain http base URL on a loopback or link-local host, which is what the
     managed identity endpoints use.
+
+    An API that takes a signature of each request where others take a token (AWS) gives a
+    ``signer`` instead: it is called for every attempt, with the request as it is about to
+    be sent, and the headers it returns go with it. Such a request gives its body as
+    ``content``, so that the bytes signed are the bytes sent.
 
     The proxy and certificates follow ``core.network``: ``network_settings`` when given,
     else the process's own (``network.configure``).
@@ -73,6 +81,7 @@ class ApiClient:
         sleep: Callable[[float], None] = time.sleep,
         allow_http: bool = False,
         auth_scheme: str = "Bearer",
+        signer: Signer | None = None,
         network_settings: network.NetworkSettings | None = None,
         error_hints: Mapping[str, str] | None = None,
     ) -> None:
@@ -91,6 +100,7 @@ class ApiClient:
         self._token = token
         # "Bearer" for tokens; "Basic" when ``token`` returns base64 "user:password".
         self._auth_scheme = auth_scheme
+        self._signer = signer
         refresh = getattr(token, "refresh", None)
         self._refresh_token: Callable[[], None] | None = refresh if callable(refresh) else None
         self._session = session or requests.Session()
@@ -177,6 +187,8 @@ class ApiClient:
         """
         if sum(body is not None for body in (json_body, form, content)) > 1:
             raise ValueError("give a request one body: json_body, form or content")
+        if self._signer is not None and (json_body is not None or form is not None):
+            raise ValueError("give a signed request its body as content")
         url = self.url(path, params)
         response = self._send(
             method,
@@ -294,10 +306,7 @@ class ApiClient:
         retried = RETRY_STATUSES if idempotent else NOT_TAKEN_STATUSES
         while True:
             attempt += 1
-            request_headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
-            if self._token is not None:
-                request_headers["Authorization"] = f"{self._auth_scheme} {self._token()}"
-            request_headers.update(headers or {})
+            request_headers = self._headers(method, url, headers, content)
             try:
                 response = self._session.request(
                     method,
@@ -336,6 +345,20 @@ class ApiClient:
                 self._wait(attempt, retry_after_seconds(response), f"HTTP {response.status_code}")
                 continue
             raise error_from_response(self.name, response, self._error_hints)
+
+    def _headers(
+        self, method: str, url: str, headers: Mapping[str, str] | None, content: bytes | None
+    ) -> dict[str, str]:
+        """One attempt's headers: this client's own, the caller's, then how it signs in. A
+        token is asked for, and a signature made, afresh for each attempt, since either can
+        go out of date while a retry waits."""
+        request_headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+        if self._token is not None:
+            request_headers["Authorization"] = f"{self._auth_scheme} {self._token()}"
+        request_headers.update(headers or {})
+        if self._signer is not None:
+            request_headers.update(self._signer(method, url, request_headers, content or b""))
+        return request_headers
 
     def _verify_with(self) -> bool | str:
         """What requests verifies against: the resolved bundle, or what was asked for."""
@@ -386,6 +409,10 @@ def retry_after_seconds(response: requests.Response) -> float | None:
     return max(0.0, (when - datetime.now(UTC)).total_seconds())
 
 
+# Where a service puts a request's id when its error body does not: Graph, Azure, AWS.
+_REQUEST_ID_HEADERS = ("request-id", "x-ms-request-id", "x-amzn-requestid")
+
+
 def error_from_response(
     name: str, response: requests.Response, hints: Mapping[str, str] | None = None
 ) -> ApiError:
@@ -399,8 +426,8 @@ def error_from_response(
     except ValueError:
         body = None
     code, message, request_id = _error_fields(body)
-    request_id = (
-        request_id or response.headers.get("request-id") or response.headers.get("x-ms-request-id")
+    request_id = request_id or next(
+        (response.headers[name] for name in _REQUEST_ID_HEADERS if name in response.headers), None
     )
 
     status = response.status_code
@@ -432,7 +459,7 @@ def _error_fields(body: object) -> tuple[str | None, str | None, str | None]:
     ServiceNow ``{"error": {"message", "detail"}}``, whose detail is added; the Entra
     token endpoint ``{"error": "<code>", "error_description": "..."}``; Jira
     ``{"errorMessages": [...], "errors": {"<field>": "..."}}``, and Confluence
-    ``{"errors": [{"title", "detail"}]}``.
+    ``{"errors": [{"title", "detail"}]}``; AWS one of two (``_aws_fields``).
     Kusto and Log Analytics nest the specific reason in ``innererror``, which is taken
     instead (``_kusto_fields``).
     """
@@ -456,7 +483,29 @@ def _error_fields(body: object) -> tuple[str | None, str | None, str | None]:
         # The first line carries the AADSTS code and the reason; the rest is trace ids.
         text = description.strip().splitlines()[0] if isinstance(description, str) else ""
         return error, text or None, None
-    return None, _atlassian_message(body), None
+    return _aws_fields(body) or (None, _atlassian_message(body), None)
+
+
+def _aws_fields(body: Mapping[str, Any]) -> tuple[str | None, str | None, str | None] | None:
+    """(code, message, request id) from an AWS error body, or None when it is not one.
+
+    The older APIs (STS, IAM) send ``{"Error": {"Code", "Message"}, "RequestId"}``; the
+    newer ones ``{"__type": "<namespace>#<Code>", "message"}``, the message under either
+    spelling.
+    """
+    error = body.get("Error")
+    if isinstance(error, dict):
+        code, message, request_id = error.get("Code"), error.get("Message"), body.get("RequestId")
+        return (
+            code if isinstance(code, str) else None,
+            message if isinstance(message, str) else None,
+            request_id if isinstance(request_id, str) else None,
+        )
+    kind = body.get("__type")
+    if not isinstance(kind, str):
+        return None
+    message = body.get("message") or body.get("Message")
+    return kind.rpartition("#")[2], message if isinstance(message, str) else None, None
 
 
 _KUSTO_PLACE = re.compile(r"\[line:position=(\d+):(\d+)\]")

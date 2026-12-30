@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from typer.testing import CliRunner
 
+from fakes.aws import aws_runner, no_aws_cli
 from fakes.azcli import account_json, az_runner
 from fakes.http import fake_session
 from fakes.ids import CLIENT_ID, OTHER_TENANT, SUBSCRIPTION, TENANT
@@ -221,6 +222,7 @@ def runtime(config_path, handler=None, environ=None, tools=None) -> Runtime:
         has_browser=lambda: False,
         open_browser=lambda url: None,
         az_runner=az_runner(az_responder)[0],
+        aws_runner=aws_runner(no_aws_cli)[0],
         session=session,
         environ=environ or {},
         find_command=tools.find,

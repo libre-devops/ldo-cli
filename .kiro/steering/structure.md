@@ -17,6 +17,7 @@ src/libre_devops_helpers/
                         and the Graph and Resource Manager client bases (api_clients.py)
   microsoft/<feature>/  one package per API: entra, xdr, graph, azure, pim, detections ...
   microsoft/devices/    the one composite, using entra, xdr and intune
+  aws/                  the AWS vendor, same shape: the AWS CLI's sign-in, signing, ARNs (arns.py)
   servicenow/           the ServiceNow vendor, same shape
   atlassian/            the Atlassian vendor: jira/ and confluence/ on its shared layer
   terraform/            Terraform modules as files: hcl (blocks), tools (fmt, terraform-docs,

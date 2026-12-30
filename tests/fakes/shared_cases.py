@@ -32,6 +32,8 @@ here first, then copy the folder there. Each file's ``about`` says what its case
   tool. The PowerShell module has no profiles to name a command in, and needs no copy
 - ``incident-changes.json``: ``microsoft.incidents.changes`` and Set-LdoDefenderIncident (part
   of it is recorded: see ``tests/microsoft/incidents/test_changes.py``)
+- ``aws-sigv4.json``: ``aws.signing`` and ldo-go's signer (recorded from the AWS CLI's own:
+  see ``tests/aws/test_signing.py``). LibreDevOpsHelpers calls the AWS CLI, and signs nothing
 """
 
 import json

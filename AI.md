@@ -7,20 +7,19 @@ it, and `.github/copilot-instructions.md` points here.
 
 ## What this is
 
-`ldo` (distribution `libre-devops-helpers`, import `libre_devops_helpers`): a fast CLI and
-library for Microsoft (Entra ID, Defender XDR, Intune, Azure, Graph, PIM, Logic Apps,
-Automation), ServiceNow, and Atlassian (Jira, Confluence), with helpers for Terraform
-modules. Its users are people signing in as themselves, usually through the Azure CLI;
-automation is second. It reads by default, and changes a tenant only with `--write`.
-Everything reads, apart from `ldo az use`, which switches the Azure CLI's account,
-`ldo planner add-news --write` and `add-rollup --write`, which raise and update Planner
-tasks, `ldo xdr incidents assign`, `status`, `classify`, `close`, `comment` and `tag` with
-`--write`, which change incidents, `ldo jira assign`, `transition`, `label` and `comment`
-with `--write`, which change Jira issues, `ldo pim activate` and `deactivate` with
-`--write`, which activate and deactivate a role of the signed-in user's own,
-`ldo copilot apps publish --write`, which publishes an app package to the organisation's
-catalog, `ldo snow sir raise --write`, which raises a ServiceNow security incident, and
-`ldo terraform sort`, `docs` and `policy fmt`, which change a module's own files (`--check`
+`ldo` (distribution `libre-devops-helpers`, import `libre_devops_helpers`): a fast CLI and library
+for Microsoft (Entra ID, Defender XDR, Intune, Azure, Graph, PIM, Logic Apps, Automation), AWS,
+ServiceNow, and Atlassian (Jira, Confluence), with helpers for Terraform modules. Its users are
+people signing in as themselves, usually through the Azure CLI or the AWS CLI; automation is
+second. It reads by default, and changes a tenant only with `--write`. Everything reads, apart
+from `ldo az use`, which switches the Azure CLI's account, `ldo planner add-news --write` and
+`add-rollup --write`, which raise and update Planner tasks, `ldo xdr incidents assign`, `status`,
+`classify`, `close`, `comment` and `tag` with `--write`, which change incidents,
+`ldo jira assign`, `transition`, `label` and `comment` with `--write`, which change Jira issues,
+`ldo pim activate` and `deactivate` with `--write`, which activate and deactivate a role of the
+signed-in user's own, `ldo copilot apps publish --write`, which publishes an app package to the
+organisation's catalog, `ldo snow sir raise --write`, which raises a ServiceNow security incident,
+and `ldo terraform sort`, `docs` and `policy fmt`, which change a module's own files (`--check`
 only reads).
 Never add a command that changes a tenant or an instance without being asked.
 
@@ -48,6 +47,7 @@ src/libre_devops_helpers/
                         and the Graph and Resource Manager client bases (api_clients.py)
   microsoft/<feature>/  one package per API: entra, xdr, graph, azure, pim, detections ...
   microsoft/devices/    the one composite, using entra, xdr and intune
+  aws/                  the AWS vendor, same shape: the AWS CLI's sign-in, signing, ARNs (arns.py)
   servicenow/           the ServiceNow vendor, same shape
   atlassian/            the Atlassian vendor: jira/ and confluence/ on its shared layer
   terraform/            Terraform modules as files: hcl (blocks), tools (fmt, terraform-docs,
@@ -72,9 +72,9 @@ feature package needs its entry in that test, a `REQUIREMENTS` tuple, and a test
 
 - Tests mirror `src` (`tests/core`, `tests/microsoft/<feature>`, `tests/cli/commands`), one
   test module per module, and `tests/project/test_layout.py` checks it.
-- Nothing touches the network, a real `az` or a real clock. HTTP goes through
-  `tests/fakes/http.py` (`routes`, `fake_session`), `az` through `fakes/azcli.py`, time
-  through `fakes/clock.py`. Shared fakes live in `tests/fakes`, one module per concern.
+- Nothing touches the network, a real `az` or `aws`, or a real clock: HTTP goes through
+  `tests/fakes/http.py` (`routes`, `fake_session`), a CLI through `fakes/azcli.py` or `aws.py`,
+  time through `fakes/clock.py`. Shared fakes live in `tests/fakes`, one per concern.
 - Coverage is gated at 93% (`fail_under` in `pyproject.toml`). Keep new code covered.
 - CI runs with `GITHUB_ACTIONS` set, which makes Typer colour and wrap errors: compare error
   text with `usage_error(result)`, never a raw substring of `result.output`.
@@ -96,9 +96,9 @@ name in code: use `core/brand.py` (`brand.COMMAND`, `brand.env_var("X")`,
   a clever comprehension, and a named helper to a nested lambda.
 - A new API client subclasses `GraphServiceClient` or `ArmServiceClient`
   (`microsoft/api_clients.py`), which give it `create`, `for_profile`, `close` and `with`,
-  or `core.http.ServiceClient` for any other API. A model reads its JSON through
-  `core.fields` (`text`, `mapping`, `items`, `flag`, `number`, `when`), and an id that goes
-  into a path through `core.util.require_guid`.
+  `AwsServiceClient` (`aws/clients.py`), or `core.http.ServiceClient` for any other. A model reads
+  its JSON through `core.fields` (`text`, `mapping`, `items`, `flag`, `number`, `when`), and an
+  id in a path through `core.util.require_guid`.
 - Raise the specific error: `InputError` for something given that cannot be used,
   `ConfigError` for a profile that cannot do this, `NotFoundError`, `AmbiguousError`,
   `AuthError`, `ApiError`; `ValueError` for a library caller's own mistake. Never the bare
@@ -187,11 +187,12 @@ name in code: use `core/brand.py` (`brand.COMMAND`, `brand.env_var("X")`,
 - The Azure CLI pins some dependencies exactly. A fix it holds back is forced in
   `container/azure-cli/pyproject.toml` (see the comment there), then signed in with.
 - Microsoft APIs return stale duplicates (devices share names), paginate with `nextLink`
-  or `@odata.nextLink`, and answer 403 for a missing scope, a missing licence and a
+  or `@odata.nextLink`, and answer 403 for a missing scope, a missing licence and an
   suspended tenant alike: say which in the hint (Graph's own codes are in
   `GRAPH_ERROR_HINTS`, `microsoft/api_clients.py`).
 - Read an Azure resource id with `microsoft/resource_ids.py`, never by splitting on `/`. A
   Log Analytics workspace's resource id and its Workspace ID (a GUID) are different things,
   and people mix them up: `microsoft/workspaces.py` tells them apart.
+- AWS signs each request: its body goes as `content`. Never show an account's real number.
 - Two `ldo` commands can run at once. Anything they both write (the token cache) is changed
   under a lock file, with a temporary file of its own renamed into place.

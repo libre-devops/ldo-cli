@@ -627,3 +627,100 @@ def test_a_kusto_syntax_errors_place_round_trips_through_the_message():
         }
     )
     assert kusto_place(f"{code}: {message}") == ("SYN0002: Query operator expected.", 2, 3)
+
+
+def signing_client(handler):
+    """A client with no token, whose signer records what it was asked to sign."""
+    session, adapter = fake_session(handler)
+    asked: list[tuple[str, str, dict[str, str], bytes]] = []
+
+    def signer(method, url, headers, body):
+        asked.append((method, url, dict(headers), body))
+        return {"Authorization": f"Signed {len(asked)}", "X-Signed-At": str(len(asked))}
+
+    sleeps: list[float] = []
+    api = ApiClient(BASE, None, session=session, sleep=sleeps.append, signer=signer)
+    return api, adapter, asked
+
+
+def test_a_signer_is_given_the_request_as_it_is_sent_and_its_headers_go_with_it():
+    api, adapter, asked = signing_client(lambda request: (200, {"ok": True}))
+    sent = api.request(
+        "POST", "/things", params={"a": "b c"}, headers={"Content-Type": "text/x"}, content=b"body"
+    )
+    assert sent == {"ok": True}
+    method, url, headers, body = asked[0]
+    assert (method, url, body) == ("POST", f"{BASE}/things?a=b%20c", b"body")
+    assert headers["Content-Type"] == "text/x"
+    assert headers["Accept"] == "application/json"
+    assert "Authorization" not in headers
+    request = adapter.requests[0]
+    assert (request.url, request.body) == (url, b"body")
+    assert request.headers["Authorization"] == "Signed 1"
+    assert request.headers["X-Signed-At"] == "1"
+
+
+def test_a_request_with_no_body_is_signed_as_an_empty_one():
+    api, _adapter, asked = signing_client(lambda request: (200, {}))
+    api.get("/things")
+    assert asked[0][3] == b""
+
+
+def test_each_attempt_is_signed_afresh():
+    replies = iter([(503, {}), (200, {"ok": True})])
+    api, adapter, asked = signing_client(lambda request: next(replies))
+    assert api.get("/things") == {"ok": True}
+    assert len(asked) == 2
+    assert [request.headers["Authorization"] for request in adapter.requests] == [
+        "Signed 1",
+        "Signed 2",
+    ]
+
+
+def test_a_signed_request_gives_its_body_as_the_bytes_that_are_signed():
+    api, adapter, asked = signing_client(lambda request: (200, {}))
+    with pytest.raises(ValueError, match="as content"):
+        api.post("/things", {"a": 1})
+    with pytest.raises(ValueError, match="as content"):
+        api.request("POST", "/things", form={"a": "1"})
+    assert (adapter.requests, asked) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("body", "headers", "expected"),
+    [
+        (
+            {
+                "Error": {"Code": "AccessDenied", "Message": "Not allowed.", "Type": "Sender"},
+                "RequestId": "r-1",
+            },
+            {},
+            ("AccessDenied", "Not allowed.", "r-1"),
+        ),
+        (
+            {
+                "__type": "com.amazon.coral.service#UnrecognizedClientException",
+                "message": "Bad token.",
+            },
+            {"x-amzn-RequestId": "r-2"},
+            ("UnrecognizedClientException", "Bad token.", "r-2"),
+        ),
+        (
+            {"__type": "ThrottlingException", "Message": "Slow down."},
+            {},
+            ("ThrottlingException", "Slow down.", None),
+        ),
+        ({"Error": {"Code": 7}, "RequestId": 9}, {}, (None, None, None)),
+        ({"__type": "Odd"}, {}, ("Odd", None, None)),
+    ],
+    ids=["form-api", "json-api", "capital-message", "wrong-types", "no-message"],
+)
+def test_an_aws_error_is_read_in_either_of_its_shapes(body, headers, expected):
+    api, _, _ = client(lambda request: (400, body, headers))
+    with pytest.raises(ApiError) as caught:
+        api.get("/x")
+    error = caught.value
+    code, message, request_id = expected
+    assert (error.code, error.request_id) == (code, request_id)
+    if message:
+        assert message.rstrip(".") in str(error)
