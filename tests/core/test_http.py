@@ -724,3 +724,31 @@ def test_an_aws_error_is_read_in_either_of_its_shapes(body, headers, expected):
     assert (error.code, error.request_id) == (code, request_id)
     if message:
         assert message.rstrip(".") in str(error)
+
+
+@pytest.mark.parametrize(
+    ("kind", "body", "said"),
+    [
+        ("ValidationException", {"message": "MaxResults is too big."}, "MaxResults is too big"),
+        # Some APIs add the error's namespace after a colon.
+        ("ValidationException:http://example.test/coral/", {"Message": "Too big."}, "Too big"),
+        ("ValidationException", {"message": 7}, "Bad Request"),
+        ("ValidationException", ["not", "an", "object"], "Bad Request"),
+    ],
+    ids=["message", "namespace", "no-reason", "not-an-object"],
+)
+def test_an_aws_error_named_in_a_header_takes_its_reason_from_the_body(kind, body, said):
+    headers = {"x-amzn-ErrorType": kind, "x-amzn-RequestId": "r-3"}
+    api, _, _ = client(lambda request: (400, body, headers))
+    with pytest.raises(ApiError) as caught:
+        api.get("/x")
+    assert (caught.value.code, caught.value.request_id) == ("ValidationException", "r-3")
+    assert f"HTTP 400 ValidationException: {said}" in str(caught.value)
+
+
+def test_a_code_in_the_body_is_kept_over_one_in_a_header():
+    headers = {"x-amzn-ErrorType": "Other"}
+    api, _, _ = client(lambda request: (400, {"__type": "Mine", "message": "Why."}, headers))
+    with pytest.raises(ApiError) as caught:
+        api.get("/x")
+    assert caught.value.code == "Mine"

@@ -2,9 +2,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from fakes.aws import ACCESS_KEY, ENV, REGION, SESSION_TOKEN, error_reply
-from fakes.http import fake_session, form_body
-from libre_devops_helpers.aws.clients import ERROR_HINTS, AwsServiceClient
+from fakes.aws import ACCESS_KEY, ENV, REGION, SESSION_TOKEN, error_reply, refusal
+from fakes.http import fake_session, form_body, json_body
+from libre_devops_helpers.aws.clients import ERROR_HINTS, WORKERS, AwsServiceClient, across
 from libre_devops_helpers.aws.credentials import Credentials, EnvironmentCredentials
 from libre_devops_helpers.aws.process import SIGN_IN_HINT
 from libre_devops_helpers.aws.profiles import Profile
@@ -22,6 +22,12 @@ class Things(AwsServiceClient):
 class Signed(AwsServiceClient):
     SERVICE = "api.things"
     SIGNING_NAME = "things"
+
+
+class Everywhere(AwsServiceClient):
+    SERVICE = "everywhere"
+    API_NAME = "AWS Everywhere"
+    GLOBAL = True
 
 
 def client(handler, kind=Things, environ=TEMPORARY, region=REGION):
@@ -110,7 +116,9 @@ def test_a_profile_gives_its_region_and_a_partition_its_own_domain():
 )
 def test_an_aws_error_code_says_more_than_its_status(status, code, hint):
     things, _adapter = client(lambda request: (status, error_reply(code, "No.")))
-    with pytest.raises(ApiError, match=f"AWS Things: HTTP {status} {code}: No") as caught:
+    with pytest.raises(
+        ApiError, match=f"AWS Things in {REGION}: HTTP {status} {code}: No"
+    ) as caught:
         things.query("ListThings", "2020-01-01")
     assert (caught.value.code, caught.value.hint) == (code, hint)
     assert caught.value.request_id == "99999999-2222-3333-4444-555555555555"
@@ -122,3 +130,67 @@ def test_an_error_is_not_signed_again_and_again():
     with pytest.raises(ApiError):
         things.query("ListThings", "2020-01-01")
     assert len(adapter.requests) == 1
+
+
+def test_an_api_that_names_its_operation_in_a_header_is_sent_json():
+    things, adapter = client(lambda request: (200, {"Things": ["a"]}))
+    assert things.call("Things_20200101.ListThings", {"Limit": 5}) == {"Things": ["a"]}
+    request = adapter.requests[0]
+    assert (request.method, request.url) == ("POST", f"https://things.{REGION}.amazonaws.com/")
+    assert request.headers["X-Amz-Target"] == "Things_20200101.ListThings"
+    assert request.headers["Content-Type"] == "application/x-amz-json-1.1"
+    assert request.body == b'{"Limit":5}'
+    # The operation is part of what is signed, so it cannot be swapped on the way.
+    assert "x-amz-target" in request.headers["Authorization"]
+
+
+def test_an_api_with_a_path_for_each_operation_is_sent_json_there():
+    things, adapter = client(lambda request: (200, {"Things": []}))
+    assert things.post("/listThings") == {"Things": []}
+    request = adapter.requests[0]
+    assert request.url == f"https://things.{REGION}.amazonaws.com/listThings"
+    assert request.headers["Content-Type"] == "application/json"
+    assert json_body(request) == {}
+
+
+def test_an_error_named_in_a_header_is_read_and_says_its_region():
+    things, _adapter = client(lambda request: refusal("AccessDeniedException", "not allowed", 403))
+    with pytest.raises(ApiError) as caught:
+        things.post("/listThings")
+    assert str(caught.value) == (
+        f"AWS Things in {REGION}: HTTP 403 AccessDeniedException: not allowed (request-id r-1)"
+    )
+    assert caught.value.hint == ERROR_HINTS["AccessDeniedException"]
+
+
+@pytest.mark.parametrize(
+    ("region", "host"),
+    [
+        (REGION, "everywhere.us-east-1.amazonaws.com"),
+        ("cn-north-1", "everywhere.cn-northwest-1.amazonaws.com.cn"),
+    ],
+)
+def test_a_partition_wide_service_is_called_and_signed_for_its_home_region(region, host):
+    everywhere, adapter = client(lambda request: (200, {}), kind=Everywhere, region=region)
+    everywhere.post("/things")
+    request = adapter.requests[0]
+    assert request.url == f"https://{host}/things"
+    assert f"/{host.split('.')[1]}/everywhere/aws4_request" in request.headers["Authorization"]
+
+
+def test_regions_are_read_together_and_given_in_their_own_order():
+    names = [f"eu-west-{number}" for number in range(1, WORKERS + 5)]
+    assert across(names, lambda name: [name, name.upper()]) == [
+        item for name in names for item in (name, name.upper())
+    ]
+    assert across([], lambda name: [name]) == []
+
+
+def test_the_first_region_to_fail_ends_the_sweep_with_its_own_error():
+    def read(name):
+        if name == "eu-west-2":
+            raise ApiError(f"AWS Things in {name}: HTTP 403")
+        return [name]
+
+    with pytest.raises(ApiError, match="in eu-west-2"):
+        across(["eu-west-1", "eu-west-2", "eu-west-3"], read)

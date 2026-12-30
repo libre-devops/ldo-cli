@@ -1,4 +1,4 @@
-from fakes.aws import ENV, REGION, FakeAccount, FakeAwsCli, aws_runner
+from fakes.aws import ENV, REGION, USABLE, FakeAccount, FakeAwsCli, aws_runner
 from fakes.http import fake_session
 from libre_devops_helpers.aws import Profile
 from libre_devops_helpers.cli.runtime import Runtime
@@ -51,3 +51,18 @@ def test_each_client_is_closed_when_the_command_ends():
     made._closers[-1] = client.close
     made.close()
     assert closed == ["sts"]
+
+
+def test_the_account_and_each_regions_resources_are_read_with_one_sign_in():
+    made, fake = runtime()
+    profile = made.aws.profile(None)
+    assert made.aws.usable_regions(profile) == USABLE
+    assert [found.name for found in made.aws.tagging(profile).resources()] == [
+        "rotate-keys",
+        "example-logs",
+    ]
+    assert [found.name for found in made.aws.tagging(profile, "us-east-1").resources()] == [
+        "deploy"
+    ]
+    exports = [call for call in fake.calls if call[:2] == ["configure", "export-credentials"]]
+    assert len(exports) == 1

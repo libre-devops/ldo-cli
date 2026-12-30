@@ -21,7 +21,7 @@ The code is layered by vendor, and a test enforces the layering:
 | `microsoft.logicapps` | `core`, `microsoft` | Logic App definitions: offline checks and runs, export, validation |
 | `microsoft.devices` | the above, with `entra`, `xdr`, `intune` | device checks, watches, the combined view, antivirus versions |
 | `aws` | `core` | AWS credentials from the AWS CLI or the environment, request signing (Signature Version 4), regions and ARNs |
-| `aws.sts` | `core`, `aws` | the account and identity behind a sign-in |
+| `aws.sts`, `aws.account`, `aws.tagging` | `core`, `aws` | the account and identity behind a sign-in; the regions an account may use; a region's tagged resources |
 | `servicenow` | `core` | ServiceNow profiles, OAuth, the Table API, the instance |
 | `atlassian` | `core` | `[atlassian]` profiles, the API token, and Atlassian's document format as plain text (`adf`) |
 | `atlassian.jira`, `atlassian.confluence` | `core`, `atlassian` | Jira issues and projects, and changing an issue (`changes`); Confluence spaces, pages and search |

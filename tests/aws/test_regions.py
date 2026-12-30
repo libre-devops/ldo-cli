@@ -3,6 +3,7 @@ import pytest
 from libre_devops_helpers.aws.regions import (
     DEFAULT_REGION,
     endpoint,
+    home_region,
     partition,
     region_from_env,
     require_region,
@@ -46,3 +47,21 @@ def test_each_partition_has_its_own_domain():
     assert partition(DEFAULT_REGION) == "aws"
     with pytest.raises(InputError):
         endpoint("sts", "evil.example/")
+
+
+@pytest.mark.parametrize(
+    ("region", "home"),
+    [
+        ("eu-west-2", DEFAULT_REGION),
+        ("us-east-1", DEFAULT_REGION),
+        ("cn-north-1", "cn-northwest-1"),
+        ("us-gov-east-1", "us-gov-west-1"),
+    ],
+)
+def test_each_partition_keeps_its_partition_wide_services_in_one_region(region, home):
+    assert home_region(region) == home
+
+
+def test_only_a_region_has_a_home_region():
+    with pytest.raises(InputError, match="is not an AWS region"):
+        home_region("nowhere")

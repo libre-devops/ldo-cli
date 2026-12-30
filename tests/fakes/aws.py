@@ -1,13 +1,15 @@
-"""AWS: the AWS CLI's replies, and an account that answers STS."""
+"""AWS: the AWS CLI's replies, and an account that says who is asking, which regions it may
+use and what is tagged in them."""
 
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from typer.testing import CliRunner
 
-from fakes.http import fake_session, form_body
+from fakes.http import fake_session, form_body, json_body
 from fakes.process import FakeRunner
 
 # The examples AWS publishes: they sign nothing real.
@@ -26,7 +28,39 @@ SIGNED_OUT = (
     "reauthenticate using 'aws login'.\n"
 )
 
+# Regions as an account holds them: most on from the start, one opted in to, one not, and
+# one on its way.
+REGIONS = {
+    "eu-central-1": "ENABLED_BY_DEFAULT",
+    REGION: "ENABLED_BY_DEFAULT",
+    "us-east-1": "ENABLED_BY_DEFAULT",
+    "eu-south-2": "ENABLED",
+    "ap-east-1": "DISABLED",
+    "me-south-1": "ENABLING",
+}
+USABLE = ["eu-central-1", REGION, "us-east-1", "eu-south-2"]
+FUNCTION_ARN = f"arn:aws:lambda:{REGION}:{ACCOUNT}:function:rotate-keys"
+BUCKET_ARN = "arn:aws:s3:::example-logs"
+DEPLOY_ROLE_ARN = f"arn:aws:iam::{ACCOUNT}:role/deploy"
+
 runner = CliRunner()
+
+
+def tagged(arn: str, **tags: str) -> dict:
+    """A resource as the tagging API lists one."""
+    return {"ResourceARN": arn, "Tags": [{"Key": key, "Value": tags[key]} for key in tags]}
+
+
+def resources() -> dict[str, list[dict]]:
+    """What is tagged in each region. The role is listed where the services with no region
+    are: us-east-1."""
+    return {
+        REGION: [
+            tagged(FUNCTION_ARN, environment="dev", application="keys"),
+            tagged(BUCKET_ARN, environment="dev"),
+        ],
+        "us-east-1": [tagged(DEPLOY_ROLE_ARN, environment="prd")],
+    }
 
 
 def exported(*, token: str = SESSION_TOKEN, lasts: timedelta | None = timedelta(hours=1)) -> dict:
@@ -80,20 +114,81 @@ class FakeAwsCli:
 
 
 class FakeAccount:
-    """An AWS account that says who signed a request, and nothing else."""
+    """An AWS account: who signed a request, its regions, and what is tagged in each.
 
-    def __init__(self, arn: str = ROLE_ARN, user_id: str = "AROAEXAMPLE:ana@example.com"):
+    ``page`` is how many regions or resources one reply holds (None: all of them), so a
+    test can make it answer in pages.
+    """
+
+    def __init__(
+        self,
+        arn: str = ROLE_ARN,
+        user_id: str = "AROAEXAMPLE:ana@example.com",
+        *,
+        regions: dict[str, str] | None = None,
+        tagged_resources: dict[str, list[dict]] | None = None,
+        page: int | None = None,
+    ):
         self.arn = arn
         self.user_id = user_id
+        self.regions = dict(REGIONS) if regions is None else regions
+        self.resources = resources() if tagged_resources is None else tagged_resources
+        self.page = page
         self.requests: list = []
 
     def __call__(self, request):
         self.requests.append(request)
-        host = urlsplit(request.url).netloc
-        action = form_body(request).get("Action")
-        if host.startswith("sts.") and action == "GetCallerIdentity":
+        parts = urlsplit(request.url)
+        service, region = parts.netloc.split(".")[:2]
+        if service == "sts" and form_body(request).get("Action") == "GetCallerIdentity":
             return (200, identity_reply(self.arn, self.user_id))
-        raise AssertionError(f"unexpected request {request.method} {request.url} {action}")
+        if service == "account" and parts.path == "/listRegions":
+            return (200, self._regions(region, json_body(request)))
+        target = request.headers.get("X-Amz-Target", "")
+        if service == "tagging" and target == "ResourceGroupsTaggingAPI_20170126.GetResources":
+            return (200, self._resources(region, json_body(request)))
+        raise AssertionError(f"unexpected request {request.method} {request.url} {target}")
+
+    def _regions(self, region: str, asked: dict) -> dict:
+        assert region == "us-east-1", "the account API has one address, in us-east-1"
+        assert 1 <= asked["MaxResults"] <= 50
+        listed = [
+            {"RegionName": name, "RegionOptStatus": self.regions[name]} for name in self.regions
+        ]
+        shown, token = self._page(listed, asked.get("NextToken", ""))
+        return {"Regions": shown, "NextToken": token or None}
+
+    def _resources(self, region: str, asked: dict) -> dict:
+        assert 1 <= asked["ResourcesPerPage"] <= 100
+        found = [item for item in self.resources.get(region, []) if _wanted(item, asked)]
+        shown, token = self._page(found, asked.get("PaginationToken", ""))
+        return {"ResourceTagMappingList": shown, "PaginationToken": token}
+
+    def _page(self, items: list, token: str) -> tuple[list, str]:
+        """The items from where ``token`` says, and the token for the rest ("": no more)."""
+        start = int(token or 0)
+        end = start + (self.page or len(items))
+        return items[start:end], str(end) if end < len(items) else ""
+
+
+def _wanted(item: dict, asked: dict) -> bool:
+    """Whether a resource passes the type and tag filters a request gave."""
+    _arn, _partition, service, _region, _account, resource = item["ResourceARN"].split(":", 5)
+    types = asked.get("ResourceTypeFilters")
+    if types and not any(_is_type(service, resource, wanted) for wanted in types):
+        return False
+    tags = {tag["Key"]: tag["Value"] for tag in item["Tags"]}
+    for wanted in asked.get("TagFilters", []):
+        if wanted["Key"] not in tags:
+            return False
+        if wanted["Values"] and tags[wanted["Key"]] not in wanted["Values"]:
+            return False
+    return True
+
+
+def _is_type(service: str, resource: str, wanted: str) -> bool:
+    name, _, kind = wanted.partition(":")
+    return name == service and (not kind or re.split("[/:]", resource)[0] == kind)
 
 
 def identity_reply(arn: str, user_id: str = "AIDAEXAMPLE", account: str = ACCOUNT) -> dict:
@@ -104,6 +199,11 @@ def identity_reply(arn: str, user_id: str = "AIDAEXAMPLE", account: str = ACCOUN
             "ResponseMetadata": {"RequestId": "11111111-2222-3333-4444-555555555555"},
         }
     }
+
+
+def refusal(code: str, message: str, status: int = 400) -> tuple[int, dict, dict]:
+    """An error as the newer APIs send one: named in a header, with why in the body."""
+    return (status, {"message": message}, {"x-amzn-ErrorType": code, "x-amzn-RequestId": "r-1"})
 
 
 def error_reply(code: str, message: str) -> dict:

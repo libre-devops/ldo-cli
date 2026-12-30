@@ -9,12 +9,15 @@ import requests
 
 from libre_devops_helpers.aws import (
     AwsCliRunner,
+    AwsServiceClient,
     CachingCredentials,
     Profile,
     credentials_for,
     resolve,
 )
+from libre_devops_helpers.aws.account import AccountClient
 from libre_devops_helpers.aws.sts import StsClient
+from libre_devops_helpers.aws.tagging import TaggingClient
 
 
 class _Closeable(Protocol):
@@ -23,6 +26,7 @@ class _Closeable(Protocol):
 
 
 _C = TypeVar("_C", bound=_Closeable)
+_A = TypeVar("_A", bound=AwsServiceClient)
 
 
 class Host(Protocol):
@@ -70,10 +74,26 @@ class AwsRuntime:
 
     def sts(self, profile: Profile) -> StsClient:
         """An STS client for ``profile``, closed when the command ends."""
+        return self._client(StsClient, profile)
+
+    def account(self, profile: Profile) -> AccountClient:
+        """A client for the account API of ``profile``'s partition, closed likewise."""
+        return self._client(AccountClient, profile)
+
+    def tagging(self, profile: Profile, region: str | None = None) -> TaggingClient:
+        """A tagging client for ``profile`` in ``region`` (None: the profile's own), closed
+        likewise."""
+        return self._client(TaggingClient, profile, region)
+
+    def usable_regions(self, profile: Profile) -> list[str]:
+        """The names of the regions ``profile``'s account may use now."""
+        return [region.name for region in self.account(profile).regions() if region.enabled]
+
+    def _client(self, kind: type[_A], profile: Profile, region: str | None = None) -> _A:
         return self.runtime.track(
-            StsClient.for_profile(
-                profile,
+            kind.create(
                 self.credentials(profile),
+                region or profile.region,
                 session=self.runtime.session,
                 verify=self.runtime.verify(),
             )

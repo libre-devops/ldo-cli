@@ -411,6 +411,8 @@ def retry_after_seconds(response: requests.Response) -> float | None:
 
 # Where a service puts a request's id when its error body does not: Graph, Azure, AWS.
 _REQUEST_ID_HEADERS = ("request-id", "x-ms-request-id", "x-amzn-requestid")
+# Where AWS's APIs with a path for each operation name an error: the body only says why.
+_AWS_ERROR_TYPE = "x-amzn-ErrorType"
 
 
 def error_from_response(
@@ -426,6 +428,8 @@ def error_from_response(
     except ValueError:
         body = None
     code, message, request_id = _error_fields(body)
+    if code is None and _AWS_ERROR_TYPE in response.headers:
+        code, message = _aws_header_fields(response.headers[_AWS_ERROR_TYPE], body)
     request_id = request_id or next(
         (response.headers[name] for name in _REQUEST_ID_HEADERS if name in response.headers), None
     )
@@ -506,6 +510,13 @@ def _aws_fields(body: Mapping[str, Any]) -> tuple[str | None, str | None, str | 
         return None
     message = body.get("message") or body.get("Message")
     return kind.rpartition("#")[2], message if isinstance(message, str) else None, None
+
+
+def _aws_header_fields(kind: str, body: object) -> tuple[str, str | None]:
+    """(code, message) of an AWS error that is named in a header, which can carry a
+    namespace after a colon, with ``{"message": "..."}`` as its body."""
+    said = (body.get("message") or body.get("Message")) if isinstance(body, dict) else None
+    return kind.partition(":")[0], said if isinstance(said, str) else None
 
 
 _KUSTO_PLACE = re.compile(r"\[line:position=(\d+):(\d+)\]")

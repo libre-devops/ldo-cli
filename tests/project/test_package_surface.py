@@ -41,7 +41,7 @@ VENDORS = {
     ],
     "servicenow": ["instance", "security_incidents"],
     "atlassian": ["jira", "confluence"],
-    "aws": ["sts"],
+    "aws": ["sts", "account", "tagging"],
     "terraform": ["sort", "docs", "policy"],
 }
 

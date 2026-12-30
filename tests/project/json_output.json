@@ -1,4 +1,25 @@
 {
+  "aws regions": [
+    {
+      "enabled": "boolean",
+      "region": "string",
+      "status": "string"
+    }
+  ],
+  "aws resources": [
+    {
+      "account_id": "null | string",
+      "arn": "string",
+      "name": "string",
+      "region": "null | string",
+      "service": "string",
+      "tags": {
+        "application": "string",
+        "environment": "string"
+      },
+      "type": "null | string"
+    }
+  ],
   "aws whoami": {
     "account_id": "string",
     "arn": "string",

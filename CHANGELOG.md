@@ -7,6 +7,11 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 
 ### Added
 
+- `ldo aws regions` lists the regions the account may use, and with `--all` those it has not
+  turned on. `ldo aws resources` lists the tagged resources in a region, or with `--all-regions`
+  in every region the account may use, narrowed by `--type` (`s3`, `ec2:instance`) and `--tag`
+  (`KEY=VALUE`, or `KEY`). It is what AWS's tagging API knows: a resource is there once it has
+  been tagged, as everything Terraform deploys with default tags is.
 - `ldo aws whoami` shows the AWS account and identity that the AWS CLI is signed in as: the account,
   the partition, whether it is a user, a role session or the root user, and its ARN. It signs in as
   the AWS CLI does, with the profile `-p` names, so `aws login`, IAM Identity Center and assumed roles

@@ -2,7 +2,7 @@
 
 Laid out like the Microsoft package: this shared layer (``process``, ``credentials``,
 ``signing``, ``profiles``, ``regions``, ``arns``, ``clients``) depends on ``core`` only, and
-each feature (``sts``) on this layer.
+each feature (``sts``, ``account``, ``tagging``) on this layer.
 
 The sign-in is the AWS CLI's own. Nothing is kept by ldo: credentials are read from the AWS
 CLI (or the environment) when a command needs them, and each request is signed with them.
@@ -18,7 +18,7 @@ Public API::
 """
 
 from libre_devops_helpers.aws.arns import Arn
-from libre_devops_helpers.aws.clients import ERROR_HINTS, AwsServiceClient
+from libre_devops_helpers.aws.clients import ERROR_HINTS, AwsServiceClient, across
 from libre_devops_helpers.aws.credentials import (
     ACCESS_KEY_ENV,
     SECRET_KEY_ENV,
@@ -41,6 +41,7 @@ from libre_devops_helpers.aws.regions import (
     DEFAULT_REGION,
     REGION_ENV,
     endpoint,
+    home_region,
     partition,
     region_from_env,
     require_region,
@@ -67,8 +68,10 @@ __all__ = [
     "EnvironmentCredentials",
     "Profile",
     "Signer",
+    "across",
     "credentials_for",
     "endpoint",
+    "home_region",
     "partition",
     "region_from_env",
     "require_profile_name",

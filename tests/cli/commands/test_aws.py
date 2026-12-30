@@ -1,17 +1,25 @@
 import json
+from urllib.parse import urlsplit
 
 from fakes.aws import (
     ACCOUNT,
+    BUCKET_ARN,
     ENV,
+    FUNCTION_ARN,
     REGION,
+    REGIONS,
     ROLE_ARN,
     ROOT_ARN,
+    USABLE,
     FakeAccount,
     FakeAwsCli,
     error_reply,
     no_aws_cli,
+    refusal,
     run,
 )
+from fakes.http import json_body
+from fakes.tenant import usage_error
 from libre_devops_helpers.aws import SIGN_IN_HINT, AwsCliError
 from libre_devops_helpers.core.errors import ApiError, AuthError, InputError
 
@@ -110,9 +118,134 @@ def test_what_aws_refuses_is_said_with_its_own_code():
 
     result, _adapter = run(["aws", "whoami"], account=refuse)
     assert isinstance(result.exception, ApiError)
-    assert "AWS STS: HTTP 403 ExpiredToken" in str(result.exception)
+    assert f"AWS STS in {REGION}: HTTP 403 ExpiredToken" in str(result.exception)
     assert result.exception.hint == SIGN_IN_HINT
 
 
 def _two_profiles() -> FakeAwsCli:
     return FakeAwsCli({"default": REGION, "audit": "eu-central-1"})
+
+
+def test_regions_lists_those_the_account_may_use():
+    result, adapter = run(["aws", "regions", "-o", "json"])
+    assert result.exit_code == 0, result.output
+    found = json.loads(result.stdout)
+    assert [item["region"] for item in found] == USABLE
+    assert found[-1] == {"region": "eu-south-2", "status": "ENABLED", "enabled": True}
+    assert adapter.requests[0].url == "https://account.us-east-1.amazonaws.com/listRegions"
+
+
+def test_regions_all_adds_those_not_turned_on():
+    result, _adapter = run(["aws", "regions", "--all", "-o", "csv"])
+    lines = result.stdout.strip().splitlines()
+    assert lines[0] == "REGION,STATUS"
+    assert len(lines) == 1 + len(REGIONS)
+    assert "ap-east-1,DISABLED" in lines
+    assert "me-south-1,ENABLING" in lines
+
+
+def test_regions_can_be_sorted_like_any_list():
+    result, _adapter = run(["aws", "regions", "--sort", "region", "-o", "tsv"])
+    assert result.exit_code == 0, result.output
+    names = [line.split("\t")[0] for line in result.stdout.strip().splitlines()]
+    assert names == ["eu-central-1", "eu-south-2", "eu-west-2", "us-east-1"]
+
+
+def test_resources_lists_what_is_tagged_in_the_profiles_region():
+    result, adapter = run(["aws", "resources", "-o", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == [
+        {
+            "region": REGION,
+            "service": "lambda",
+            "type": "function",
+            "name": "rotate-keys",
+            "account_id": ACCOUNT,
+            "arn": FUNCTION_ARN,
+            "tags": {"environment": "dev", "application": "keys"},
+        },
+        {
+            "region": None,
+            "service": "s3",
+            "type": None,
+            "name": "example-logs",
+            "account_id": None,
+            "arn": BUCKET_ARN,
+            "tags": {"environment": "dev"},
+        },
+    ]
+    assert [urlsplit(request.url).netloc for request in adapter.requests] == [
+        f"tagging.{REGION}.amazonaws.com"
+    ]
+
+
+def test_resources_show_their_tags_on_one_line():
+    result, _adapter = run(["aws", "resources", "-o", "tsv"])
+    # tsv is the rows alone, for a script to cut.
+    function, _bucket = result.stdout.strip().splitlines()
+    assert function.split("\t") == [
+        REGION,
+        "lambda",
+        "function",
+        "rotate-keys",
+        "environment=dev, application=keys",
+        FUNCTION_ARN,
+    ]
+    table, _adapter = run(["aws", "resources"])
+    assert "rotate-keys" in table.stdout
+    headed, _adapter = run(["aws", "resources", "-o", "csv"])
+    assert headed.stdout.splitlines()[0] == "REGION,SERVICE,TYPE,NAME,TAGS,ARN"
+
+
+def test_resources_are_narrowed_by_type_and_tag():
+    args = ["aws", "resources", "-t", "s3", "--tag", "environment=dev", "--tag", "owner"]
+    result, adapter = run([*args, "-o", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == []
+    assert json_body(adapter.requests[0]) == {
+        "ResourcesPerPage": 100,
+        "ResourceTypeFilters": ["s3"],
+        "TagFilters": [{"Key": "environment", "Values": ["dev"]}, {"Key": "owner", "Values": []}],
+    }
+
+
+def test_resources_in_every_region_sweeps_those_the_account_may_use():
+    result, adapter = run(["aws", "resources", "--all-regions", "-o", "json"])
+    assert result.exit_code == 0, result.output
+    # In the regions' order, whichever answered first.
+    assert [item["name"] for item in json.loads(result.stdout)] == [
+        "rotate-keys",
+        "example-logs",
+        "deploy",
+    ]
+    asked = sorted(urlsplit(request.url).netloc for request in adapter.requests)
+    assert asked == sorted(
+        ["account.us-east-1.amazonaws.com", *(f"tagging.{name}.amazonaws.com" for name in USABLE)]
+    )
+
+
+def test_one_region_and_every_region_cannot_both_be_asked_for():
+    result, adapter = run(["aws", "resources", "--all-regions", "--region", REGION], cli=no_aws_cli)
+    assert result.exit_code == 2
+    assert "give --region or --all-regions, not both" in usage_error(result)
+    assert adapter.requests == []
+
+
+def test_a_filter_that_cannot_be_one_never_reaches_the_aws_cli():
+    for args in (["--tag", "=dev"], ["--type", "Not A Type"]):
+        result, adapter = run(["aws", "resources", *args], cli=no_aws_cli)
+        assert isinstance(result.exception, InputError), args
+        assert adapter.requests == []
+
+
+def test_a_region_that_refuses_ends_a_sweep_and_is_named():
+    account = FakeAccount()
+
+    def handler(request):
+        if urlsplit(request.url).netloc.startswith("tagging.eu-south-2."):
+            return refusal("AccessDeniedException", "a service control policy denies it", 403)
+        return account(request)
+
+    result, _adapter = run(["aws", "resources", "--all-regions"], account=handler)
+    assert isinstance(result.exception, ApiError)
+    assert "AWS Resource Groups Tagging in eu-south-2: HTTP 403" in str(result.exception)

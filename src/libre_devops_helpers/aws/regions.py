@@ -24,6 +24,9 @@ _PARTITIONS = (
     ("us-gov-", "aws-us-gov", "amazonaws.com"),
 )
 _STANDARD_DOMAIN = "amazonaws.com"
+# Where each partition keeps the services that have one address for all of it (the account
+# API, IAM): they are called there, and signed for there, whichever region a profile names.
+_HOME = {STANDARD: DEFAULT_REGION, "aws-cn": "cn-northwest-1", "aws-us-gov": "us-gov-west-1"}
 
 
 def require_region(value: str) -> str:
@@ -48,6 +51,12 @@ def region_from_env(environ: Mapping[str, str]) -> str | None:
 def partition(region: str) -> str:
     """The partition ``region`` is in: ``aws``, ``aws-cn`` or ``aws-us-gov``."""
     return _place(region)[0]
+
+
+def home_region(region: str) -> str:
+    """The region that holds the partition-wide services of ``region``'s partition:
+    ``us-east-1`` for every standard region."""
+    return _HOME[partition(require_region(region))]
 
 
 def endpoint(service: str, region: str) -> str:

@@ -11,6 +11,10 @@ ldo aws whoami                          # the account and identity the AWS CLI i
 ldo aws whoami -p audit                 # the same, for the AWS CLI profile called audit
 ldo aws whoami --region eu-west-2       # asked of that region
 ldo aws whoami -o json                  # for a script
+ldo aws regions                         # the regions the account may use
+ldo aws resources                       # what is tagged in the profile's region
+ldo aws resources --all-regions         # and in every region the account may use
+ldo aws resources -t s3 --tag environment=dev
 ```
 
 ## Signing in
@@ -66,6 +70,57 @@ still works. Any identity may ask: it needs no permission, and no policy can ref
 
 Signed in as the account's root user, it warns on stderr. No policy can limit the root user,
 so AWS's advice is to use it to make an administrator and then sign in as that.
+
+## regions
+
+```bash
+ldo aws regions            # the regions the account may use now
+ldo aws regions --all      # and those it has not turned on
+```
+
+The older regions are on for every account (`ENABLED_BY_DEFAULT`). The newer ones are off
+until the account opts in, which takes a while each way: `ENABLING`, then `ENABLED`, and
+`DISABLING`, then `DISABLED`. As JSON each has its `region`, its `status` and `enabled`,
+which is true for the two it can be used in.
+
+It needs `account:ListRegions`. The account API has one address for all of standard AWS
+(in `us-east-1`) and one for China, so `--region` only says which of those to ask. GovCloud
+has no account API, and says so.
+
+## resources
+
+```bash
+ldo aws resources                               # the profile's region
+ldo aws resources --region eu-west-2            # another
+ldo aws resources --all-regions                 # every region the account may use
+ldo aws resources -t ec2:instance -t s3         # only instances and buckets
+ldo aws resources --tag environment=dev         # only those tagged environment=dev
+ldo aws resources --tag owner                   # only those with an owner tag, whatever it says
+```
+
+This lists what AWS's tagging API knows, and that is worth knowing before trusting an
+empty list:
+
+- A resource is listed once it has been tagged, and stays listed if its tags are later
+  removed. One that never had a tag is not there. What Terraform deploys with the
+  provider's `default_tags` always is.
+- Only the services that support the tagging API are covered: nearly all, but not every
+  resource type of each.
+- Resources of the services with no region (IAM, CloudFront, Route 53) are listed in
+  `us-east-1`, so `--all-regions` shows them and a sweep of one other region does not.
+
+`--type` takes a service (`s3`) or one of its resource types (`ec2:instance`), and
+`--tag` a `KEY=VALUE`, or a `KEY` for any value. Give either more than once: a resource
+must be of one of the types, and have every tag named. The same tag given twice takes
+either value.
+
+The type and name are read from each ARN (`function` and its name, for a Lambda function).
+A bucket's ARN is its name alone, so it has no type. As JSON each resource has `region`,
+`service`, `type`, `name`, `account_id`, `arn`, and `tags` as an object.
+
+It needs `tag:GetResources`, and `account:ListRegions` for `--all-regions`, which asks the
+regions eight at a time. A region that refuses (an organisation's policy can deny whole
+regions) ends the sweep, and the error names it.
 
 ## When it goes wrong
 
