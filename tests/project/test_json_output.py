@@ -51,6 +51,8 @@ COMMANDS: dict[str, list[str]] = {
     "aws whoami": ["aws", "whoami", "-p", "audit"],
     "aws regions": ["aws", "regions", "--all", "-p", "audit"],
     "aws resources": ["aws", "resources", "--all-regions", "-p", "audit"],
+    "aws roles": ["aws", "roles", "-p", "audit"],
+    "aws oidc": ["aws", "oidc", "-p", "audit"],
     "az whoami": ["az", "whoami"],
     "gcp projects": ["gcp", "projects", "-p", "audit"],
     "gcp whoami": ["gcp", "whoami", "-p", "audit"],

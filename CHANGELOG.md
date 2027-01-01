@@ -28,6 +28,12 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   organisation or folder, in the job's log (`::add-mask::`), before they print them.
 - `libre_devops_helpers.gcp`, for a library caller: a Google access token from gcloud or the
   environment, gcloud's configurations and projects, and a client base for Google's APIs.
+- `ldo aws roles` lists an account's IAM roles and who each trusts, read from its trust policy,
+  with `--path` for the roles under one path. `ldo aws oidc` shows who may sign in through the
+  account's OIDC providers: each role that trusts one, with the subjects and audiences it takes.
+  It warns of a role that names no subject, which takes every identity the provider signs in, and
+  shows a provider no role trusts and a role left trusting a provider the account has not got.
+  Both only read.
 - `ldo aws regions` lists the regions the account may use, and with `--all` those it has not
   turned on. `ldo aws resources` lists the tagged resources in a region, or with `--all-regions`
   in every region the account may use, narrowed by `--type` (`s3`, `ec2:instance`) and `--tag`

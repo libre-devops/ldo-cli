@@ -66,3 +66,14 @@ def test_the_account_and_each_regions_resources_are_read_with_one_sign_in():
     ]
     exports = [call for call in fake.calls if call[:2] == ["configure", "export-credentials"]]
     assert len(exports) == 1
+
+
+def test_iam_is_read_with_the_same_sign_in_and_closed_with_the_rest():
+    made, fake = runtime()
+    profile = made.aws.profile("audit")
+    iam = made.aws.iam(profile)
+    assert [item.name for item in iam.roles("/people/")] == ["audit"]
+    assert made.aws.sts(profile).caller_identity().account_id
+    asked = [call for call in fake.calls if call[:2] == ["configure", "export-credentials"]]
+    assert len(asked) == 1
+    made.close()

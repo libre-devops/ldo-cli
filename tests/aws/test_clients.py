@@ -194,3 +194,27 @@ def test_the_first_region_to_fail_ends_the_sweep_with_its_own_error():
 
     with pytest.raises(ApiError, match="in eu-west-2"):
         across(["eu-west-1", "eu-west-2", "eu-west-3"], read)
+
+
+def test_a_service_with_an_address_of_its_own_is_called_there_and_signed_as_told():
+    def answer(request):
+        return (200, {"DoResponse": {"DoResult": {"Done": "yes"}}})
+
+    session, adapter = fake_session(answer)
+    credentials = EnvironmentCredentials(ENV)
+    with Things.at("https://things.example.com", "us-east-1", credentials, session=session) as it:
+        assert it.query("Do", "2020-01-01") == {"Done": "yes"}
+    request = adapter.requests[0]
+    assert request.url == "https://things.example.com/"
+    assert "/us-east-1/things/aws4_request" in request.headers["Authorization"]
+
+
+def test_an_error_from_such_a_service_names_the_region_it_was_signed_for():
+    def answer(request):
+        return (403, error_reply("AccessDenied", "no"))
+
+    session, _adapter = fake_session(answer)
+    credentials = EnvironmentCredentials(ENV)
+    it = Things.at("https://things.example.com", "us-east-1", credentials, session=session)
+    with pytest.raises(ApiError, match="AWS Things in us-east-1: HTTP 403"):
+        it.query("Do", "2020-01-01")

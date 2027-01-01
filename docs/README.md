@@ -25,7 +25,7 @@
 | [Azure Policy](azure-policy.md) | `azure policy aliases`, `eval`, `test` |
 | [Privileged Identity Management](pim.md) | `pim ...` |
 | [Logic Apps](logic-apps.md) | `logicapp ...` |
-| [AWS](aws.md) | `aws whoami`, `regions`, `resources` |
+| [AWS](aws.md) | `aws whoami`, `regions`, `resources`, `roles`, `oidc` |
 | [Google Cloud](gcp.md) | `gcp whoami`, `projects` |
 | [ServiceNow](servicenow.md) | `snow ...` |
 | [Security incident fields](servicenow-sir-fields.md) | every field of a ServiceNow security incident, and its choices |

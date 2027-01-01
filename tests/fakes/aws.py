@@ -1,11 +1,11 @@
 """AWS: the AWS CLI's replies, and an account that says who is asking, which regions it may
-use and what is tagged in them."""
+use, what is tagged in them, and what roles and OIDC providers it has."""
 
 import json
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from typer.testing import CliRunner
 
@@ -42,6 +42,13 @@ USABLE = ["eu-central-1", REGION, "us-east-1", "eu-south-2"]
 FUNCTION_ARN = f"arn:aws:lambda:{REGION}:{ACCOUNT}:function:rotate-keys"
 BUCKET_ARN = "arn:aws:s3:::example-logs"
 DEPLOY_ROLE_ARN = f"arn:aws:iam::{ACCOUNT}:role/deploy"
+GITHUB = "token.actions.githubusercontent.com"
+GITHUB_ARN = f"arn:aws:iam::{ACCOUNT}:oidc-provider/{GITHUB}"
+TERRAFORM_ARN = f"arn:aws:iam::{ACCOUNT}:oidc-provider/app.terraform.io"
+GITLAB_ARN = f"arn:aws:iam::{ACCOUNT}:oidc-provider/gitlab.com"
+# 2026-01-01 at midnight UTC, as IAM writes a time when it answers in JSON.
+CREATED = 1767225600.0
+IAM_SCOPE = "/us-east-1/iam/aws4_request"
 
 runner = CliRunner()
 
@@ -60,6 +67,88 @@ def resources() -> dict[str, list[dict]]:
             tagged(BUCKET_ARN, environment="dev"),
         ],
         "us-east-1": [tagged(DEPLOY_ROLE_ARN, environment="prd")],
+    }
+
+
+def trust_policy(principal, action="sts:AssumeRole", effect="Allow", **conditions) -> dict:
+    """A trust policy of one statement: ``principal`` may do ``action``, under ``conditions``
+    (an operator, then what it asks of each key)."""
+    statement = {"Effect": effect, "Principal": principal, "Action": action}
+    if conditions:
+        statement["Condition"] = conditions
+    return {"Version": "2012-10-17", "Statement": [statement]}
+
+
+def from_github(**conditions) -> dict:
+    """A trust policy that lets GitHub's identities in, under ``conditions``."""
+    return trust_policy({"Federated": GITHUB_ARN}, "sts:AssumeRoleWithWebIdentity", **conditions)
+
+
+def role(name: str, policy: dict, *, path: str = "/", description: str = "") -> dict:
+    """A role as IAM lists one, its trust policy percent-encoded as IAM sends it."""
+    listed = {
+        "RoleName": name,
+        "Path": path,
+        "Arn": f"arn:aws:iam::{ACCOUNT}:role{path}{name}",
+        "RoleId": f"AROA{name.upper().replace('-', '')}",
+        "CreateDate": CREATED,
+        "MaxSessionDuration": 3600,
+        "AssumeRolePolicyDocument": quote(json.dumps(policy), safe=""),
+    }
+    if description:
+        listed["Description"] = description
+    return listed
+
+
+def iam_roles() -> list[dict]:
+    """Roles as an account holds them: one GitHub deploys through, from one repository, one
+    that takes anyone GitHub signs in, a service's own, one for the account's own people,
+    and one left trusting a provider the account no longer has."""
+    audience = {f"{GITHUB}:aud": "sts.amazonaws.com"}
+    return [
+        role(
+            "deploy",
+            from_github(
+                StringEquals=audience, StringLike={f"{GITHUB}:sub": "repo:example/infra:*"}
+            ),
+            description="Deploys from the infra repository",
+        ),
+        role("anyone-from-github", from_github(StringEquals=audience)),
+        role(
+            "AWSServiceRoleForSupport",
+            trust_policy({"Service": "support.amazonaws.com"}),
+            path="/aws-service-role/support.amazonaws.com/",
+        ),
+        role("audit", trust_policy({"AWS": ROOT_ARN}), path="/people/"),
+        role(
+            "old-pipeline",
+            trust_policy(
+                {"Federated": GITLAB_ARN},
+                "sts:AssumeRoleWithWebIdentity",
+                StringEquals={"gitlab.com:sub": "project_path:example/infra:ref_type:branch"},
+            ),
+        ),
+    ]
+
+
+def oidc_providers() -> dict[str, dict]:
+    """OIDC providers as an account holds them, by ARN: GitHub's, which roles trust, and
+    one that none does."""
+    return {
+        GITHUB_ARN: {
+            "Url": GITHUB,
+            "ClientIDList": ["sts.amazonaws.com"],
+            "ThumbprintList": ["1b511abead59c6ce207077c0bf0e0043b1382612"],
+            "CreateDate": CREATED,
+            "Tags": [{"Key": "managed_by", "Value": "terraform"}],
+        },
+        TERRAFORM_ARN: {
+            "Url": "app.terraform.io",
+            "ClientIDList": ["aws.workload.identity"],
+            "ThumbprintList": [],
+            "CreateDate": CREATED,
+            "Tags": [],
+        },
     }
 
 
@@ -127,12 +216,16 @@ class FakeAccount:
         *,
         regions: dict[str, str] | None = None,
         tagged_resources: dict[str, list[dict]] | None = None,
+        roles: list[dict] | None = None,
+        providers: dict[str, dict] | None = None,
         page: int | None = None,
     ):
         self.arn = arn
         self.user_id = user_id
         self.regions = dict(REGIONS) if regions is None else regions
         self.resources = resources() if tagged_resources is None else tagged_resources
+        self.roles = iam_roles() if roles is None else roles
+        self.providers = oidc_providers() if providers is None else providers
         self.page = page
         self.requests: list = []
 
@@ -140,6 +233,8 @@ class FakeAccount:
         self.requests.append(request)
         parts = urlsplit(request.url)
         service, region = parts.netloc.split(".")[:2]
+        if service == "iam":
+            return self._iam(request)
         if service == "sts" and form_body(request).get("Action") == "GetCallerIdentity":
             return (200, identity_reply(self.arn, self.user_id))
         if service == "account" and parts.path == "/listRegions":
@@ -163,6 +258,31 @@ class FakeAccount:
         found = [item for item in self.resources.get(region, []) if _wanted(item, asked)]
         shown, token = self._page(found, asked.get("PaginationToken", ""))
         return {"ResourceTagMappingList": shown, "PaginationToken": token}
+
+    def _iam(self, request) -> tuple[int, dict]:
+        assert request.url == "https://iam.amazonaws.com/", "IAM has one address"
+        assert IAM_SCOPE in request.headers["Authorization"], "and is signed for us-east-1"
+        asked = form_body(request)
+        action = asked["Action"]
+        if action == "ListRoles":
+            result = self._roles(asked)
+        elif action == "ListOpenIDConnectProviders":
+            result = {"OpenIDConnectProviderList": [{"Arn": arn} for arn in self.providers]}
+        elif action == "GetOpenIDConnectProvider":
+            arn = asked["OpenIDConnectProviderArn"]
+            if arn not in self.providers:
+                missing = f"OpenIDConnect Provider not found for arn {arn}"
+                return (404, error_reply("NoSuchEntity", missing))
+            result = self.providers[arn]
+        else:
+            raise AssertionError(f"unexpected IAM action {action}")
+        return (200, iam_reply(action, result))
+
+    def _roles(self, asked: dict) -> dict:
+        assert 1 <= int(asked["MaxItems"]) <= 1000
+        under = [item for item in self.roles if item["Path"].startswith(asked["PathPrefix"])]
+        shown, token = self._page(under, asked.get("Marker", ""))
+        return {"Roles": shown, "IsTruncated": bool(token), "Marker": token or None}
 
     def _page(self, items: list, token: str) -> tuple[list, str]:
         """The items from where ``token`` says, and the token for the rest ("": no more)."""
@@ -196,6 +316,16 @@ def identity_reply(arn: str, user_id: str = "AIDAEXAMPLE", account: str = ACCOUN
     return {
         "GetCallerIdentityResponse": {
             "GetCallerIdentityResult": {"Account": account, "Arn": arn, "UserId": user_id},
+            "ResponseMetadata": {"RequestId": "11111111-2222-3333-4444-555555555555"},
+        }
+    }
+
+
+def iam_reply(action: str, result: dict) -> dict:
+    """What IAM answers ``action`` with, asked for JSON."""
+    return {
+        f"{action}Response": {
+            f"{action}Result": result,
             "ResponseMetadata": {"RequestId": "11111111-2222-3333-4444-555555555555"},
         }
     }

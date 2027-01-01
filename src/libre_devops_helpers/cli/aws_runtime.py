@@ -16,6 +16,7 @@ from libre_devops_helpers.aws import (
     resolve,
 )
 from libre_devops_helpers.aws.account import AccountClient
+from libre_devops_helpers.aws.iam import IamClient
 from libre_devops_helpers.aws.sts import StsClient
 from libre_devops_helpers.aws.tagging import TaggingClient
 
@@ -84,6 +85,10 @@ class AwsRuntime:
         """A tagging client for ``profile`` in ``region`` (None: the profile's own), closed
         likewise."""
         return self._client(TaggingClient, profile, region)
+
+    def iam(self, profile: Profile) -> IamClient:
+        """An IAM client for the partition ``profile``'s region is in, closed likewise."""
+        return self._client(IamClient, profile)
 
     def usable_regions(self, profile: Profile) -> list[str]:
         """The names of the regions ``profile``'s account may use now."""

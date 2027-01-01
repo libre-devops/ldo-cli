@@ -90,13 +90,28 @@ class AwsServiceClient(ServiceClient):
     ) -> Self:
         """A client for ``region`` that signs with what ``credentials`` gives."""
         checked = home_region(region) if cls.GLOBAL else require_region(region)
+        address = endpoint(cls.SERVICE, checked)
+        return cls.at(address, checked, credentials, verify=verify, session=session)
+
+    @classmethod
+    def at(
+        cls,
+        address: str,
+        region: str,
+        credentials: CredentialSource,
+        *,
+        verify: bool | str = True,
+        session: requests.Session | None = None,
+    ) -> Self:
+        """A client for the API at ``address``, its requests signed for ``region``: for a
+        service whose address is not the usual one (IAM's names no region)."""
         api = ApiClient(
-            endpoint(cls.SERVICE, checked),
+            address,
             None,
-            name=f"{cls.API_NAME} in {checked}",
+            name=f"{cls.API_NAME} in {region}",
             verify=verify,
             session=session,
-            signer=Signer(credentials, cls.SIGNING_NAME or cls.SERVICE, checked),
+            signer=Signer(credentials, cls.SIGNING_NAME or cls.SERVICE, region),
             error_hints=ERROR_HINTS,
         )
         return cls(api)

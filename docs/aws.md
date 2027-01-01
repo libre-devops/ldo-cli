@@ -15,6 +15,8 @@ ldo aws regions                         # the regions the account may use
 ldo aws resources                       # what is tagged in the profile's region
 ldo aws resources --all-regions         # and in every region the account may use
 ldo aws resources -t s3 --tag environment=dev
+ldo aws roles                           # the account's IAM roles, and who each trusts
+ldo aws oidc                            # who may sign in through its OIDC providers
 ```
 
 ## Signing in
@@ -121,6 +123,73 @@ A bucket's ARN is its name alone, so it has no type. As JSON each resource has `
 It needs `tag:GetResources`, and `account:ListRegions` for `--all-regions`, which asks the
 regions eight at a time. A region that refuses (an organisation's policy can deny whole
 regions) ends the sweep, and the error names it.
+
+## roles
+
+```bash
+ldo aws roles                      # every role, and who may assume it
+ldo aws roles --path /deploy/      # only the roles under a path
+ldo aws roles -o json              # with each trust policy's statements whole
+```
+
+A role is assumed by whoever its trust policy lets in: an AWS service, an account, a user
+or another role, or an identity provider. `TRUSTED BY` names each of them once, as the
+policy does (`anyone` for a star), and says no more than that: what the policy asks of them
+(its conditions), and what a statement of it denies, are only in the JSON. It warns of a
+role whose policy allows with `NotPrincipal` or `NotAction`, which the table cannot show.
+
+As JSON each role has `name`, `path`, `arn`, `id`, `description`, `created`,
+`max_session_seconds`, `service_linked` (true for a role an AWS service made for itself, under
+`/aws-service-role/`), `trusted_by`, and `trust`, the policy's statements. Each statement has
+its `effect`, `principals` (a `kind` and a `value` each), `actions`, `conditions` (an
+`operator`, a `key` and its `values`) and `negated`, which is true for one written with
+`NotPrincipal` or `NotAction`: everyone, or everything, but what it names.
+
+It needs `iam:ListRoles`. IAM has one address for all of standard AWS, so `--region` only
+says which partition to ask.
+
+## oidc
+
+```bash
+ldo aws oidc                       # each OIDC provider, the roles that trust it, and whom they take
+ldo aws oidc -o json               # with every condition, as written
+```
+
+A pipeline with no stored key signs in through an OIDC provider: GitHub Actions, GitLab or
+Terraform Cloud hands the job a token, and a role whose trust policy names the provider
+takes it. What keeps that to the jobs meant is the policy's condition on the token's
+subject, which for GitHub names the repository and the branch or environment
+(`repo:ORG/REPO:ref:refs/heads/main`). `ldo aws oidc` reads every role's trust policy and
+lists each way in:
+
+| State | What it means |
+| --- | --- |
+| `limited` | the role names the subjects it takes |
+| `open` | the role names no subject, or takes one like a lone star (`StringLike` and `*`): it takes every identity the provider signs in, which for a public provider is anyone's |
+| `unused` | a provider no role trusts |
+| `missing` | a role trusts a provider the account has not got, so nothing can come in that way until it has |
+
+It warns on stderr of each `open` one, and still exits 0: it lists, and the judgement is
+yours. `SUBJECT` and `AUDIENCE` are what the policy says the token's `sub` and `aud` may be,
+read from the conditions that name a value (`StringEquals`, `StringLike` and
+`StringEqualsIgnoreCase`). With no audience of its own, a role takes any the provider was
+registered with (`provider_audiences` in the JSON).
+
+As JSON each has `issuer`, `provider_arn`, `provider_exists`, `provider_audiences`, `role`
+and `role_arn` (null for an unused provider), `state`, `open`, `subjects`, `audiences` and
+`conditions`. `open` is about the trust policy alone, so it can be true of a `missing` one.
+
+What it does not weigh, so read the JSON before relying on it:
+
+- Only statements that allow are read. One that denies can take some of it back.
+- A subject with a wildcard in it is `limited` however much the wildcard takes in:
+  `repo:ORG/*` is every repository of the organisation.
+- A condition on another claim than the subject is listed, not judged.
+- A statement written with `NotPrincipal` or `NotAction` is not read, and it warns of each
+  role that allows with one.
+
+It needs `iam:ListRoles`, `iam:ListOpenIDConnectProviders` and
+`iam:GetOpenIDConnectProvider`.
 
 ## When it goes wrong
 

@@ -1,4 +1,33 @@
 {
+  "aws oidc": [
+    {
+      "audiences": [
+        "string"
+      ],
+      "conditions": [
+        {
+          "key": "string",
+          "operator": "string",
+          "values": [
+            "string"
+          ]
+        }
+      ],
+      "issuer": "string",
+      "open": "boolean",
+      "provider_arn": "string",
+      "provider_audiences": [
+        "string"
+      ],
+      "provider_exists": "boolean",
+      "role": "null | string",
+      "role_arn": "null | string",
+      "state": "string",
+      "subjects": [
+        "string"
+      ]
+    }
+  ],
   "aws regions": [
     {
       "enabled": "boolean",
@@ -18,6 +47,48 @@
         "environment": "string"
       },
       "type": "null | string"
+    }
+  ],
+  "aws roles": [
+    {
+      "arn": "string",
+      "created": "string",
+      "description": "null | string",
+      "id": "string",
+      "max_session_seconds": "number",
+      "name": "string",
+      "path": "string",
+      "service_linked": "boolean",
+      "trust": [
+        {
+          "actions": [
+            "string"
+          ],
+          "conditions": [
+            {
+              "key": "string",
+              "operator": "string",
+              "values": [
+                "string"
+              ]
+            }
+          ],
+          "effect": "string",
+          "negated": "boolean",
+          "principals": [
+            {
+              "kind": "string",
+              "value": "string"
+            }
+          ]
+        }
+      ],
+      "trusted_by": [
+        {
+          "kind": "string",
+          "value": "string"
+        }
+      ]
     }
   ],
   "aws whoami": {

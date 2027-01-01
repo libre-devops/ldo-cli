@@ -6,19 +6,26 @@ from fakes.aws import (
     BUCKET_ARN,
     ENV,
     FUNCTION_ARN,
+    GITHUB,
+    GITHUB_ARN,
+    GITLAB_ARN,
     REGION,
     REGIONS,
     ROLE_ARN,
     ROOT_ARN,
+    TERRAFORM_ARN,
     USABLE,
     FakeAccount,
     FakeAwsCli,
     error_reply,
+    from_github,
     no_aws_cli,
     refusal,
+    role,
     run,
+    trust_policy,
 )
-from fakes.http import json_body
+from fakes.http import form_body, json_body
 from fakes.tenant import usage_error
 from libre_devops_helpers.aws import SIGN_IN_HINT, AwsCliError
 from libre_devops_helpers.core.errors import ApiError, AuthError, InputError
@@ -249,3 +256,184 @@ def test_a_region_that_refuses_ends_a_sweep_and_is_named():
     result, _adapter = run(["aws", "resources", "--all-regions"], account=handler)
     assert isinstance(result.exception, ApiError)
     assert "AWS Resource Groups Tagging in eu-south-2: HTTP 403" in str(result.exception)
+
+
+def test_roles_lists_each_with_who_it_trusts():
+    result, adapter = run(["aws", "roles"])
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert lines[0].split() == ["NAME", "PATH", "TRUSTED", "BY", "MAX", "SESSION", "CREATED"]
+    assert lines[2].split() == ["deploy", "/", GITHUB_ARN, "1h", "00m", "2026-01-01"]
+    assert "support.amazonaws.com" in lines[4]
+    assert len(lines) == 7
+    assert [request.url for request in adapter.requests] == ["https://iam.amazonaws.com/"]
+    assert result.stderr == ""
+
+
+def test_roles_under_a_path_are_all_that_is_asked_for():
+    result, adapter = run(["aws", "roles", "--path", "/people/", "-o", "tsv"])
+    assert result.stdout.splitlines() == [f"audit\t/people/\t{ROOT_ARN}\t1h 00m\t2026-01-01"]
+    assert form_body(adapter.requests[0])["PathPrefix"] == "/people/"
+
+
+def test_roles_as_json_hold_each_statement_of_the_trust_policy_whole():
+    result, _adapter = run(["aws", "roles", "-o", "json"])
+    found = {item["name"]: item for item in json.loads(result.stdout)}
+    assert found["deploy"] == {
+        "name": "deploy",
+        "path": "/",
+        "arn": f"arn:aws:iam::{ACCOUNT}:role/deploy",
+        "id": "AROADEPLOY",
+        "description": "Deploys from the infra repository",
+        "created": "2026-01-01T00:00:00+00:00",
+        "max_session_seconds": 3600,
+        "service_linked": False,
+        "trusted_by": [{"kind": "Federated", "value": GITHUB_ARN}],
+        "trust": [
+            {
+                "effect": "Allow",
+                "principals": [{"kind": "Federated", "value": GITHUB_ARN}],
+                "actions": ["sts:AssumeRoleWithWebIdentity"],
+                "conditions": [
+                    {
+                        "operator": "StringEquals",
+                        "key": f"{GITHUB}:aud",
+                        "values": ["sts.amazonaws.com"],
+                    },
+                    {
+                        "operator": "StringLike",
+                        "key": f"{GITHUB}:sub",
+                        "values": ["repo:example/infra:*"],
+                    },
+                ],
+                "negated": False,
+            }
+        ],
+    }
+    assert found["AWSServiceRoleForSupport"]["service_linked"] is True
+    assert found["audit"]["description"] is None
+
+
+def test_a_role_that_says_little_and_one_open_to_anyone_are_still_shown():
+    bare = {"RoleName": "bare", "Path": "/"}
+    account = FakeAccount(roles=[bare, role("open", trust_policy("*"))])
+    result, _adapter = run(["aws", "roles", "-o", "csv"], account=account)
+    assert result.stdout.splitlines()[1:] == ["bare,/,,,", "open,/,anyone,1h 00m,2026-01-01"]
+    as_json, _adapter = run(["aws", "roles", "-o", "json"], account=account)
+    first = json.loads(as_json.stdout)[0]
+    assert (first["created"], first["max_session_seconds"], first["trust"]) == (None, None, [])
+
+
+def test_roles_says_when_a_trust_policy_holds_more_than_the_table_shows():
+    negated = {"Statement": [{"Effect": "Allow", "NotPrincipal": {"AWS": ROOT_ARN}, "Action": "*"}]}
+    result, _adapter = run(["aws", "roles"], account=FakeAccount(roles=[role("odd", negated)]))
+    assert result.exit_code == 0, result.output
+    assert "odd: its trust policy allows by leaving out" in result.stderr.replace("\n", " ")
+    as_json, _adapter = run(
+        ["aws", "roles", "-o", "json"], account=FakeAccount(roles=[role("odd", negated)])
+    )
+    assert json.loads(as_json.stdout)[0]["trust"][0]["negated"] is True
+
+
+def test_a_path_that_cannot_be_one_never_reaches_the_aws_cli():
+    result, adapter = run(["aws", "roles", "--path", "people"], cli=no_aws_cli)
+    assert isinstance(result.exception, InputError)
+    assert adapter.requests == []
+
+
+def test_oidc_lists_each_way_in_and_warns_of_the_one_open_to_anyone():
+    result, adapter = run(["aws", "oidc"])
+    assert result.exit_code == 0, result.output
+    rows = [line.split() for line in result.stdout.splitlines()]
+    assert rows[0] == ["ISSUER", "ROLE", "STATE", "SUBJECT", "AUDIENCE"]
+    assert rows[2:] == [
+        [GITHUB, "deploy", "limited", "repo:example/infra:*", "sts.amazonaws.com"],
+        [GITHUB, "anyone-from-github", "open", "-", "sts.amazonaws.com"],
+        ["app.terraform.io", "-", "unused", "-", "-"],
+        [
+            "gitlab.com",
+            "old-pipeline",
+            "missing",
+            "project_path:example/infra:ref_type:branch",
+            "-",
+        ],
+    ]
+    warnings = [line for line in result.stderr.splitlines() if line]
+    assert len(warnings) == 1
+    assert f"anyone-from-github takes any identity {GITHUB} signs in" in warnings[0]
+    assert "names no subject" in warnings[0]
+    assert [form_body(request)["Action"] for request in adapter.requests] == [
+        "ListRoles",
+        "ListOpenIDConnectProviders",
+        "GetOpenIDConnectProvider",
+        "GetOpenIDConnectProvider",
+    ]
+
+
+def test_oidc_as_json_says_what_each_provider_and_role_take():
+    result, _adapter = run(["aws", "oidc", "-o", "json"])
+    found = json.loads(result.stdout)
+    assert [(item["role"], item["state"], item["open"]) for item in found] == [
+        ("deploy", "limited", False),
+        ("anyone-from-github", "open", True),
+        (None, "unused", False),
+        ("old-pipeline", "missing", False),
+    ]
+    assert found[0] == {
+        "issuer": GITHUB,
+        "provider_arn": GITHUB_ARN,
+        "provider_exists": True,
+        "provider_audiences": ["sts.amazonaws.com"],
+        "role": "deploy",
+        "role_arn": f"arn:aws:iam::{ACCOUNT}:role/deploy",
+        "state": "limited",
+        "open": False,
+        "subjects": ["repo:example/infra:*"],
+        "audiences": ["sts.amazonaws.com"],
+        "conditions": [
+            {"operator": "StringEquals", "key": f"{GITHUB}:aud", "values": ["sts.amazonaws.com"]},
+            {"operator": "StringLike", "key": f"{GITHUB}:sub", "values": ["repo:example/infra:*"]},
+        ],
+    }
+    unused, missing = found[2], found[3]
+    assert (unused["provider_arn"], unused["role_arn"]) == (TERRAFORM_ARN, None)
+    assert unused["provider_audiences"] == ["aws.workload.identity"]
+    assert (missing["provider_arn"], missing["provider_exists"]) == (GITLAB_ARN, False)
+    assert missing["provider_audiences"] == []
+
+
+def test_oidc_says_when_a_trust_policy_holds_more_than_it_reads():
+    negated = {"Statement": [{"Effect": "Allow", "NotPrincipal": {"AWS": ROOT_ARN}, "Action": "*"}]}
+    account = FakeAccount(
+        roles=[
+            role("odd", negated),
+            role("fine", from_github(StringLike={f"{GITHUB}:sub": "repo:example/infra:*"})),
+        ]
+    )
+    result, _adapter = run(["aws", "oidc", "-o", "json"], account=account)
+    assert result.exit_code == 0, result.output
+    warnings = [line for line in result.stderr.splitlines() if line]
+    assert len(warnings) == 1
+    assert "odd: its trust policy allows by leaving out" in warnings[0]
+    assert "aws roles -o json" in warnings[0]
+    assert [item["role"] for item in json.loads(result.stdout)] == ["fine", None]
+
+
+def test_an_account_with_no_providers_and_no_roles_has_no_way_in():
+    result, _adapter = run(
+        ["aws", "oidc", "-o", "json"], account=FakeAccount(roles=[], providers={})
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == []
+    assert result.stderr == ""
+
+
+def test_an_identity_that_may_not_read_iam_is_told_what_stands_in_the_way():
+    def handler(request):
+        return (403, error_reply("AccessDenied", "not authorized to perform: iam:ListRoles"))
+
+    for command in ("roles", "oidc"):
+        result, _adapter = run(["aws", command], account=handler)
+        assert isinstance(result.exception, ApiError), command
+        assert "AWS IAM in us-east-1: HTTP 403" in str(result.exception)
+        assert "policies do not allow this call" in result.exception.hint

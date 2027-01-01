@@ -21,7 +21,7 @@ The code is layered by vendor, and a test enforces the layering:
 | `microsoft.logicapps` | `core`, `microsoft` | Logic App definitions: offline checks and runs, export, validation |
 | `microsoft.devices` | the above, with `entra`, `xdr`, `intune` | device checks, watches, the combined view, antivirus versions |
 | `aws` | `core` | AWS credentials from the AWS CLI or the environment, request signing (Signature Version 4), regions and ARNs |
-| `aws.sts`, `aws.account`, `aws.tagging` | `core`, `aws` | the account and identity behind a sign-in; the regions an account may use; a region's tagged resources |
+| `aws.sts`, `aws.account`, `aws.tagging`, `aws.iam` | `core`, `aws` | the account and identity behind a sign-in; the regions an account may use; a region's tagged resources; IAM roles, their trust policies and who the OIDC providers let in |
 | `gcp` | `core` | a Google access token from gcloud or the environment (no key file), gcloud's configurations and projects, and the client base |
 | `gcp.identity`, `gcp.resourcemanager` | `core`, `gcp` | who a token is for; the projects an account can read |
 | `servicenow` | `core` | ServiceNow profiles, OAuth, the Table API, the instance |

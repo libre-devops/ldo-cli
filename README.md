@@ -54,7 +54,7 @@ PowerShell module, and importable as a library too.
 | `ldo logs` | KQL against a Log Analytics or Sentinel workspace, and which tables are receiving data | [azure](docs/azure.md#log-analytics) |
 | `ldo pim` | eligible, active and standing access, requests, approvals, activation settings; and with `--write`, activate and deactivate your own roles | [pim](docs/pim.md) |
 | `ldo logicapp` | offline checks and runs, export and validation for Consumption Logic Apps and Sentinel playbooks | [logic apps](docs/logic-apps.md) |
-| `ldo aws` | AWS: who the AWS CLI is signed in as, the regions the account may use, the tagged resources in them | [aws](docs/aws.md) |
+| `ldo aws` | AWS: who the AWS CLI is signed in as, the regions the account may use, the tagged resources in them, its IAM roles and who its OIDC providers let in | [aws](docs/aws.md) |
 | `ldo gcp` | Google Cloud: who gcloud is signed in as, and the projects that account can read | [gcp](docs/gcp.md) |
 | `ldo snow` | ServiceNow: sign in, whoami, the instance, applications, a token; security incidents (list, raise, their fields) | [servicenow](docs/servicenow.md) |
 | `ldo news` | Microsoft 365 Message Center: posts by date, service (security ones among them) and category, one post as Markdown | [message center](docs/message-center.md) |
