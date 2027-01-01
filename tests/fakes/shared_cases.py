@@ -23,8 +23,11 @@ here first, then copy the folder there. Each file's ``about`` says what its case
   evaluator
 - ``detection-exclusions.json``: ``microsoft.detections.exclusions`` and the Terraform module
   terraform-msgraph-xdr-custom-detection-rules, whose tests read a copy
-- ``tfpolicy-read.json``: ``terraform.policy.reader`` and LibreDevOpsHelpers' HCL reader
+- ``tfpolicy-read.json``: ``terraform.reader`` and LibreDevOpsHelpers' HCL reader
 - ``tfpolicy-lint.json``: ``terraform.policy.lint`` and Invoke-LdoTfPolicyLint
+- ``terraform-coverage.json``: ``terraform.coverage`` and the same check in the Go tool and
+  LibreDevOpsHelpers (its cases are what the script the modules carried finds: see
+  ``tests/terraform/coverage/test_checks.py``)
 - ``pivot.json``: ``microsoft.xdr.pivot`` and Invoke-LdoDefenderPivot (part of it is recorded: see
   ``tests/microsoft/xdr/test_pivot.py``)
 - ``keychain.json``: ``core.keychain`` and LibreDevOpsHelpers.Secrets, which share one keychain
@@ -43,9 +46,16 @@ from typing import Any
 FOLDER = Path(__file__).parent / "shared"
 
 
+def document(name: str) -> dict[str, Any]:
+    """The whole of ``shared/<name>.json``: its cases, and whatever they share."""
+    whole: dict[str, Any] = json.loads((FOLDER / f"{name}.json").read_text("utf-8"))
+    return whole
+
+
 def cases(name: str) -> list[dict[str, Any]]:
     """The cases in ``shared/<name>.json``."""
-    return json.loads((FOLDER / f"{name}.json").read_text("utf-8"))["cases"]
+    found: list[dict[str, Any]] = document(name)["cases"]
+    return found
 
 
 def ids(found: list[dict[str, Any]]) -> list[str]:

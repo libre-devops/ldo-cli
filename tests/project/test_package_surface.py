@@ -43,7 +43,7 @@ VENDORS = {
     "atlassian": ["jira", "confluence"],
     "aws": ["sts", "account", "tagging"],
     "gcp": ["identity", "resourcemanager"],
-    "terraform": ["sort", "docs", "policy"],
+    "terraform": ["sort", "docs", "policy", "coverage"],
 }
 
 SHARED = {

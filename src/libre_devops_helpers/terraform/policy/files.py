@@ -18,7 +18,7 @@ from typing import NoReturn
 
 from libre_devops_helpers.core.errors import InputError
 from libre_devops_helpers.core.text_files import NotTextError, read_text
-from libre_devops_helpers.terraform.policy.reader import Block, Body, UnreadableError, read
+from libre_devops_helpers.terraform.reader import Block, Body, UnreadableError, read
 
 POLICY_ENDING = ".policy.hcl"
 TEST_ENDING = ".policytest.hcl"

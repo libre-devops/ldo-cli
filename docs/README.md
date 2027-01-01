@@ -31,7 +31,7 @@
 | [Security incident fields](servicenow-sir-fields.md) | every field of a ServiceNow security incident, and its choices |
 | [Jira and Confluence](atlassian.md) | `jira ...`, `confluence ...` |
 | [Message Center and Planner](message-center.md) | `news ...`, `planner ...` |
-| [Terraform modules and policies](terraform.md) | `terraform sort`, `terraform docs`, `terraform policy ...` |
+| [Terraform modules and policies](terraform.md) | `terraform sort`, `terraform docs`, `terraform coverage`, `terraform policy ...` |
 | [JSON and YAML](json-and-yaml.md) | `json show`, `get`, `check`, `merge`; `yaml show`, `get`, `check` |
 
 ## Working on it

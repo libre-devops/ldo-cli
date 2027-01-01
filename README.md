@@ -61,7 +61,7 @@ PowerShell module, and importable as a library too.
 | `ldo planner` | Microsoft Planner: plans, buckets, tasks, and a task for each Message Center post a plan has none for yet, or one a month summing them up | [message center](docs/message-center.md#raising-tasks) |
 | `ldo jira` | Jira Cloud: issues by JQL or project, one issue with its description as Markdown, projects; assign, transition, label and comment on issues, with `--write` | [atlassian](docs/atlassian.md) |
 | `ldo confluence` | Confluence Cloud: spaces, pages, one page as Markdown, CQL search | [atlassian](docs/atlassian.md) |
-| `ldo terraform` | a Terraform module's variables and outputs in name order, and its README from HEADER.md and terraform-docs | [terraform](docs/terraform.md) |
+| `ldo terraform` | a Terraform module's variables and outputs in name order, its README from HEADER.md and terraform-docs, and whether it exposes every argument its providers have (`coverage`) | [terraform](docs/terraform.md) |
 | `ldo terraform policy` | Terraform policies and their tests offline: their layout, the Libre DevOps standard, tfpolicy's own checks, and whether a test would notice each policy going wrong | [terraform](docs/terraform.md#terraform-policies) |
 | `ldo az` | switch the Azure CLI between profiles | [signing in](docs/authentication.md) |
 | `ldo network test` | test the way out through a corporate proxy: the proxy, the certificates, each service | [network](docs/network.md) |
@@ -150,6 +150,7 @@ ldo planner add-rollup "SOC changes" --bucket "To be discussed" -p me   # a task
 ldo jira issues --project OPS                          # a Jira project's issues not done
 ldo confluence page 123456 --markdown > runbook.md     # a Confluence page as Markdown
 ldo terraform sort -r && ldo terraform docs -r        # a Terraform module's variables, outputs and README
+ldo terraform coverage                                 # whether it exposes every argument its providers have
 ldo terraform policy check                             # its Terraform policies and their tests
 ```
 

@@ -34,7 +34,7 @@ from fakes.logicapps import (
     write,
 )
 from fakes.policy import write_policy_suite
-from fakes.terraform import write_module
+from fakes.terraform import coverage_case, write_case, write_module
 from fakes.tfpolicy import write_policies
 from fakes.tokens import graph_claims, make_jwt
 from libre_devops_helpers.core import probe as reach
@@ -196,6 +196,7 @@ COMMANDS: dict[str, list[str]] = {
     "snow whoami": ["snow", "whoami"],
     "xdr alerts": ["xdr", "alerts"],
     "xdr analyzer": ["xdr", "analyzer", "{analyzer}"],
+    "terraform coverage": ["terraform", "coverage", "{coverage}"],
     "terraform docs": ["terraform", "docs", "{terraform}"],
     "terraform policy check": ["terraform", "policy", "check", "{tfpolicies}"],
     "terraform policy fmt": ["terraform", "policy", "fmt", "{tfpolicies}"],
@@ -334,6 +335,7 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "out": folder / "exported",
         "analyzer": write_windows_zip(folder),
         "terraform": write_module(folder / "module"),
+        "coverage": _coverage(folder / "coverage"),
         **_terraform_policies(folder / "tfpolicy"),
         **_detection_suite(folder / "detections"),
         **_copilot_packages(folder / "copilot"),
@@ -344,6 +346,14 @@ def _workflow_files(folder: Path) -> dict[str, object]:
         "policy": "/providers/Microsoft.Management/managementGroups/mg-corp"
         "/providers/Microsoft.Authorization/policyAssignments/pa-tags",
     }
+
+
+def _coverage(folder: Path) -> Path:
+    """A module with a problem in a resource, and one in its exclusions file, which has no
+    line, resource or provider."""
+    case = coverage_case("only what is missing can be excluded")
+    folder.mkdir()
+    return write_case(folder, case, initialised=True)
 
 
 def _terraform_policies(folder: Path) -> dict[str, Path]:

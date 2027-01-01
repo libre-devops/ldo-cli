@@ -19,7 +19,7 @@ from libre_devops_helpers.terraform.policy.files import (
     Tree,
 )
 from libre_devops_helpers.terraform.policy.findings import LINT, Finding, Report
-from libre_devops_helpers.terraform.policy.reader import Block, Body, Value
+from libre_devops_helpers.terraform.reader import Block, Body, Value
 
 # Each rule, and what it asks for.
 RULES = {

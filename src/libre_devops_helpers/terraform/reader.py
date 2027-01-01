@@ -1,10 +1,11 @@
-"""Policy and test files read as far as the checks need: the attributes and blocks of a text,
-and the exact place of each value, so that one can be changed without touching the rest.
+"""Terraform's configuration language read as far as the checks need: the attributes and
+blocks of a text, and the exact place of each value, so that one can be changed without
+touching the rest. Policy files and a module's own files read alike.
 
-Not a parser, and no judge of a policy: tfpolicy is. It follows strings, the templates in
-them, brackets, comments and heredocs only to know where a value or a block ends, and
-refuses only a text it cannot find its way through. ``terraform.hcl`` splits a module's
-files into whole blocks, to move them; this looks inside them.
+Not a parser, and no judge of what it reads: tfpolicy and terraform are. It follows strings,
+the templates in them, brackets, comments and heredocs only to know where a value or a block
+ends, and refuses only a text it cannot find its way through. ``terraform.hcl`` splits a
+module's files into whole blocks, to move them; this looks inside them.
 """
 
 from __future__ import annotations

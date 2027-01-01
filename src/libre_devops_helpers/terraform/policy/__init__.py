@@ -27,8 +27,8 @@ from libre_devops_helpers.terraform.policy.findings import NOT_VALID, UNTESTED, 
 from libre_devops_helpers.terraform.policy.layout import Laid, format_files, lay_out, unformatted
 from libre_devops_helpers.terraform.policy.lint import RULES, lint, require_rules
 from libre_devops_helpers.terraform.policy.proof import prove
-from libre_devops_helpers.terraform.policy.reader import UnreadableError, read
 from libre_devops_helpers.terraform.policy.runs import Settings, run_tests, validate
+from libre_devops_helpers.terraform.reader import UnreadableError, read
 
 # Local files, and tools that sign in to nothing.
 REQUIREMENTS: tuple[str, ...] = ()

@@ -5,7 +5,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from libre_devops_helpers.terraform.policy.reader import Block, Body, read
+from libre_devops_helpers.terraform.reader import Block, Body, read
 
 MODULE = "example.test/storage"
 # What validate refuses, as the real one does an attribute no provider has.

@@ -28,8 +28,8 @@ from libre_devops_helpers.terraform.policy.findings import (
     TEST,
     Finding,
 )
-from libre_devops_helpers.terraform.policy.reader import Block, Value
 from libre_devops_helpers.terraform.policy.scratch import scratch
+from libre_devops_helpers.terraform.reader import Block, Value
 
 # Runs the tests in the second folder on the policies in the first.
 RunTests = Callable[[Path, Path], Outcome]

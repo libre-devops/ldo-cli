@@ -1,10 +1,10 @@
-"""The shared cases for reading policy files, and the places the proof needs."""
+"""The shared cases for reading Terraform's language, and the places the proof needs."""
 
 import pytest
 
 from fakes.shared_cases import cases, ids
 from libre_devops_helpers.core.errors import InputError
-from libre_devops_helpers.terraform.policy.reader import UnreadableError, Value, read
+from libre_devops_helpers.terraform.reader import UnreadableError, Value, read
 
 READ = cases("tfpolicy-read")
 READABLE = [case for case in READ if "error" not in case]

@@ -53,8 +53,8 @@ src/libre_devops_helpers/
   gcp/                  the Google Cloud vendor: gcloud's sign-in, secretless, never a key file
   servicenow/           the ServiceNow vendor, same shape
   atlassian/            the Atlassian vendor: jira/ and confluence/ on its shared layer
-  terraform/            Terraform modules as files: hcl (blocks), tools (fmt, terraform-docs,
-                        tfpolicy), and sort/, docs/ and policy/ on them. Local files only
+  terraform/            Terraform modules as files: hcl and reader (blocks), tools (terraform,
+                        terraform-docs, tfpolicy), and sort/, docs/, coverage/ and policy/ on them
   cli/                  the ldo command: parses, calls a client, renders. No logic here.
                         A command group too big for one file is a package (devices,
                         entra, logicapp, xdr) whose modules each register their own commands.

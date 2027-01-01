@@ -7,6 +7,18 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 
 ### Added
 
+- `ldo terraform coverage` checks that a Terraform module exposes every argument and block of the
+  resources it manages. Each resource in a folder's own `.tf` files is held against the schema of
+  its provider, asked of terraform in a folder that is initialised already, or read from a file
+  with `--schema`. It finds what is missing, a `timeouts` block a resource could have, a deprecated
+  argument still set and one the provider does not have. A gap left on purpose goes in the
+  module's `.schema-coverage.yaml` with its reason, and an entry that hides no gap is found too,
+  with why. It does what the `schema_coverage.py` script in each Libre DevOps module did, finding
+  the same problems with the same last line, needs no `python-hcl2` or `pyyaml`, and exits 3 when
+  it finds anything.
+- `libre_devops_helpers.terraform.coverage`, for a library caller: a provider schema read from a
+  file or from terraform, a resource held against it (`gaps`), and a module checked (`check`).
+
 - `ldo gcp whoami` shows the Google account that gcloud is signed in as and the project it reads,
   with the project's number, parent and state. `ldo gcp projects` lists every project the account
   can read, with its labels. They sign in as gcloud does, for the configuration `-p` names, and
@@ -27,6 +39,12 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
 - `libre_devops_helpers.aws`, for a library caller: credentials from the AWS CLI or the environment,
   request signing (Signature Version 4) with nothing but the standard library, and a client base for
   AWS's APIs. There is still no runtime dependency beyond `requests` and `typer`.
+
+### Changed
+
+- `libre_devops_helpers.terraform.policy.reader` is now `libre_devops_helpers.terraform.reader`,
+  since the coverage check reads a module's files with it too. `terraform.policy` still gives
+  `read` and `UnreadableError`.
 
 ## 0.24.0
 
