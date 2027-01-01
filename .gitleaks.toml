@@ -13,3 +13,12 @@ regexes = [
     '''keyvault_suffix="''',
     '''[A-Z_]+_APP_ID = "[0-9a-f-]{36}"''',
 ]
+
+[[allowlists]]
+description = "Signature Version 4 test vectors, made with the example key AWS publishes"
+regexTarget = "match"
+regexes = [
+    # A signature is no secret: it goes in the clear with the one request it signs. The generic
+    # rule reads the header named before it, x-amz-security-token, as the name of a token.
+    '''x-amz-security-token, Signature=[0-9a-f]{64}''',
+]
