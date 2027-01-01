@@ -185,6 +185,26 @@ def error(text: str, hint: str | None = None) -> None:
         typer.secho(f"hint: {hint}", fg="yellow", err=True)
 
 
+def mask(values: Iterable[str], environ: Mapping[str, str], *, table: bool) -> None:
+    """Ask GitHub Actions to hide each of ``values`` in the rest of the job's log, when the
+    command runs in one (``GITHUB_ACTIONS`` is ``true``): a number that identifies an account
+    without being a secret, which a public log should not show.
+
+    The request is a line of its own (``::add-mask::``), as the runner reads it, in every log
+    format. It goes to stderr, which reaches the runner even when stdout is captured, and with
+    ``table`` to stdout too, ahead of the table, where the runner is sure to read it first.
+    Only a number is hidden, each once, so nothing an API returned is read as an instruction.
+    """
+    if environ.get("GITHUB_ACTIONS", "").lower() != "true":
+        return
+    for value in dict.fromkeys(values):
+        if not re.fullmatch(r"[0-9]+", value):
+            continue
+        typer.echo(f"::add-mask::{value}", err=True)
+        if table:
+            typer.echo(f"::add-mask::{value}")
+
+
 def notify(text: str) -> None:
     """Something the person must see now, such as a sign-in code: never filtered out."""
     if _Mode.structured:

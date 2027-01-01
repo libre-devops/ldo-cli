@@ -328,3 +328,37 @@ def test_a_command_that_wrote_no_table_writes_no_page(capsys):
     render.note("nothing to show")
     render.finish_report()
     assert capsys.readouterr().out == ""
+
+
+def test_mask_asks_the_runner_to_hide_each_number_once(capsys):
+    render.mask(["12", "", "34", "12"], {"GITHUB_ACTIONS": "true"}, table=False)
+    captured = capsys.readouterr()
+    assert captured.err == "::add-mask::12\n::add-mask::34\n"
+    assert captured.out == ""
+
+
+def test_mask_asks_on_stdout_too_ahead_of_a_table(capsys):
+    render.mask(["12"], {"GITHUB_ACTIONS": "TRUE"}, table=True)
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("::add-mask::12\n", "::add-mask::12\n")
+
+
+def test_mask_hides_only_a_number_so_nothing_else_reaches_the_runner(capsys):
+    unsafe = ["12\n::stop-commands::x", "::add-mask::1", "12ab", " 12", "12\n", "١٢"]
+    render.mask(unsafe, {"GITHUB_ACTIONS": "true"}, table=True)
+    assert capsys.readouterr() == ("", "")
+
+
+def test_mask_says_nothing_outside_github_actions(capsys):
+    for environ in ({}, {"GITHUB_ACTIONS": ""}, {"GITHUB_ACTIONS": "false"}, {"CI": "true"}):
+        render.mask(["12"], environ, table=True)
+    assert capsys.readouterr() == ("", "")
+
+
+def test_mask_is_a_line_of_its_own_in_a_structured_log_format_too(capsys):
+    render.structured_output(True)
+    try:
+        render.mask(["12"], {"GITHUB_ACTIONS": "true"}, table=False)
+    finally:
+        render.structured_output(False)
+    assert capsys.readouterr().err == "::add-mask::12\n"

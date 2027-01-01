@@ -24,6 +24,8 @@ All notable changes to libre-devops-helpers are recorded here. The project follo
   can read, with its labels. They sign in as gcloud does, for the configuration `-p` names, and
   there is no key file anywhere: in a pipeline the token comes from workload identity federation,
   through gcloud or in `GOOGLE_OAUTH_ACCESS_TOKEN`.
+  In GitHub Actions both ask the runner to hide each project's number, and the number of its
+  organisation or folder, in the job's log (`::add-mask::`), before they print them.
 - `libre_devops_helpers.gcp`, for a library caller: a Google access token from gcloud or the
   environment, gcloud's configurations and projects, and a client base for Google's APIs.
 - `ldo aws regions` lists the regions the account may use, and with `--all` those it has not

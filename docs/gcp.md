@@ -60,9 +60,17 @@ steps:
 ```
 
 None of the three is a credential. They are read from secrets so that GitHub hides them in
-the run's log, which anyone can read in a public repository. `whoami` prints more than they
-cover, such as the project's number and its organisation's id: hide those too, with
-`::add-mask::`, before running it where the log is public.
+the run's log, which anyone can read in a public repository. `whoami` and `projects` print
+more than they cover: each project's number, and the number of the organisation or folder it
+is in. In GitHub Actions (`GITHUB_ACTIONS` is `true`) `ldo` asks the runner to hide those as
+well, with `::add-mask::`, before it prints them, so the log shows `***` in their place for
+the rest of the job.
+
+A script still reads the real numbers with `-o json`, `csv` or `tsv`: the request goes to
+stderr, and stdout stays data. For a table it goes to stdout as well, ahead of the table,
+where the runner is sure to read it first. Two things follow from a number being hidden.
+GitHub will not pass it from one job to another as an output, and it is hidden wherever
+else the job prints those digits.
 
 A token in the environment is used when no profile is named. Name one with `-p` and gcloud
 is asked, whatever the environment holds.

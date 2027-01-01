@@ -154,3 +154,48 @@ def test_projects_show_their_labels_on_one_line():
     assert mine.split(",", 5)[5] == '"environment=dev, managed_by=terraform"'
     table, _adapter = run(["gcp", "projects"])
     assert PROJECT in table.stdout
+
+
+ACTIONS = {"GITHUB_ACTIONS": "true"}
+MASKS = [f"::add-mask::{NUMBER}", "::add-mask::123456789012"]
+
+
+def test_in_github_actions_whoami_asks_for_the_numbers_to_be_hidden_before_it_shows_them():
+    result, _adapter = run(["gcp", "whoami"], environ=ACTIONS)
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[:2] == MASKS
+    assert NUMBER in "".join(result.stdout.splitlines()[2:])
+    assert result.stderr.splitlines() == MASKS
+
+
+def test_in_github_actions_what_a_script_reads_stays_data():
+    result, _adapter = run(["gcp", "whoami", "-o", "json"], environ=ACTIONS)
+    assert json.loads(result.stdout)["project_number"] == NUMBER
+    assert result.stderr.splitlines() == MASKS
+    csv, _adapter = run(["gcp", "whoami", "-o", "csv"], environ=ACTIONS)
+    assert csv.stdout.startswith("PROFILE,ACCOUNT,")
+    assert csv.stderr.splitlines() == MASKS
+
+
+def test_in_github_actions_projects_asks_for_every_number_once():
+    result, _adapter = run(["gcp", "projects", "-o", "tsv"], environ=ACTIONS)
+    assert result.exit_code == 0, result.output
+    assert result.stderr.splitlines() == [*MASKS, "::add-mask::415104041263"]
+    assert "::add-mask::" not in result.stdout
+    table, _adapter = run(["gcp", "projects"], environ=ACTIONS)
+    assert table.stdout.splitlines()[:3] == [*MASKS, "::add-mask::415104041263"]
+
+
+def test_outside_github_actions_nothing_is_asked_of_a_runner():
+    for environ in ({}, {"GITHUB_ACTIONS": "false"}, {"CI": "true"}):
+        for args in (["gcp", "whoami"], ["gcp", "projects"], ["gcp", "whoami", "-o", "json"]):
+            result, _adapter = run(args, environ=environ)
+            assert "::add-mask::" not in result.output
+
+
+def test_with_no_project_there_is_no_number_to_hide():
+    result, _adapter = run(
+        ["gcp", "whoami"], cli=FakeGcloud({"default": None}), environ={**ENV, **ACTIONS}
+    )
+    assert result.exit_code == 0, result.output
+    assert "::add-mask::" not in result.output

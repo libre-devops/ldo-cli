@@ -1,5 +1,7 @@
 """Google Cloud commands: who gcloud's sign-in is, and the projects it can see."""
 
+from collections.abc import Iterable
+
 import typer
 
 from libre_devops_helpers.cli import render
@@ -39,6 +41,9 @@ def whoami(
     It asks Google itself, with gcloud's own sign-in, so it also shows that the sign-in
     still works. Any account may ask who it is; the project's own details need
     resourcemanager.projects.get on it.
+
+    In GitHub Actions the project's number, and the number of its organisation or folder,
+    are hidden in the job's log.
     """
     runtime = get_runtime(ctx).gcp
     chosen = runtime.profile(profile, project)
@@ -57,6 +62,8 @@ def whoami(
     }
     if found is None:
         render.note("no project is set: name one with --project, or 'gcloud config set project'")
+    else:
+        render.mask(_numbers([found]), get_runtime(ctx).environ, table=output is Output.TABLE)
     if output is not Output.TABLE:
         headers = ["PROFILE", "ACCOUNT", "KIND", "PROJECT", "NUMBER", "NAME", "PARENT", "STATE"]
         row = [chosen.name or "", caller.email, caller.kind, *_project_cells(found)]
@@ -92,9 +99,13 @@ def projects(
 
     A project waiting to be deleted is listed too, and its state says so. Needs
     resourcemanager.projects.get on each project it is to show.
+
+    In GitHub Actions each project's number, and the number of its organisation or folder,
+    are hidden in the job's log.
     """
     runtime = get_runtime(ctx).gcp
     found = runtime.resource_manager(runtime.profile(profile, None)).projects()
+    render.mask(_numbers(found), get_runtime(ctx).environ, table=output is Output.TABLE)
     render.emit(
         output,
         ["PROJECT", "NUMBER", "NAME", "PARENT", "STATE", "LABELS"],
@@ -119,6 +130,16 @@ def _project_cells(project: Project | None) -> list[str]:
     if project is None:
         return ["", "", "", "", ""]
     return [project.id, project.number, project.name, project.parent, project.state]
+
+
+def _numbers(projects: Iterable[Project]) -> list[str]:
+    """Each project's number, and the number of the organisation or folder it is in: what
+    a public log should not show."""
+    found = []
+    for project in projects:
+        found.append(project.number)
+        found.append(project.parent.rpartition("/")[2])
+    return found
 
 
 def _labels(project: Project) -> str:
